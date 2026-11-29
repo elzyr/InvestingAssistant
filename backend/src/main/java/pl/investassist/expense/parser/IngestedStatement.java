@@ -15,4 +15,5 @@ public record IngestedStatement(
     LocalDate periodEnd,
     ReconciliationResult reconciliation,
     List<ParsedTransactionRow> rows,
-    List<String> warnings) {}
+    List<String> warnings,
+    String accountNumber) {}

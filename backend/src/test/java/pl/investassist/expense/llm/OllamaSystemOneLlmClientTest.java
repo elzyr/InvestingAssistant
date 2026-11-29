@@ -586,7 +586,11 @@ class OllamaSystemOneLlmClientTest {
     for (int i = 0; i < 100; i++) {
       oversizedBatch.add(new LlmClassifyInput("id-" + i, "SKLEP " + i, new BigDecimal("-10.00"), "PLN"));
     }
-    resilientClient.classifyUnknowns(oversizedBatch);
+    List<String> skipped = new ArrayList<>();
+    resilientClient.classifyUnknowns(
+        oversizedBatch, new LlmClassificationContext(null, List.of(), List.of()), skipped::add);
     assertThat(requestCount.get()).isLessThan(100);
+    // first request fails with HTTP 500, items past the batch limit are never sent
+    assertThat(skipped).hasSize(51).contains("id-0", "id-50", "id-99").doesNotContain("id-1", "id-49");
   }
 }

@@ -3,8 +3,10 @@ package pl.investassist.portfolio.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
@@ -21,6 +23,7 @@ import pl.investassist.common.enums.Currency;
 import pl.investassist.common.enums.InstrumentType;
 import pl.investassist.common.exception.MarketDataUnavailableException;
 import pl.investassist.instrument.dto.InstrumentResponse;
+import pl.investassist.portfolio.dto.response.ProjectionResponse;
 import pl.investassist.portfolio.port.MarketDataPort;
 
 class MarketDataClientTest {
@@ -107,6 +110,54 @@ class MarketDataClientTest {
   }
 
   @Test
+  void searchInstruments_encodesQueryExactlyOnce() {
+    server.expect(requestTo("http://localhost/api/prices/search?query=S%26P%20500%2B"))
+        .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+    client.searchInstruments(" S&P 500+ ");
+
+    server.verify();
+  }
+
+  @Test
+  void getBatchQuotes_splitsRequestsAtServiceLimit() {
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess(
+            "{\"S0\":{\"symbol\":\"S0\",\"price\":1,\"currency\":\"PLN\"}}",
+            MediaType.APPLICATION_JSON));
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess(
+            "{\"S100\":{\"symbol\":\"S100\",\"price\":2,\"currency\":\"PLN\"}}",
+            MediaType.APPLICATION_JSON));
+
+    List<String> symbols = java.util.stream.IntStream.range(0, 101).mapToObj(i -> "S" + i).toList();
+
+    assertThat(client.getBatchQuotes(symbols)).containsOnlyKeys("S0", "S100");
+    server.verify();
+  }
+
+  @Test
+  void runMonteCarlo_capsHoldingsAndKeepsTotalEquityValue() {
+    server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
+        .andExpect(jsonPath("$.equityHoldings.length()").value(50))
+        .andExpect(jsonPath("$.equityHoldings[0].valueBase").value(102.0))
+        .andRespond(withSuccess("{\"points\":[],\"proxyWarnings\":[]}", MediaType.APPLICATION_JSON));
+
+    List<MarketDataPort.MonteCarloEquityHolding> holdings = java.util.stream.IntStream.range(0, 51)
+        .mapToObj(i -> new MarketDataPort.MonteCarloEquityHolding(
+            "S" + i, "OTHER", new BigDecimal("100"), new BigDecimal("0.019608")))
+        .toList();
+    MarketDataPort.MonteCarloRequest base = sampleMonteCarloRequest();
+
+    ProjectionResponse projection = client.runMonteCarlo(new MarketDataPort.MonteCarloRequest(
+        1, base.startDate(), holdings, base.bondSeed(), BigDecimal.ZERO, BigDecimal.ZERO, 0.5,
+        "NETTO", base.belkaTaxRate(), false, true, null, null, null, 42));
+
+    assertThat(projection.proxyWarnings()).singleElement().asString().contains("50 largest of 51");
+    server.verify();
+  }
+
+  @Test
   void getBatchQuotes_marksUnscaledPenceOrMissingCurrencyAsUnavailableAndPreservesNullPreviousClose() {
     server.expect(requestTo("http://localhost/api/prices/batch"))
         .andExpect(method(HttpMethod.POST))
@@ -157,6 +208,68 @@ class MarketDataClientTest {
     assertThat(history.get("CNDX.L").closesByDate())
         .containsExactly(Map.entry(LocalDate.of(2025, 5, 9), new BigDecimal("810.0")));
     server.verify();
+  }
+
+  @Test
+  void runMonteCarlo_parsesMarketDataServicePayloadWithoutDegradedFlag() {
+    server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
+        .andExpect(method(HttpMethod.POST))
+        .andRespond(withSuccess(
+            """
+            {
+              "points":[
+                {"monthOffset":0,"date":"2026-04-15","p10":1000.0,"p50":1000.0,"p90":1000.0,"invested":1000.0},
+                {"monthOffset":1,"date":"2026-05-15","p10":980.12,"p50":1010.5,"p90":1042.9,"invested":1000.0}
+              ],
+              "proxyWarnings":["proxy used for ABC"],
+              "summary":{
+                "terminalP10":980.12,"terminalP50":1010.5,"terminalP90":1042.9,
+                "totalInvested":1000.0,"goalProbability":null
+              }
+            }
+            """,
+            MediaType.APPLICATION_JSON));
+
+    ProjectionResponse projection = client.runMonteCarlo(sampleMonteCarloRequest());
+
+    assertThat(projection.degraded()).isFalse();
+    assertThat(projection.points()).hasSize(2);
+    assertThat(projection.points().getLast().date()).isEqualTo(LocalDate.of(2026, 5, 15));
+    assertThat(projection.points().getLast().p50()).isEqualByComparingTo("1010.5");
+    assertThat(projection.proxyWarnings()).containsExactly("proxy used for ABC");
+    assertThat(projection.summary().terminalP90()).isEqualByComparingTo("1042.9");
+    assertThat(projection.summary().goalProbability()).isNull();
+    server.verify();
+  }
+
+  @Test
+  void runMonteCarlo_wrapsServiceErrorsAsMarketDataUnavailable() {
+    server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
+        .andRespond(withServerError());
+
+    assertThatThrownBy(() -> client.runMonteCarlo(sampleMonteCarloRequest()))
+        .isInstanceOf(MarketDataUnavailableException.class);
+    server.verify();
+  }
+
+  private static MarketDataPort.MonteCarloRequest sampleMonteCarloRequest() {
+    return new MarketDataPort.MonteCarloRequest(
+        1,
+        "2026-04-15",
+        List.of(),
+        new MarketDataPort.MonteCarloBondSeed(
+            new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5.00"), null, 12),
+        new BigDecimal("1000"),
+        BigDecimal.ZERO,
+        0.5,
+        "NETTO",
+        new BigDecimal("0.19"),
+        false,
+        true,
+        null,
+        null,
+        null,
+        42);
   }
 
   @Test

@@ -78,7 +78,7 @@ class InstrumentServiceTest {
     verify(marketDataClient).searchInstruments("AMZN");
     verify(instrumentRepository, never()).findBySymbolIgnoreCase(anyString());
     verify(instrumentRepository)
-        .upsertIgnore(any(UUID.class), eq("AMZN"), eq("Amazon.com Inc."), eq("STOCK"), eq("USD"), eq(null));
+        .upsertIgnore(any(UUID.class), eq("AMZN"), eq("Amazon.com Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository, never()).save(any());
     verify(instrumentRepository, never()).saveAll(any());
     assertThat(results).extracting(InstrumentResponse::symbol).containsExactly("AMZN");
@@ -132,6 +132,31 @@ class InstrumentServiceTest {
   }
 
   @Test
+  void discoverInstruments_keepsExternalMatchWhoseNameLacksTheQuery() {
+    Instrument alphabet = new Instrument();
+    alphabet.setId(UUID.randomUUID());
+    alphabet.setSymbol("GOOGL");
+    alphabet.setName("Alphabet Inc.");
+    alphabet.setType(InstrumentType.STOCK);
+    alphabet.setCurrency(Currency.USD);
+
+    when(instrumentRepository.searchInstruments(eq(null), eq("google"), eq(Pageable.unpaged())))
+        .thenReturn(new PageImpl<>(List.of()));
+    when(marketDataClient.searchInstruments("google"))
+        .thenReturn(
+            List.of(
+                new InstrumentResponse(null, "GOOGL", "Alphabet Inc.", InstrumentType.STOCK, Currency.USD)));
+    when(instrumentRepository.findBySymbolInIgnoreCase(Set.of("GOOGL")))
+        .thenReturn(List.of(), List.of(alphabet));
+
+    List<InstrumentResponse> results = instrumentService.discoverInstruments("google", null, null, null);
+
+    assertThat(results).extracting(InstrumentResponse::symbol).containsExactly("GOOGL");
+    verify(instrumentRepository)
+        .upsertIgnore(any(), eq("GOOGL"), eq("Alphabet Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
+  }
+
+  @Test
   void discoverInstruments_whenMarketDataClientThrowsException_returnsExistingDbItemsWithoutFailing() {
     Instrument local = new Instrument();
     local.setId(UUID.randomUUID());
@@ -166,9 +191,9 @@ class InstrumentServiceTest {
 
     verify(instrumentRepository, times(2)).findBySymbolInIgnoreCase(any());
     verify(instrumentRepository)
-        .upsertIgnore(any(UUID.class), eq("AAPL"), eq("Apple Inc."), eq("STOCK"), eq("USD"), eq(null));
+        .upsertIgnore(any(UUID.class), eq("AAPL"), eq("Apple Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository)
-        .upsertIgnore(any(UUID.class), eq("MSFT"), eq("Microsoft Corp."), eq("STOCK"), eq("USD"), eq(null));
+        .upsertIgnore(any(UUID.class), eq("MSFT"), eq("Microsoft Corp."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository, never()).saveAll(any());
     verify(instrumentRepository, never()).save(any(Instrument.class));
   }
@@ -203,9 +228,9 @@ class InstrumentServiceTest {
     List<InstrumentResponse> results = instrumentService.discoverInstruments("AA", null, null, null);
 
     verify(instrumentRepository)
-        .upsertIgnore(any(UUID.class), eq("AAPL"), eq("Apple Inc."), eq("STOCK"), eq("USD"), eq(null));
+        .upsertIgnore(any(UUID.class), eq("AAPL"), eq("Apple Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository)
-        .upsertIgnore(any(UUID.class), eq("AAOI"), eq("Applied Optoelectronics"), eq("STOCK"), eq("USD"), eq(null));
+        .upsertIgnore(any(UUID.class), eq("AAOI"), eq("Applied Optoelectronics"), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository, never()).saveAll(any());
     verify(instrumentRepository, never()).save(any());
     assertThat(results).extracting(InstrumentResponse::symbol).containsExactlyInAnyOrder("AAPL", "AAOI");
@@ -239,7 +264,7 @@ class InstrumentServiceTest {
     when(targetRepo.findBySymbolInIgnoreCase(Set.of("AMZN")))
         .thenAnswer(inv -> List.copyOf(persistedStore));
     when(targetRepo.upsertIgnore(
-        any(UUID.class), eq("AMZN"), eq("Amazon.com Inc."), eq("STOCK"), eq("USD"), eq(null)))
+        any(UUID.class), eq("AMZN"), eq("Amazon.com Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS")))
         .thenAnswer(inv -> {
           if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new TransactionRequiredException("Executing an update/delete query");

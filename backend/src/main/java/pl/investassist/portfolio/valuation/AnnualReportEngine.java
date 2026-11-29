@@ -38,8 +38,12 @@ public final class AnnualReportEngine {
     private record RecordedMonthEntry(
             MonthlyReportDto dto,
             BigDecimal cumulativeExtFlow,
-            BigDecimal settledTax
+            BigDecimal settledTax,
+            List<TwrPoint> checkpoints
     ) {
+    }
+
+    private record TwrPoint(BigDecimal value, BigDecimal cumulativeExtFlow, BigDecimal settledTax) {
     }
 
     public static AnnualReportResponse build(
@@ -165,6 +169,21 @@ public final class AnnualReportEngine {
             LocalDate targetDate = isCurrentMonth ? today : monthEnd;
             LocalDateTime targetDateTime = isCurrentMonth ? effectiveNow : monthEnd.atTime(23, 59, 59);
 
+            // Value the portfolio around each cash flow so deposits do not dilute TWR
+            List<TwrPoint> checkpoints = new ArrayList<>();
+            for (LocalDate date : flowCheckpoints(sorted, earliestTxDate, monthFirst, targetDate)) {
+                while (txIdx < sorted.size() && !sorted.get(txIdx).getExecutedAt().toLocalDate().isAfter(date)) {
+                    ledger.apply(sorted.get(txIdx++));
+                }
+                StepValuationResult checkpoint = PortfolioStepValuator.evaluate(
+                        ledger, baseCtx.forStep(date, null), false, true, false);
+                anyDegraded |= checkpoint.degraded();
+                checkpoints.add(new TwrPoint(
+                        checkpoint.displayValuation(),
+                        ledger.cumulativeExternalCashFlow().subtract(checkpoint.completedBondCouponsBase()),
+                        checkpoint.settledTax()));
+            }
+
             while (txIdx < sorted.size() && !sorted.get(txIdx).getExecutedAt().toLocalDate().isAfter(targetDate)) {
                 ledger.apply(sorted.get(txIdx++));
             }
@@ -281,7 +300,8 @@ public final class AnnualReportEngine {
             recordedEntries.add(new RecordedMonthEntry(
                     rawDto,
                     ledger.cumulativeExternalCashFlow().subtract(step.completedBondCouponsBase()),
-                    step.settledTax()));
+                    step.settledTax(),
+                    checkpoints));
         }
 
         List<MonthlyReportDto> finalMonths = new ArrayList<>(12);
@@ -291,9 +311,9 @@ public final class AnnualReportEngine {
         BigDecimal prevVal = baselineValue;
         BigDecimal prevNetProfit = baselineNetProfit;
         BigDecimal prevExtFlow = baselineExtFlow;
-        BigDecimal prevSettledTax = baselineSettledTax;
         boolean hasPrevForMom = hasPriorYearBaseline;
         int recordedCursor = 0;
+        TwrPoint twrPrev = new TwrPoint(baselineValue, baselineExtFlow, baselineSettledTax);
 
         for (MonthlyReportDto cur : rawMonths) {
             if (cur.status() != MonthStatus.RECORDED) {
@@ -306,8 +326,9 @@ public final class AnnualReportEngine {
             BigDecimal momPct;
             if (hasPrevForMom) {
                 momDiff = cur.profitNet().subtract(prevNetProfit).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal additions = recEntry.cumulativeExtFlow().subtract(prevExtFlow).max(BigDecimal.ZERO);
                 momPct = prevVal.compareTo(BigDecimal.ZERO) > 0
-                        ? ValuationSupport.pct(momDiff, prevVal)
+                        ? ValuationSupport.pct(momDiff, prevVal.add(additions))
                         : cur.returnNetPct();
             } else {
                 momDiff = cur.profitNet();
@@ -333,15 +354,19 @@ public final class AnnualReportEngine {
             finalMonths.add(updated);
             recordedOnly.add(updated);
 
-            subPeriods.add(MetricsCalculator.stepTwrPeriod(
-                    prevVal, cur.portfolioValue(),
-                    prevExtFlow, recEntry.cumulativeExtFlow(),
-                    prevSettledTax, recEntry.settledTax()));
+            List<TwrPoint> points = new ArrayList<>(recEntry.checkpoints());
+            points.add(new TwrPoint(cur.portfolioValue(), recEntry.cumulativeExtFlow(), recEntry.settledTax()));
+            for (TwrPoint point : points) {
+                subPeriods.add(MetricsCalculator.stepTwrPeriod(
+                        twrPrev.value(), point.value(),
+                        twrPrev.cumulativeExtFlow(), point.cumulativeExtFlow(),
+                        twrPrev.settledTax(), point.settledTax()));
+                twrPrev = point;
+            }
 
             prevVal = cur.portfolioValue();
             prevNetProfit = cur.profitNet();
             prevExtFlow = recEntry.cumulativeExtFlow();
-            prevSettledTax = recEntry.settledTax();
             hasPrevForMom = true;
         }
 
@@ -388,6 +413,23 @@ public final class AnnualReportEngine {
                 avgCpi,
                 finalMonths,
                 anyDegraded);
+    }
+
+    private static Set<LocalDate> flowCheckpoints(
+            List<Transaction> sorted, LocalDate earliestTxDate, LocalDate from, LocalDate target) {
+        Set<LocalDate> dates = new TreeSet<>();
+        for (Transaction tx : sorted) {
+            LocalDate flowDate = tx.getExecutedAt().toLocalDate();
+            if (flowDate.isBefore(from) || flowDate.isAfter(target)) {
+                continue;
+            }
+            for (LocalDate date : List.of(flowDate.minusDays(1), flowDate)) {
+                if (!date.isBefore(from) && !date.isBefore(earliestTxDate) && date.isBefore(target)) {
+                    dates.add(date);
+                }
+            }
+        }
+        return dates;
     }
 
     private static MonthlyReportDto emptyMonth(int monthIndex, MonthStatus status) {
