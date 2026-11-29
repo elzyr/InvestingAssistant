@@ -1108,6 +1108,39 @@ class ExpenseServiceTest {
   }
 
   @Test
+  void reclassifyTransactions_keepsCategoriesTheUserAppliedToMatchingTransactions() {
+    stubUserPln();
+    llmPort.enabled = true;
+
+    ExpenseTransaction applied = entityTx(
+        UUID.randomUUID(), userId, LocalDate.of(2026, 10, 5), "orlen", "Orlen", "orlen",
+        "-250.00", FlowKind.EXPENSE, ExpenseCategory.GIFTS);
+    applied.setRawDescription("PKN ORLEN");
+    applied.setClassificationSource(ClassificationSource.USER_RULE);
+
+    ExpenseTransaction appliedUnknown = entityTx(
+        UUID.randomUUID(), userId, LocalDate.of(2026, 10, 6), "tajemniczy_sklep_qzx", "Tajemniczy Sklep Qzx",
+        "tajemniczy sklep qzx", "-50.00", FlowKind.EXPENSE, ExpenseCategory.PETS);
+    appliedUnknown.setRawDescription("TAJEMNICZY SKLEP QZX");
+    appliedUnknown.setClassificationSource(ClassificationSource.USER_RULE);
+    llmPort.suggestions = Map.of(
+        appliedUnknown.getId().toString(),
+        new LlmCategorySuggestion(
+            ExpenseCategory.CLOTHING, FlowKind.EXPENSE, "Sklep", new BigDecimal("0.95")));
+
+    when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+    when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
+        .thenReturn(List.of(applied, appliedUnknown));
+
+    ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(userId, null);
+
+    assertThat(response.updatedCount()).isZero();
+    assertThat(applied.getCategory()).isEqualTo(ExpenseCategory.GIFTS);
+    assertThat(appliedUnknown.getCategory()).isEqualTo(ExpenseCategory.PETS);
+    verify(transactionRepository, never()).saveAll(any());
+  }
+
+  @Test
   void reclassifyTransactions_preservesManualOverrideOnUnknownMerchantWhenAiDisabled() {
     stubUserPln();
     llmPort.enabled = false;

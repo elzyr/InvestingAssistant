@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,11 +44,25 @@ public class BankStatementParser {
   private static final Pattern CLOSING_LABEL_PATTERN = Pattern.compile(
       "(?:saldo koncowe|saldo zamkniecia|closing balance|balance carried forward)");
   private static final Pattern PDF_MONEY_TOKEN_PATTERN = Pattern.compile(
-      "(?<![\\d.,])([+\\-\\u2212\\u2013\\u2014]?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.]\\d{3})+,\\d{2}|\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+\\.\\d{2}|\\d{1,3}(?:,\\d{3})+\\.\\d{2}|\\d+[.,]\\d{2}))(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?(?=$|\\s|;)",
+      "(?<![\\d.,])([+\\-\\u2212\\u2013\\u2014]?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.]\\d{3}){1,6}+,\\d{2}|\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3}){1,6}+\\.\\d{2}|\\d{1,3}(?:,\\d{3}){1,6}+\\.\\d{2}|\\d+[.,]\\d{2}))(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?(?=$|\\s|;)",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern FLEXIBLE_MONEY_PATTERN = Pattern.compile(
-      "([+\\-\\u2212\\u2013\\u2014]?\\s*\\(?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.,]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?\\s*\\)?)(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?",
+      "([+\\-\\u2212\\u2013\\u2014]?\\s*\\(?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.,]\\d{3}){1,6}+|\\d+)(?:[.,]\\d{1,2})?\\s*\\)?)(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?",
       Pattern.CASE_INSENSITIVE);
+
+  private static final Pattern LONG_WHITESPACE_PATTERN =
+      Pattern.compile("[\\s\\u00A0\\u202F]{3,}");
+  private static final Pattern DAY_MONTH_PATTERN =
+      Pattern.compile("(?:0[1-9]|[12]\\d|3[01])\\.(?:0[1-9]|1[0-2])");
+  private static final Pattern GROUPED_UNSIGNED_AMOUNT_PATTERN =
+      Pattern.compile("\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3}){1,6}[.,]\\d{2}");
+  private static final List<String> SUMMARY_LABELS = List.of(
+      "saldo poczatkowe", "saldo koncowe", "saldo otwarcia", "saldo zamkniecia",
+      "opening balance", "closing balance", "suma obrotow", "suma obciazen", "suma uznan",
+      "podsumowanie", "liczba operacji");
+  private static final int MAX_LINE_LENGTH = 2000;
+  private static final int MAX_AMOUNT_LENGTH = 64;
+  private static final int MAX_RECORD_LINES = 20;
 
   private static final Map<String, Integer> MONTH_MAP = buildMonthMap();
 
@@ -72,11 +87,13 @@ public class BankStatementParser {
 
     String preambleText = joinLines(rawLines, headerInfo.lineIndex + 1);
     BankProfile profile = detectProfile(profileHint, preambleText, headerInfo.normalizedColumns);
-    List<List<String>> dataRows = parseCsvRecords(rawLines, headerInfo.lineIndex + 1, headerInfo.delimiter);
+    List<String> warnings = new ArrayList<>();
+    List<List<String>> dataRows = parseCsvRecords(
+        rawLines, headerInfo.lineIndex + 1, headerInfo.delimiter,
+        headerInfo.normalizedColumns.size(), warnings);
 
     List<ParsedTransactionRow> rows = new ArrayList<>();
     List<BigDecimal> runningBalances = new ArrayList<>();
-    List<String> warnings = new ArrayList<>();
     boolean allHaveRunningBalance;
 
     if (hasRevolutSchema(headerInfo.columnIndex)) {
@@ -98,23 +115,18 @@ public class BankStatementParser {
       return new ParsedStatement(
           resolveHintOrGeneric(profileHint), "PLN", null, null, null, null, List.of(), List.of());
     }
-    String[] lines = extractedText.split("\\r?\\n");
+    List<String> warnings = new ArrayList<>();
+    String[] lines = normalizeLines(extractedText.split("\\r?\\n"), warnings);
     Metadata meta = extractMetadataFromLines(lines);
     BankProfile profile = detectProfile(profileHint, extractedText, List.of());
     String defaultCurrency = meta.currency != null ? meta.currency : "PLN";
 
     List<ParsedTransactionRow> rows = new ArrayList<>();
     List<BigDecimal> runningBalances = new ArrayList<>();
-    List<String> warnings = new ArrayList<>();
-    PendingRow pending = new PendingRow(defaultCurrency);
+    PendingRow pending = new PendingRow(defaultCurrency, rows, runningBalances, warnings);
 
-    for (String rawLine : lines) {
-      String line = rawLine.trim();
+    for (String line : lines) {
       if (line.isEmpty()) {
-        continue;
-      }
-      if (isSummaryOrMetadataLine(line)) {
-        pending.flush(rows, runningBalances);
         continue;
       }
 
@@ -122,7 +134,7 @@ public class BankStatementParser {
       if (dateMatcher.find()) {
         LocalDate parsedDate = parseDate(dateMatcher.group(1));
         if (parsedDate != null) {
-          pending.flush(rows, runningBalances);
+          pending.flush();
 
           String remainder = line.substring(dateMatcher.end()).trim();
           LocalDate bookingDate = parsedDate;
@@ -135,31 +147,90 @@ public class BankStatementParser {
             }
           }
 
-          pending.reset(parsedDate, bookingDate);
-          List<MoneyMatch> moneyMatches = findPdfMoneyMatches(remainder);
-          if (!moneyMatches.isEmpty()) {
-            pending.applyMoneyMatches(remainder, moneyMatches);
-          } else {
-            pending.appendDescription(remainder);
+          if (startsWithSummaryLabel(remainder)) {
+            continue;
           }
+          pending.reset(parsedDate, bookingDate);
+          pending.accept(remainder);
           continue;
         }
       }
 
+      if (isUndatedSummaryLine(line, pending.hasDate() && !pending.hasAmount())) {
+        pending.flush();
+        continue;
+      }
+
       if (pending.hasDate() && !isNoiseHeaderOrFooter(line)) {
-        if (!pending.hasAmount()) {
-          List<MoneyMatch> moneyMatches = findPdfMoneyMatches(line);
-          if (!moneyMatches.isEmpty()) {
-            pending.applyMoneyMatches(line, moneyMatches);
-            continue;
-          }
-        }
-        pending.appendDescription(line);
+        pending.accept(line);
       }
     }
 
-    pending.flush(rows, runningBalances);
+    pending.flush();
+    verifyGroupedAmounts(rows, pending.checks, meta.openingBalance, warnings);
     return buildParsedStatement(profile, meta, rows, runningBalances, pending.allHaveRunningBalance, warnings);
+  }
+
+  private static String[] normalizeLines(String[] rawLines, List<String> warnings) {
+    String[] lines = new String[rawLines.length];
+    for (int i = 0; i < rawLines.length; i++) {
+      // Long whitespace runs make the money patterns quadratic
+      String line = LONG_WHITESPACE_PATTERN.matcher(rawLines[i].trim()).replaceAll("  ");
+      if (line.length() > MAX_LINE_LENGTH) {
+        warnings.add("Skipped overlong line #" + (i + 1));
+        line = "";
+      }
+      lines[i] = line;
+    }
+    return lines;
+  }
+
+  // A grouped unsigned amount may have swallowed a number that ends the description
+  private static void verifyGroupedAmounts(
+      List<ParsedTransactionRow> rows,
+      List<RowCheck> checks,
+      BigDecimal openingBalance,
+      List<String> warnings) {
+    for (int i = 0; i < rows.size(); i++) {
+      RowCheck check = checks.get(i);
+      if (check.alternatives == null) {
+        continue;
+      }
+      ParsedTransactionRow row = rows.get(i);
+      List<BigDecimal> expected = new ArrayList<>(2);
+      if (check.balance != null) {
+        BigDecimal previous = i > 0 ? checks.get(i - 1).balance : openingBalance;
+        BigDecimal next = i + 1 < rows.size() ? checks.get(i + 1).balance : openingBalance;
+        if (previous != null) {
+          expected.add(check.balance.subtract(previous));
+        }
+        if (next != null) {
+          expected.add(check.balance.subtract(next));
+        }
+      }
+      if (expected.stream().anyMatch(e -> e.abs().compareTo(row.amount().abs()) == 0)) {
+        continue;
+      }
+      ParsedTransactionRow corrected = null;
+      for (AmountAlternative alternative : check.alternatives) {
+        for (BigDecimal e : expected) {
+          if (corrected == null && e.abs().compareTo(alternative.amount) == 0) {
+            corrected = buildRow(
+                row.txDate(),
+                row.bookingDate(),
+                row.rawDescription() + " " + alternative.descriptionSuffix,
+                e,
+                row.currency());
+          }
+        }
+      }
+      if (corrected != null) {
+        rows.set(i, corrected);
+      } else {
+        warnings.add("Check amount " + row.amount().toPlainString() + " dated " + row.txDate()
+            + ": it may include a number from the description");
+      }
+    }
   }
 
   private static ParsedStatement buildParsedStatement(
@@ -372,9 +443,6 @@ public class BankStatementParser {
         continue;
       }
       String firstCell = row.get(0).trim();
-      if (isSummaryOrMetadataLine(firstCell)) {
-        continue;
-      }
       LocalDate txDate = parseDate(getCell(row, txDateIdx));
       if (txDate == null) {
         txDate = parseDate(getCell(row, bookingDateIdx));
@@ -401,7 +469,7 @@ public class BankStatementParser {
       }
 
       if (txDate == null || amount == null) {
-        if (!firstCell.isEmpty() && firstCell.matches(".*\\d.*")) {
+        if (!containsSummaryLabel(firstCell) && firstCell.chars().anyMatch(Character::isDigit)) {
           warnings.add("Skipped unparsed CSV row #" + (i + 1));
         }
         continue;
@@ -545,31 +613,44 @@ public class BankStatementParser {
     return count;
   }
 
-  private static List<List<String>> parseCsvRecords(String[] lines, int startLine, char delimiter) {
+  private static List<List<String>> parseCsvRecords(
+      String[] lines, int startLine, char delimiter, int columnCount, List<String> warnings) {
     List<List<String>> records = new ArrayList<>();
     StringBuilder current = new StringBuilder();
-    boolean inQuotes = false;
 
     for (int i = startLine; i < lines.length; i++) {
-      String line = lines[i];
-      if (!inQuotes) {
-        if (line.isBlank()) {
-          continue;
-        }
-        current.setLength(0);
-        current.append(line);
+      if (lines[i].isBlank()) {
+        continue;
+      }
+      current.setLength(0);
+      current.append(lines[i]);
+      int end = i;
+      boolean inQuotes = hasUnclosedQuotes(current);
+      while (inQuotes
+          && end + 1 < lines.length
+          && end - i + 1 < MAX_RECORD_LINES
+          && !looksLikeRecord(lines[end + 1], delimiter, columnCount)) {
+        current.append(' ').append(lines[++end]);
+        inQuotes = hasUnclosedQuotes(current);
+      }
+      if (inQuotes) {
+        // Stray quote: read this line literally and resume on the next one
+        warnings.add("Unmatched quote in CSV line #" + (i + 1) + ", please check this row");
+        records.add(Arrays.stream(lines[i].split(Pattern.quote(String.valueOf(delimiter)), -1))
+            .map(String::trim)
+            .toList());
       } else {
-        current.append(' ').append(line);
-      }
-      inQuotes = hasUnclosedQuotes(current);
-      if (!inQuotes) {
         records.add(splitCsvLine(current.toString(), delimiter));
+        i = end;
       }
-    }
-    if (inQuotes && !current.isEmpty()) {
-      records.add(splitCsvLine(current.toString(), delimiter));
     }
     return records;
+  }
+
+  private static boolean looksLikeRecord(String line, char delimiter, int columnCount) {
+    List<String> cells = splitCsvLine(line, delimiter);
+    return cells.size() >= columnCount
+        && cells.stream().anyMatch(c -> c.length() >= 10 && c.length() <= 19 && parseDate(c) != null);
   }
 
   private static boolean hasUnclosedQuotes(CharSequence text) {
@@ -759,7 +840,8 @@ public class BankStatementParser {
         metaLines.add(raw);
       }
     }
-    return extractMetadataFromLines(metaLines.toArray(String[]::new));
+    return extractMetadataFromLines(
+        normalizeLines(metaLines.toArray(String[]::new), new ArrayList<>()));
   }
 
   private static Metadata extractMetadataFromLines(String[] lines) {
@@ -922,10 +1004,54 @@ public class BankStatementParser {
         if (curr == null) {
           curr = extractCurrencyFromText(m.group(1));
         }
-        matches.add(new MoneyMatch(m.start(), parsed, curr));
+        matches.add(new MoneyMatch(m.start(), m.end(), m.group(1).strip(), parsed, curr));
       }
     }
     return matches;
+  }
+
+  // Amount and balance columns: the last group of money tokens separated only by blanks
+  private static List<MoneyMatch> columnAmounts(String text, List<MoneyMatch> matches) {
+    if (matches.isEmpty()) {
+      return matches;
+    }
+    int first = matches.size() - 1;
+    while (first > 0 && isColumnGap(text, matches.get(first - 1).endIndex, matches.get(first).startIndex)) {
+      first--;
+    }
+    List<MoneyMatch> columns = matches.subList(first, matches.size());
+    while (!columns.isEmpty()
+        && columns.get(0).looksLikeDate()
+        && (columns.size() == 1 || columns.get(1).isSigned())) {
+      columns = columns.subList(1, columns.size());
+    }
+    return columns;
+  }
+
+  private static boolean isColumnGap(String text, int from, int to) {
+    for (int i = from; i < to; i++) {
+      char ch = text.charAt(i);
+      if (!Character.isWhitespace(ch) && !Character.isSpaceChar(ch) && ch != ';' && ch != '|') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static List<AmountAlternative> shorterAmounts(MoneyMatch match) {
+    if (!GROUPED_UNSIGNED_AMOUNT_PATTERN.matcher(match.token).matches()) {
+      return null;
+    }
+    List<AmountAlternative> alternatives = new ArrayList<>();
+    for (int i = 1; i < match.token.length(); i++) {
+      if (!Character.isDigit(match.token.charAt(i - 1)) && match.token.charAt(i) != '0') {
+        BigDecimal amount = parseAmount(match.token.substring(i));
+        if (amount != null) {
+          alternatives.add(new AmountAlternative(amount, match.token.substring(0, i - 1)));
+        }
+      }
+    }
+    return alternatives;
   }
 
   public static BigDecimal parseAmount(String raw) {
@@ -933,7 +1059,7 @@ public class BankStatementParser {
       return null;
     }
     String s = raw.trim();
-    if (s.isEmpty()) {
+    if (s.isEmpty() || s.length() > MAX_AMOUNT_LENGTH) {
       return null;
     }
     s = s.replace('\u00A0', ' ')
@@ -1063,19 +1189,26 @@ public class BankStatementParser {
     return null;
   }
 
-  private static boolean isSummaryOrMetadataLine(String line) {
+  private static boolean containsSummaryLabel(String line) {
     String norm = ExpenseSupport.toAsciiLower(line);
-    return norm.contains("saldo poczatkowe")
-        || norm.contains("saldo koncowe")
-        || norm.contains("saldo otwarcia")
-        || norm.contains("saldo zamkniecia")
-        || norm.contains("opening balance")
-        || norm.contains("closing balance")
-        || norm.contains("suma obrotow")
-        || norm.contains("suma obciazen")
-        || norm.contains("suma uznan")
-        || norm.contains("podsumowanie")
-        || norm.contains("liczba operacji");
+    return SUMMARY_LABELS.stream().anyMatch(norm::contains);
+  }
+
+  private static boolean startsWithSummaryLabel(String line) {
+    String norm = ExpenseSupport.toAsciiLower(line);
+    int start = 0;
+    while (start < norm.length() && !Character.isLetter(norm.charAt(start))) {
+      start++;
+    }
+    String text = norm.substring(start);
+    return SUMMARY_LABELS.stream().anyMatch(text::startsWith);
+  }
+
+  private static boolean isUndatedSummaryLine(String line, boolean awaitingAmount) {
+    if (startsWithSummaryLabel(line)) {
+      return true;
+    }
+    return !awaitingAmount && containsSummaryLabel(line) && !findPdfMoneyMatches(line).isEmpty();
   }
 
   private static boolean isNoiseHeaderOrFooter(String line) {
@@ -1272,16 +1405,29 @@ public class BankStatementParser {
 
   private static final class PendingRow {
     private final String defaultCurrency;
+    private final List<ParsedTransactionRow> rows;
+    private final List<BigDecimal> runningBalances;
+    private final List<String> warnings;
+    private final List<RowCheck> checks = new ArrayList<>();
     private LocalDate txDate;
     private LocalDate bookingDate;
     private final StringBuilder description = new StringBuilder();
     private BigDecimal amount;
     private String currency;
     private BigDecimal balance;
+    private List<AmountAlternative> alternatives;
+    private Fallback fallback;
     private boolean allHaveRunningBalance = true;
 
-    private PendingRow(String defaultCurrency) {
+    private PendingRow(
+        String defaultCurrency,
+        List<ParsedTransactionRow> rows,
+        List<BigDecimal> runningBalances,
+        List<String> warnings) {
       this.defaultCurrency = defaultCurrency;
+      this.rows = rows;
+      this.runningBalances = runningBalances;
+      this.warnings = warnings;
     }
 
     boolean hasDate() {
@@ -1299,9 +1445,41 @@ public class BankStatementParser {
       this.amount = null;
       this.currency = null;
       this.balance = null;
+      this.alternatives = null;
+      this.fallback = null;
     }
 
-    void flush(List<ParsedTransactionRow> rows, List<BigDecimal> runningBalances) {
+    void accept(String text) {
+      if (!hasAmount()) {
+        List<MoneyMatch> columns = columnAmounts(text, findPdfMoneyMatches(text));
+        if (!columns.isEmpty()) {
+          MoneyMatch last = columns.get(columns.size() - 1);
+          String descPart = text.substring(0, amountColumn(columns).startIndex).trim();
+          if (isColumnGap(text, last.endIndex, text.length())) {
+            appendDescription(descPart);
+            applyAmounts(columns);
+            return;
+          }
+          // Amount followed by text: use it only if no column amount shows up later
+          if (fallback == null) {
+            int from = description.length();
+            appendDescription(text);
+            fallback = new Fallback(columns, from, description.length(), descPart);
+            return;
+          }
+        }
+      }
+      appendDescription(text);
+    }
+
+    void flush() {
+      if (txDate != null && amount == null && fallback != null) {
+        String prefix = fallback.from > 0 && !fallback.descPart.isEmpty()
+            ? " " + fallback.descPart
+            : fallback.descPart;
+        description.replace(fallback.from, fallback.to, prefix);
+        applyAmounts(fallback.columns);
+      }
       if (txDate != null && amount != null) {
         rows.add(buildRow(
             txDate,
@@ -1309,45 +1487,60 @@ public class BankStatementParser {
             description.toString(),
             amount,
             currency != null ? currency : defaultCurrency));
+        checks.add(new RowCheck(balance, alternatives));
         if (balance != null) {
           runningBalances.add(balance);
         } else {
           allHaveRunningBalance = false;
         }
+      } else if (txDate != null) {
+        warnings.add("Skipped line without amount dated " + txDate);
       }
       reset(null, null);
     }
 
-    void applyMoneyMatches(String sourceText, List<MoneyMatch> moneyMatches) {
-      MoneyMatch txMatch;
-      if (moneyMatches.size() >= 2) {
-        MoneyMatch secondLast = moneyMatches.get(moneyMatches.size() - 2);
-        MoneyMatch last = moneyMatches.get(moneyMatches.size() - 1);
-        String lastCurr = last.currency != null ? last.currency : defaultCurrency;
-        if (secondLast.currency != null && !secondLast.currency.equalsIgnoreCase(lastCurr)) {
-          txMatch = last;
-          this.balance = null;
-        } else {
-          txMatch = secondLast;
-          this.balance = last.amount;
-        }
-      } else {
-        txMatch = moneyMatches.get(moneyMatches.size() - 1);
+    private MoneyMatch amountColumn(List<MoneyMatch> columns) {
+      MoneyMatch last = columns.get(columns.size() - 1);
+      if (columns.size() < 2) {
+        return last;
       }
-      this.amount = txMatch.amount;
-      this.currency = txMatch.currency != null ? txMatch.currency : defaultCurrency;
-      String descPart = sourceText.substring(0, txMatch.startIndex).trim();
-      if (!descPart.isEmpty()) {
-        appendSpace(this.description, descPart);
-      }
+      MoneyMatch secondLast = columns.get(columns.size() - 2);
+      String lastCurr = last.currency != null ? last.currency : defaultCurrency;
+      boolean foreignThenSettled =
+          secondLast.currency != null && !secondLast.currency.equalsIgnoreCase(lastCurr);
+      return foreignThenSettled ? last : secondLast;
     }
 
-    void appendDescription(String text) {
+    private void applyAmounts(List<MoneyMatch> columns) {
+      MoneyMatch txMatch = amountColumn(columns);
+      MoneyMatch last = columns.get(columns.size() - 1);
+      this.balance = txMatch == last ? null : last.amount;
+      this.amount = txMatch.amount;
+      this.currency = txMatch.currency != null ? txMatch.currency : defaultCurrency;
+      this.alternatives = shorterAmounts(txMatch);
+    }
+
+    private void appendDescription(String text) {
       if (!text.isEmpty()) {
         appendSpace(this.description, text);
       }
     }
   }
 
-  private record MoneyMatch(int startIndex, BigDecimal amount, String currency) {}
+  private record Fallback(List<MoneyMatch> columns, int from, int to, String descPart) {}
+
+  private record RowCheck(BigDecimal balance, List<AmountAlternative> alternatives) {}
+
+  private record AmountAlternative(BigDecimal amount, String descriptionSuffix) {}
+
+  private record MoneyMatch(
+      int startIndex, int endIndex, String token, BigDecimal amount, String currency) {
+    boolean isSigned() {
+      return !token.isEmpty() && !Character.isDigit(token.charAt(0)) && "$€£".indexOf(token.charAt(0)) < 0;
+    }
+
+    boolean looksLikeDate() {
+      return currency == null && DAY_MONTH_PATTERN.matcher(token).matches();
+    }
+  }
 }

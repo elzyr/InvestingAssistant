@@ -159,8 +159,13 @@ public class ExpenseClassifier {
       try {
         LlmClassificationContext context = new LlmClassificationContext(
             cleanOwnerName, List.copyOf(statementMerchants), safeRules);
-        Map<String, LlmCategorySuggestion> uniqueSuggestions =
-            llmPort.classifyUnknowns(List.copyOf(representativeInputs.values()), context);
+        Set<String> skippedIds = new LinkedHashSet<>();
+        Map<String, LlmCategorySuggestion> uniqueSuggestions = llmPort.classifyUnknowns(
+            List.copyOf(representativeInputs.values()), context, skippedIds::add);
+        if (!skippedIds.isEmpty()) {
+          aiWarning = "AI classification skipped " + skippedIds.size() + " of "
+              + representativeInputs.size() + " uncertain merchants; review them manually.";
+        }
         Map<String, LlmCategorySuggestion> expandedSuggestions = new LinkedHashMap<>();
         if (uniqueSuggestions != null) {
           for (Map.Entry<LlmDedupeKey, LlmClassifyInput> entry : representativeInputs.entrySet()) {

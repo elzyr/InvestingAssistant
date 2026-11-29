@@ -1,8 +1,6 @@
 package pl.investassist.portfolio.client;
 
 import java.math.BigDecimal;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -134,8 +132,10 @@ public class MarketDataClient implements MarketDataPort {
       return List.of();
     }
     try {
-      String uri = "/api/prices/search?query=" + URLEncoder.encode(query.trim(), StandardCharsets.UTF_8);
-      ExternalInstrumentDto[] results = restClient.get().uri(uri).retrieve().body(ExternalInstrumentDto[].class);
+      ExternalInstrumentDto[] results = restClient.get()
+          .uri("/api/prices/search?query={query}", query.trim())
+          .retrieve()
+          .body(ExternalInstrumentDto[].class);
       if (results == null) {
         return List.of();
       }

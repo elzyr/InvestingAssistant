@@ -83,7 +83,9 @@ class PortfolioCacheAndSerializationTest {
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
                 "SXR8.DE", new MarketDataPort.MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
-        when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of());
+        when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of(
+                "SXR8.DE", new MarketDataPort.PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
+                        LocalDate.of(2026, 1, 1), new BigDecimal("400"))))));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
                 "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 1, 1), new BigDecimal("4.25"),

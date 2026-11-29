@@ -154,15 +154,12 @@ public final class TaxPolicy {
     BigDecimal settledTax = settledCapitalTax.add(settledArt30aTax);
     BigDecimal safeGross = openGrossTotal != null ? openGrossTotal.max(BigDecimal.ZERO) : BigDecimal.ZERO;
     BigDecimal safeCost = openCostTotal != null ? openCostTotal : BigDecimal.ZERO;
+    BigDecimal bondGain = openBondGain != null ? openBondGain : BigDecimal.ZERO;
+    BigDecimal capitalGain = safeGross.subtract(safeCost).subtract(bondGain).max(BigDecimal.ZERO);
+    // Art. 30a bond interest cannot be offset by capital losses
     BigDecimal hypotheticalOpenTax =
-        safeGross.compareTo(BigDecimal.ZERO) > 0
-            ? computeBelka(safeGross.subtract(safeCost), false).min(safeGross)
-            : BigDecimal.ZERO;
+        computeBelka(bondGain, false).add(computeBelka(capitalGain, false)).min(safeGross);
     if (liquidationYear != null) {
-      BigDecimal capitalGain =
-          safeGross.subtract(safeCost)
-              .subtract(openBondGain != null ? openBondGain : BigDecimal.ZERO)
-              .max(BigDecimal.ZERO);
       TreeMap<Integer, BigDecimal> liquidated = new TreeMap<>(capitalByYear);
       liquidated.merge(liquidationYear, capitalGain, BigDecimal::add);
       BigDecimal extraTax =

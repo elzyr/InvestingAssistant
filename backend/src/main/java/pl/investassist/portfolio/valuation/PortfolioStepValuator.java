@@ -200,9 +200,10 @@ final class PortfolioStepValuator {
       } else if (qty.compareTo(BigDecimal.ZERO) > 0) {
         MarketDataPort.MarketQuote quote = isToday && ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
         MarketDataPort.PriceHistory history = ctx.histories() != null ? ctx.histories().get(quoteKey) : null;
-        if (isToday && (quote == null || quote.unavailable() || quote.price() == null)) {
-          degraded = true;
-        }
+        boolean priceMissing = isToday
+            ? quote == null || quote.unavailable() || quote.price() == null
+            : history == null || history.resolveCloseOnOrBefore(stepDate, null) == null;
+        degraded |= priceMissing;
         String qCur = ValuationSupport.resolveQuoteCurrency(inst, quote, history);
         BigDecimal fx = ValuationSupport.requireFxRate(qCur, ctx.baseCurrency(), ctx.fxSeriesByPair(), stepDate, isToday);
         BigDecimal unitPrice = ValuationSupport.resolveEquityUnitPrice(

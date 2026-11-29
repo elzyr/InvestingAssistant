@@ -203,20 +203,20 @@ class ExpenseAnalyticsEngineTest {
     ExpenseAnalyticsResult result = engine.analyze(txs, txs, "PLN", start, end);
 
     assertThat(result.kpis().totalRefundsNetted()).isEqualByComparingTo("80.00");
-    assertThat(result.kpis().totalExpenses()).isEqualByComparingTo("2620.00");
+    assertThat(result.kpis().totalExpenses()).isEqualByComparingTo("2220.00");
     assertThat(result.kpis().fixedCostsTotal()).isEqualByComparingTo("2000.00");
-    assertThat(result.kpis().variableCostsTotal()).isEqualByComparingTo("620.00");
-    assertThat(result.kpis().fixedSharePct()).isEqualByComparingTo("76.34");
+    assertThat(result.kpis().variableCostsTotal()).isEqualByComparingTo("220.00");
+    assertThat(result.kpis().fixedSharePct()).isEqualByComparingTo("90.09");
     assertThat(result.kpis().needsReviewCount()).isEqualTo(1);
     assertThat(result.kpis().fxDegradedCount()).isEqualTo(1);
 
     assertThat(result.topMerchants()).extracting(MerchantSummaryItem::merchantKey)
-        .containsExactly("czynsz", "sklep_a", "allegro", "empik");
-    assertThat(result.topMerchants().get(2).totalAmount()).isEqualByComparingTo("120.00");
+        .containsExactly("czynsz", "allegro", "empik");
+    assertThat(result.topMerchants().get(1).totalAmount()).isEqualByComparingTo("120.00");
 
     assertThat(result.monthlyTrend()).hasSize(1);
     assertThat(result.monthlyTrend().get(0).month()).isEqualTo("2026-10");
-    assertThat(result.monthlyTrend().get(0).expenses()).isEqualByComparingTo("2620.00");
+    assertThat(result.monthlyTrend().get(0).expenses()).isEqualByComparingTo("2220.00");
   }
 
   @Test

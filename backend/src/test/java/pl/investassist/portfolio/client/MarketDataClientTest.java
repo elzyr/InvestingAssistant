@@ -109,6 +109,16 @@ class MarketDataClientTest {
   }
 
   @Test
+  void searchInstruments_encodesQueryExactlyOnce() {
+    server.expect(requestTo("http://localhost/api/prices/search?query=S%26P%20500%2B"))
+        .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+    client.searchInstruments(" S&P 500+ ");
+
+    server.verify();
+  }
+
+  @Test
   void getBatchQuotes_marksUnscaledPenceOrMissingCurrencyAsUnavailableAndPreservesNullPreviousClose() {
     server.expect(requestTo("http://localhost/api/prices/batch"))
         .andExpect(method(HttpMethod.POST))

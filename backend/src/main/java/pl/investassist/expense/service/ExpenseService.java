@@ -622,11 +622,18 @@ public class ExpenseService {
       if (!ExpenseSupport.isFlowCompatibleWithAmount(cls.flowKind(), tx.getAmount())) {
         continue;
       }
+      // A choice the user applied is only replaced by another user rule
+      if (!includeManualOverrides
+          && tx.getClassificationSource() == ClassificationSource.USER_RULE
+          && cls.source() != ClassificationSource.USER_RULE) {
+        continue;
+      }
       if (cls.source() == ClassificationSource.FALLBACK
           && (batch.aiWarning() != null
               || !batch.aiUsed()
               || tx.getClassificationSource() == ClassificationSource.LLM
               || tx.getClassificationSource() == ClassificationSource.USER_OVERRIDE
+              || tx.getClassificationSource() == ClassificationSource.USER_RULE
               || (tx.getClassificationSource() == ClassificationSource.FALLBACK
                   && tx.getCategory() == cls.category()
                   && tx.getFlowKind() == cls.flowKind()))) {
