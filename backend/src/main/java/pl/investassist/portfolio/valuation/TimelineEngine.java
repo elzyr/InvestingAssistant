@@ -36,7 +36,8 @@ public final class TimelineEngine {
             LocalDate date,
             StepValuationResult step,
             BigDecimal returnPct,
-            BigDecimal stepGain
+            BigDecimal stepGain,
+            BigDecimal extFlow
     ) {
     }
 
@@ -166,7 +167,7 @@ public final class TimelineEngine {
             if (sampleDateSet.contains(stepDate)) {
                 BigDecimal returnPct = ValuationSupport.pct(step.netProfit(), step.totalInvested());
                 BigDecimal stepGain = stepRecords.isEmpty() ? BigDecimal.ZERO : step.netProfit().subtract(prevNetProfit);
-                stepRecords.add(new StepRecord(stepDate, step, returnPct, stepGain));
+                stepRecords.add(new StepRecord(stepDate, step, returnPct, stepGain, extFlow));
                 prevNetProfit = step.netProfit();
             }
             prevDisplayValuation = displayValuation;
@@ -184,8 +185,11 @@ public final class TimelineEngine {
                 ? finalPoints.getLast().netProfit().subtract(finalPoints.getFirst().netProfit())
                 : (finalPoints.isEmpty() ? BigDecimal.ZERO : finalPoints.getFirst().netProfit());
         BigDecimal firstVal = !finalPoints.isEmpty() ? finalPoints.getFirst().value() : BigDecimal.ZERO;
+        BigDecimal additions = stepRecords.isEmpty()
+                ? BigDecimal.ZERO
+                : stepRecords.getLast().extFlow().subtract(stepRecords.getFirst().extFlow()).max(BigDecimal.ZERO);
         BigDecimal periodProfitPct = firstVal.compareTo(BigDecimal.ZERO) > 0
-                ? ValuationSupport.pct(periodProfit, firstVal)
+                ? ValuationSupport.pct(periodProfit, firstVal.add(additions))
                 : (!finalPoints.isEmpty() ? finalPoints.getLast().returnPct() : BigDecimal.ZERO);
         BigDecimal periodTwrPct = ValuationSupport.bd(MetricsCalculator.calculateTwr(twrPeriods) * 100.0, 2);
 

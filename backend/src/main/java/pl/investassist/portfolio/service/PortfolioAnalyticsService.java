@@ -554,6 +554,18 @@ public class PortfolioAnalyticsService {
         LocalDate fxStart = scope.historyStartDate() != null
                 ? scope.historyStartDate()
                 : earliestOpenLotDate.minusDays(10);
+        // Coupons of foreign bonds need rates back to the first purchase
+        for (Transaction tx : txs) {
+            Instrument inst = tx.getInstrumentId() != null ? instruments.get(tx.getInstrumentId()) : null;
+            if (tx.getExecutedAt() != null && inst != null && inst.getCurrency() != null
+                    && !inst.getCurrency().name().equals(baseCurrency)
+                    && BondValuationEngine.isBondTransaction(tx, inst)) {
+                LocalDate rateStart = tx.getExecutedAt().toLocalDate().minusDays(10);
+                if (rateStart.isBefore(fxStart)) {
+                    fxStart = rateStart;
+                }
+            }
+        }
         if (fxStart.isAfter(effectiveHistoryEnd)) {
             fxStart = effectiveHistoryEnd;
         }

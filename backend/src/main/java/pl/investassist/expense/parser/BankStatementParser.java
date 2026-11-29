@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,8 +31,15 @@ public class BankStatementParser {
   private static final Charset WINDOWS_1250 = Charset.forName("windows-1250");
   private static final Charset ISO_8859_2 = Charset.forName("ISO-8859-2");
 
+  private static final String CURRENCY_CODES =
+      "PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|DKK|JPY|CAD|AUD|HUF";
   private static final Pattern CURRENCY_CODE_PATTERN =
-      Pattern.compile("\\b(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|DKK|JPY|CAD|AUD|HUF)\\b");
+      Pattern.compile("\\b(" + CURRENCY_CODES + ")\\b");
+  private static final Pattern OWN_ACCOUNT_PATTERN = Pattern.compile(
+      "(?:numer rachunku|nr rachunku|rachunek|numer konta|nr konta|account number|iban)"
+          + "\\D{0,30}?((?:[a-z]{2}\\s?)?\\d{2}(?:[ ]?\\d{4}){3,6}(?:[ ]?\\d{1,4})?)");
+  private static final int ACCOUNT_HEADER_LINES = 40;
+  private static final int PAGE_EDGE_LINES = 6;
   private static final Pattern PERIOD_RANGE_PATTERN = Pattern.compile(
       "(\\d{4}-\\d{2}-\\d{2}|\\d{2}[./-]\\d{2}[./-]\\d{4})\\s*(?:-|–|do|to)\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{2}[./-]\\d{2}[./-]\\d{4})",
       Pattern.CASE_INSENSITIVE);
@@ -44,10 +52,10 @@ public class BankStatementParser {
   private static final Pattern CLOSING_LABEL_PATTERN = Pattern.compile(
       "(?:saldo koncowe|saldo zamkniecia|closing balance|balance carried forward)");
   private static final Pattern PDF_MONEY_TOKEN_PATTERN = Pattern.compile(
-      "(?<![\\d.,])([+\\-\\u2212\\u2013\\u2014]?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.]\\d{3}){1,6}+,\\d{2}|\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3}){1,6}+\\.\\d{2}|\\d{1,3}(?:,\\d{3}){1,6}+\\.\\d{2}|\\d+[.,]\\d{2}))(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?(?=$|\\s|;)",
+      "(?<![\\d.,])([+\\-\\u2212\\u2013\\u2014]?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.]\\d{3}){1,6}+,\\d{2}|\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3}){1,6}+\\.\\d{2}|\\d{1,3}(?:,\\d{3}){1,6}+\\.\\d{2}|\\d+[.,]\\d{2}))(?:\\s*(" + CURRENCY_CODES + "|zł|zl|[$€£]))?(?=$|\\s|;)",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern FLEXIBLE_MONEY_PATTERN = Pattern.compile(
-      "([+\\-\\u2212\\u2013\\u2014]?\\s*\\(?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.,]\\d{3}){1,6}+|\\d+)(?:[.,]\\d{1,2})?\\s*\\)?)(?:\\s*(PLN|EUR|USD|GBP|CHF|CZK|NOK|SEK|JPY|zł|zl|[$€£]))?",
+      "([+\\-\\u2212\\u2013\\u2014]?\\s*\\(?\\s*(?:[$€£]\\s*)?(?:\\d{1,3}(?:[ \\u00A0\\u202F.,]\\d{3}){1,6}+|\\d+)(?:[.,]\\d{1,2})?\\s*\\)?)(?:\\s*(" + CURRENCY_CODES + "|zł|zl|[$€£]))?",
       Pattern.CASE_INSENSITIVE);
 
   private static final Pattern LONG_WHITESPACE_PATTERN =
@@ -104,7 +112,7 @@ public class BankStatementParser {
           headerInfo.columnIndex, dataRows, rows, runningBalances, warnings);
     } else {
       allHaveRunningBalance = parseGenericCsvRows(
-          headerInfo.columnIndex, dataRows, meta.currency, rows, runningBalances, warnings);
+          headerInfo, dataRows, meta.currency, rows, runningBalances, warnings);
     }
 
     return buildParsedStatement(profile, meta, rows, runningBalances, allHaveRunningBalance, warnings);
@@ -116,7 +124,8 @@ public class BankStatementParser {
           resolveHintOrGeneric(profileHint), "PLN", null, null, null, null, List.of(), List.of());
     }
     List<String> warnings = new ArrayList<>();
-    String[] lines = normalizeLines(extractedText.split("\\r?\\n"), warnings);
+    String[] lines = normalizeLines(
+        removePageFurniture(extractedText).split("\\r?\\n|\\f"), warnings);
     Metadata meta = extractMetadataFromLines(lines);
     BankProfile profile = detectProfile(profileHint, extractedText, List.of());
     String defaultCurrency = meta.currency != null ? meta.currency : "PLN";
@@ -169,6 +178,78 @@ public class BankStatementParser {
     pending.flush();
     verifyGroupedAmounts(rows, pending.checks, meta.openingBalance, warnings);
     return buildParsedStatement(profile, meta, rows, runningBalances, pending.allHaveRunningBalance, warnings);
+  }
+
+  // The statement owner's account number from the header, used to tell accounts apart
+  public static String findAccountNumber(String statementText) {
+    if (statementText == null) {
+      return null;
+    }
+    StringBuilder header = new StringBuilder();
+    String[] lines = statementText.split("\\r?\\n", ACCOUNT_HEADER_LINES + 1);
+    for (int i = 0; i < Math.min(lines.length, ACCOUNT_HEADER_LINES); i++) {
+      if (LEADING_DATE_PATTERN.matcher(lines[i]).find()) {
+        break;
+      }
+      if (lines[i].length() <= MAX_LINE_LENGTH) {
+        header.append(lines[i]).append('\n');
+      }
+    }
+    Matcher m = OWN_ACCOUNT_PATTERN.matcher(ExpenseSupport.toAsciiLower(header.toString()));
+    return m.find() ? m.group(1).replaceAll("[^0-9]", "") : null;
+  }
+
+  // Drops lines repeated at the top or bottom of every page (headers and footers)
+  private static String removePageFurniture(String text) {
+    String[] pages = text.split("\f");
+    if (pages.length < 2) {
+      return text;
+    }
+    List<String[]> pageLines = new ArrayList<>(pages.length);
+    Map<String, Integer> pagesWithLine = new HashMap<>();
+    for (String page : pages) {
+      String[] lines = page.strip().split("\\r?\\n");
+      pageLines.add(lines);
+      Set<String> edge = new HashSet<>();
+      for (int i = 0; i < lines.length; i++) {
+        if (isPageEdge(i, lines.length)) {
+          edge.add(furnitureKey(lines[i]));
+        }
+      }
+      edge.forEach(key -> pagesWithLine.merge(key, 1, Integer::sum));
+    }
+    int required = Math.max(2, pages.length - 1);
+    StringBuilder out = new StringBuilder();
+    for (int page = 0; page < pageLines.size(); page++) {
+      String[] lines = pageLines.get(page);
+      for (int i = 0; i < lines.length; i++) {
+        // The first page keeps its header, which carries balances and the period
+        boolean repeated = page > 0 || i >= lines.length - PAGE_EDGE_LINES;
+        if (repeated
+            && isPageEdge(i, lines.length)
+            && pagesWithLine.getOrDefault(furnitureKey(lines[i]), 0) >= required
+            && !LEADING_DATE_PATTERN.matcher(lines[i]).find()
+            && !PDF_MONEY_TOKEN_PATTERN.matcher(furnitureProbe(lines[i])).find()) {
+          continue;
+        }
+        out.append(lines[i]).append('\n');
+      }
+    }
+    return out.toString();
+  }
+
+  private static boolean isPageEdge(int index, int lineCount) {
+    return index < PAGE_EDGE_LINES || index >= lineCount - PAGE_EDGE_LINES;
+  }
+
+  private static String furnitureKey(String line) {
+    return line.strip().replaceAll("\\d+", "#");
+  }
+
+  private static String furnitureProbe(String line) {
+    return line.length() > MAX_LINE_LENGTH
+        ? ""
+        : LONG_WHITESPACE_PATTERN.matcher(line.strip()).replaceAll("  ");
   }
 
   private static String[] normalizeLines(String[] rawLines, List<String> warnings) {
@@ -398,12 +479,13 @@ public class BankStatementParser {
   }
 
   private boolean parseGenericCsvRows(
-      Map<String, Integer> colIdx,
+      HeaderInfo header,
       List<List<String>> dataRows,
       String defaultCurrency,
       List<ParsedTransactionRow> outRows,
       List<BigDecimal> runningBalances,
       List<String> warnings) {
+    Map<String, Integer> colIdx = header.columnIndex;
     Integer txDateIdx = findCol(colIdx,
         "data operacji", "data transakcji", "date", "transaction date", "operation date", "started date", "data");
     Integer bookingDateIdx = findCol(colIdx,
@@ -480,6 +562,7 @@ public class BankStatementParser {
           getCell(row, counterpartyIdx),
           getCell(row, descIdx),
           getCell(row, titleIdx));
+      desc = appendUnnamedCells(desc, row, header.normalizedColumns);
       if (desc.isEmpty()) {
         desc = "Bank transaction";
       }
@@ -502,6 +585,19 @@ public class BankStatementParser {
       }
     }
     return allHaveBalance;
+  }
+
+  // Some banks (e.g. PKO) spread the description over columns without a header
+  private static String appendUnnamedCells(String desc, List<String> row, List<String> columns) {
+    StringBuilder out = new StringBuilder(desc);
+    for (int i = 0; i < row.size(); i++) {
+      boolean unnamed = i >= columns.size() || columns.get(i).isBlank();
+      String cell = row.get(i).trim();
+      if (unnamed && !cell.isEmpty()) {
+        appendSpace(out, cell);
+      }
+    }
+    return out.toString();
   }
 
   private static String decodeCsvBytes(byte[] bytes) {

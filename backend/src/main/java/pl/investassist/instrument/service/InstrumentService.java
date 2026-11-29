@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import pl.investassist.common.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.common.enums.InstrumentType;
 import pl.investassist.common.exception.ResourceNotFoundException;
@@ -106,7 +107,7 @@ public class InstrumentService {
 
     try {
       List<InstrumentResponse> externalList = marketDataClient.searchInstruments(searchQuery);
-      List<Instrument> savedNew = saveDiscoveredInstruments(externalList, type, searchQuery, existingSymbols);
+      List<Instrument> savedNew = saveDiscoveredInstruments(externalList, type, existingSymbols);
       dbInstruments.addAll(savedNew);
     } catch (Exception e) {
       log.warn("External instrument discovery failed for query='{}': {}", searchQuery, e.getMessage());
@@ -128,7 +129,6 @@ public class InstrumentService {
   public List<Instrument> saveDiscoveredInstruments(
       List<InstrumentResponse> externalList,
       InstrumentType type,
-      String searchQuery,
       Set<String> existingSymbols) {
     List<Instrument> added = new ArrayList<>();
     if (externalList == null || externalList.isEmpty()) {
@@ -164,7 +164,7 @@ public class InstrumentService {
       Instrument existing = existingMap.get(symUpper);
 
       if (existing != null) {
-        addIfMatching(existing, type, searchQuery, existingSymbols, added);
+        addIfMatching(existing, type, existingSymbols, added);
       } else if (ext.currency() != null && pendingSymbols.add(symUpper)) {
         toUpsert.add(ext);
       }
@@ -179,7 +179,7 @@ public class InstrumentService {
         : persistAndFetchDiscovered(toUpsert, pendingSymbols);
     if (fetched != null) {
       for (Instrument inst : fetched) {
-        addIfMatching(inst, type, searchQuery, existingSymbols, added);
+        addIfMatching(inst, type, existingSymbols, added);
       }
     }
 
@@ -192,7 +192,10 @@ public class InstrumentService {
       String symUpper = ext.symbol().trim().toUpperCase(Locale.ROOT);
       String name = ext.name() != null && !ext.name().isBlank() ? ext.name() : ext.symbol();
       String instType = (ext.type() != null ? ext.type() : InstrumentType.STOCK).name();
-      String assetCategory = ext.assetCategory() != null ? ext.assetCategory().name() : null;
+      AssetCategory category = ext.assetCategory() != null
+          ? ext.assetCategory()
+          : AssetCategory.guess(symUpper, name, ext.type(), ext.currency());
+      String assetCategory = category != null ? category.name() : null;
       instrumentRepository.upsertIgnore(
           UUID.randomUUID(),
           symUpper,
@@ -204,31 +207,17 @@ public class InstrumentService {
     return instrumentRepository.findBySymbolInIgnoreCase(pendingSymbols);
   }
 
+  // The external search already decided relevance, so only the type filter applies
   private void addIfMatching(
       Instrument inst,
       InstrumentType type,
-      String searchQuery,
       Set<String> existingSymbols,
       List<Instrument> added) {
-    if (inst.getSymbol() == null) {
+    if (inst.getSymbol() == null || (type != null && inst.getType() != type)) {
       return;
     }
-    String symUpper = inst.getSymbol().toUpperCase(Locale.ROOT);
-    if (matchesFilter(inst, type, searchQuery) && existingSymbols.add(symUpper)) {
+    if (existingSymbols.add(inst.getSymbol().toUpperCase(Locale.ROOT))) {
       added.add(inst);
     }
-  }
-
-  private boolean matchesFilter(Instrument inst, InstrumentType type, String query) {
-    if (type != null && inst.getType() != type) {
-      return false;
-    }
-    if (query == null || query.isBlank()) {
-      return true;
-    }
-    String q = query.toLowerCase(Locale.ROOT);
-    boolean matchSymbol = inst.getSymbol() != null && inst.getSymbol().toLowerCase(Locale.ROOT).contains(q);
-    boolean matchName = inst.getName() != null && inst.getName().toLowerCase(Locale.ROOT).contains(q);
-    return matchSymbol || matchName;
   }
 }

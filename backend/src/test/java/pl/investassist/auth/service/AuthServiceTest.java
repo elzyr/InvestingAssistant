@@ -24,7 +24,8 @@ class AuthServiceTest {
     JwtService jwtService = mock(JwtService.class);
     RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
     AuthService authService =
-        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService);
+        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService,
+            mock(LoginAttemptService.class));
 
     when(userRepository.existsByEmail("dup@example.com")).thenReturn(false);
     when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded");
@@ -47,7 +48,8 @@ class AuthServiceTest {
     JwtService jwtService = mock(JwtService.class);
     RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
     AuthService authService =
-        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService);
+        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService,
+            mock(LoginAttemptService.class));
 
     User user = new User("jan@example.com", "hashed", "Jan", "Kowalski", pl.investassist.auth.enums.Role.USER, Currency.PLN);
     java.util.UUID userId = java.util.UUID.randomUUID();
@@ -83,7 +85,8 @@ class AuthServiceTest {
     JwtService jwtService = mock(JwtService.class);
     RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
     AuthService authService =
-        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService);
+        new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService,
+            mock(LoginAttemptService.class));
 
     when(refreshTokenService.validateAndConsumeUserId("expired")).thenReturn(java.util.Optional.empty());
     assertThatThrownBy(() -> authService.refreshToken(new pl.investassist.auth.dto.RefreshTokenRequest("expired")))
@@ -95,5 +98,27 @@ class AuthServiceTest {
     org.mockito.Mockito.verify(refreshTokenService, org.mockito.Mockito.never()).deleteRefreshToken(org.mockito.ArgumentMatchers.any());
     authService.logout("valid-token");
     org.mockito.Mockito.verify(refreshTokenService).deleteRefreshToken("valid-token");
+  }
+
+  @Test
+  void login_blocksAccountAfterTooManyFailuresAndHashesForUnknownUsers() {
+    UserRepository userRepository = mock(UserRepository.class);
+    PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+    LoginAttemptService attempts = mock(LoginAttemptService.class);
+    when(passwordEncoder.encode(any())).thenReturn("dummy-hash");
+    AuthService authService = new AuthService(
+        userRepository, passwordEncoder, mock(JwtService.class),
+        mock(RefreshTokenService.class), attempts);
+    var request = new pl.investassist.auth.dto.LoginRequest("ghost@example.com", "guess");
+
+    assertThatThrownBy(() -> authService.login(request)).isInstanceOf(ResponseStatusException.class);
+
+    org.mockito.Mockito.verify(passwordEncoder).matches("guess", "dummy-hash");
+    org.mockito.Mockito.verify(attempts).recordFailure("ghost@example.com");
+
+    when(attempts.isBlocked("ghost@example.com")).thenReturn(true);
+    assertThatThrownBy(() -> authService.login(request))
+        .satisfies(ex -> org.assertj.core.api.Assertions.assertThat(
+            ((ResponseStatusException) ex).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
   }
 }

@@ -144,8 +144,13 @@ cd InvestingAssistant
 Create a `.env` file in the project root:
 ```env
 DB_NAME=investing_assistant
+# PostgreSQL superuser, used only to create the application role
 DB_USER=investassist
 DB_PASSWORD=your_secure_db_password
+# Non-superuser role used by the services (must differ from DB_USER)
+APP_DB_USER=investassist_app
+APP_DB_PASSWORD=your_secure_app_password
+REDIS_PASSWORD=your_secure_redis_password
 JWT_SECRET=your_super_secret_jwt_key_at_least_256_bits_long
 ```
 

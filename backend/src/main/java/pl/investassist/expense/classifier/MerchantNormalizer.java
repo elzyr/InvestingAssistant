@@ -14,6 +14,9 @@ import pl.investassist.expense.enums.ExpenseCategory;
 @Component
 public class MerchantNormalizer {
 
+  // Everyday words that name a brand only when they lead the description
+  private static final Set<String> AMBIGUOUS_PATTERNS = Set.of("temu", "dino", "warta", "bossa");
+
   private static final Pattern OPF_FULL_BLOCK = Pattern.compile(
       "/opf/[a-z0-9]+/[^/]+/[^/]+/\\d+/\\.?[a-z]{2}(?:/|\\b)",
       Pattern.CASE_INSENSITIVE);
@@ -166,6 +169,9 @@ public class MerchantNormalizer {
     String merchantKey = toSlugKey(cleanedCore);
     if (merchantKey.isEmpty()) {
       merchantKey = "unknown";
+    } else if (lookupBrandCategory(merchantKey) != null) {
+      // An unmatched name must not inherit a brand category through its slug
+      merchantKey += "_other";
     }
     String display = cleanedCore.isEmpty() ? "Unknown" : toTitleCase(cleanedCore);
     String phraseKey = derivePhraseKey(stripped);
@@ -293,12 +299,25 @@ public class MerchantNormalizer {
         continue;
       }
       for (String token : brand.patterns) {
-        if (ExpenseSupport.containsWholePhrase(text, token)) {
+        boolean matched = AMBIGUOUS_PATTERNS.contains(token)
+            ? startsWithWord(text, token)
+            : ExpenseSupport.containsWholePhrase(text, token);
+        if (matched) {
           return brand;
         }
       }
     }
     return null;
+  }
+
+  private static boolean startsWithWord(String text, String word) {
+    int start = 0;
+    while (start < text.length() && !Character.isLetter(text.charAt(start))) {
+      start++;
+    }
+    int end = start + word.length();
+    return text.startsWith(word, start)
+        && (end == text.length() || !Character.isLetterOrDigit(text.charAt(end)));
   }
 
   private static boolean hasInvoiceOrTaxContext(String text) {

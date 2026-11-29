@@ -1,11 +1,13 @@
 package pl.investassist.portfolio.client;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
@@ -39,6 +42,11 @@ import pl.investassist.portfolio.port.MarketDataPort;
 public class MarketDataClient implements MarketDataPort {
 
   private static final Logger log = LoggerFactory.getLogger(MarketDataClient.class);
+
+  // Limits enforced by the market-data service
+  private static final int MAX_SYMBOLS_PER_BATCH = 100;
+  private static final int MAX_FX_PAIRS_PER_BATCH = 50;
+  private static final int MAX_PROJECTION_HOLDINGS = 50;
 
   private final RestClient restClient;
   private final RestClient longTimeoutRestClient;
@@ -205,6 +213,51 @@ public class MarketDataClient implements MarketDataPort {
     }
   }
 
+  // Smaller holdings are dropped and their value spread over the largest ones
+  private static MonteCarloRequest capHoldings(MonteCarloRequest request) {
+    List<MonteCarloEquityHolding> holdings = request.equityHoldings();
+    if (holdings == null || holdings.size() <= MAX_PROJECTION_HOLDINGS) {
+      return request;
+    }
+    List<MonteCarloEquityHolding> largest = holdings.stream()
+        .sorted(Comparator.comparing(MonteCarloEquityHolding::valueBase).reversed())
+        .limit(MAX_PROJECTION_HOLDINGS)
+        .toList();
+    BigDecimal valueScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::valueBase);
+    BigDecimal weightScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::weight);
+    List<MonteCarloEquityHolding> scaled = largest.stream()
+        .map(h -> new MonteCarloEquityHolding(
+            h.symbol(),
+            h.categoryCode(),
+            h.valueBase().multiply(valueScale).setScale(2, RoundingMode.HALF_UP),
+            h.weight().multiply(weightScale).setScale(6, RoundingMode.HALF_UP)))
+        .toList();
+    return new MonteCarloRequest(
+        request.horizonYears(), request.startDate(), scaled, request.bondSeed(),
+        request.startInvestedCapital(), request.monthlyDca(), request.dcaEquityShare(),
+        request.taxMode(), request.belkaTaxRate(), request.realMode(), request.bondRollover(),
+        request.cpiPct(), request.targetGoal(), request.etfReturnOverridePct(), request.seed());
+  }
+
+  private static BigDecimal scaleToTotal(
+      List<MonteCarloEquityHolding> all,
+      List<MonteCarloEquityHolding> kept,
+      Function<MonteCarloEquityHolding, BigDecimal> field) {
+    BigDecimal total = all.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal keptTotal = kept.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
+    return keptTotal.signum() > 0
+        ? total.divide(keptTotal, 10, RoundingMode.HALF_UP)
+        : BigDecimal.ONE;
+  }
+
+  private static <T> List<List<T>> chunks(List<T> items, int size) {
+    List<List<T>> out = new ArrayList<>();
+    for (int from = 0; from < items.size(); from += size) {
+      out.add(items.subList(from, Math.min(from + size, items.size())));
+    }
+    return out;
+  }
+
   private static boolean isSubunitGbp(String rawCurrency, String normalizedCurrency) {
     return "GBX".equals(normalizedCurrency)
         || (rawCurrency != null && "GBp".equals(rawCurrency.trim()));
@@ -228,12 +281,15 @@ public class MarketDataClient implements MarketDataPort {
     if (cleanSymbols.isEmpty()) {
       return Map.of();
     }
-    Map<String, RawQuoteDto> response = postBatch(
-        restClient,
-        "/api/prices/batch",
-        Map.of("symbols", cleanSymbols),
-        new ParameterizedTypeReference<>() {},
-        "Batch quotes fetch for " + cleanSymbols);
+    Map<String, RawQuoteDto> response = new LinkedHashMap<>();
+    for (List<String> chunk : chunks(cleanSymbols, MAX_SYMBOLS_PER_BATCH)) {
+      response.putAll(postBatch(
+          restClient,
+          "/api/prices/batch",
+          Map.of("symbols", chunk),
+          new ParameterizedTypeReference<Map<String, RawQuoteDto>>() {},
+          "Batch quotes fetch for " + chunk));
+    }
     Map<String, MarketQuote> out = new LinkedHashMap<>();
     for (Map.Entry<String, RawQuoteDto> entry : response.entrySet()) {
       RawQuoteDto dto = entry.getValue();
@@ -259,20 +315,23 @@ public class MarketDataClient implements MarketDataPort {
     if (cleanSymbols.isEmpty()) {
       return Map.of();
     }
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("symbols", cleanSymbols);
-    body.put("interval", "1d");
-    if (startDate != null) {
-      body.put("start_date", startDate.toString());
-    } else {
-      body.put("period", "1y");
+    Map<String, RawHistoryDto> response = new LinkedHashMap<>();
+    for (List<String> chunk : chunks(cleanSymbols, MAX_SYMBOLS_PER_BATCH)) {
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("symbols", chunk);
+      body.put("interval", "1d");
+      if (startDate != null) {
+        body.put("start_date", startDate.toString());
+      } else {
+        body.put("period", "1y");
+      }
+      response.putAll(postBatch(
+          longTimeoutRestClient,
+          "/api/prices/history/batch",
+          body,
+          new ParameterizedTypeReference<Map<String, RawHistoryDto>>() {},
+          "Batch history fetch for " + chunk));
     }
-    Map<String, RawHistoryDto> response = postBatch(
-        longTimeoutRestClient,
-        "/api/prices/history/batch",
-        body,
-        new ParameterizedTypeReference<>() {},
-        "Batch history fetch for " + cleanSymbols);
     Map<String, PriceHistory> out = new LinkedHashMap<>();
     for (Map.Entry<String, RawHistoryDto> entry : response.entrySet()) {
       RawHistoryDto dto = entry.getValue();
@@ -334,18 +393,21 @@ public class MarketDataClient implements MarketDataPort {
       return out;
     }
 
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("pairs", reqPairs);
-    body.put("start_date", (startDate != null ? startDate : LocalDate.now().minusYears(1)).toString());
-    if (endDate != null) {
-      body.put("end_date", endDate.toString());
+    Map<String, RawFxHistoryDto> response = new LinkedHashMap<>();
+    for (List<Map<String, String>> chunk : chunks(reqPairs, MAX_FX_PAIRS_PER_BATCH)) {
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("pairs", chunk);
+      body.put("start_date", (startDate != null ? startDate : LocalDate.now().minusYears(1)).toString());
+      if (endDate != null) {
+        body.put("end_date", endDate.toString());
+      }
+      response.putAll(postBatch(
+          longTimeoutRestClient,
+          "/api/currencies/history/batch",
+          body,
+          new ParameterizedTypeReference<Map<String, RawFxHistoryDto>>() {},
+          "Batch FX history fetch"));
     }
-    Map<String, RawFxHistoryDto> response = postBatch(
-        longTimeoutRestClient,
-        "/api/currencies/history/batch",
-        body,
-        new ParameterizedTypeReference<>() {},
-        "Batch FX history fetch");
     for (Map.Entry<String, RawFxHistoryDto> entry : response.entrySet()) {
       RawFxHistoryDto dto = entry.getValue();
       if (dto == null) {
@@ -470,13 +532,25 @@ public class MarketDataClient implements MarketDataPort {
 
   @Override
   public pl.investassist.portfolio.dto.response.ProjectionResponse runMonteCarlo(MonteCarloRequest request) {
+    MonteCarloRequest capped = capHoldings(request);
     try {
-      return longTimeoutRestClient
+      var response = longTimeoutRestClient
           .post()
           .uri("/api/market/analytics/monte-carlo")
-          .body(request)
+          .body(capped)
           .retrieve()
           .body(pl.investassist.portfolio.dto.response.ProjectionResponse.class);
+      if (capped == request || response == null) {
+        return response;
+      }
+      List<String> warnings = new ArrayList<>();
+      if (response.proxyWarnings() != null) {
+        warnings.addAll(response.proxyWarnings());
+      }
+      warnings.add("Projection simulates the " + MAX_PROJECTION_HOLDINGS + " largest of "
+          + request.equityHoldings().size() + " holdings, scaled to the full equity value.");
+      return new pl.investassist.portfolio.dto.response.ProjectionResponse(
+          response.points(), warnings, response.summary());
     } catch (Exception e) {
       throw new MarketDataUnavailableException("Market-data service unavailable for Monte Carlo projection", e);
     }

@@ -13,6 +13,7 @@ T = TypeVar("T")
 _redis_pool = redis.ConnectionPool(
     host=settings.REDIS_HOST,
     port=settings.REDIS_PORT,
+    password=settings.REDIS_PASSWORD or None,
     decode_responses=True,
     max_connections=32,
     health_check_interval=30,

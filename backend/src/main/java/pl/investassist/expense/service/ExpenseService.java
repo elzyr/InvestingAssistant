@@ -161,9 +161,21 @@ public class ExpenseService {
         .map(Enum::name)
         .orElse(Currency.PLN.name());
     String accountOwnerName = user.map(ExpenseService::resolveOwnerName).orElse(null);
-    List<String> fingerprints =
-        fingerprintRows(userId, rows, ingested.periodStart(), ingested.periodEnd());
-    Set<String> existingFingerprints = findExistingFingerprintsChunked(userId, fingerprints);
+    List<String> legacyFingerprints = fingerprinter.computeFingerprints(rows);
+    List<String> scopedFingerprints = ingested.accountNumber() != null
+        ? fingerprinter.computeFingerprints(rows, ingested.accountNumber())
+        : legacyFingerprints;
+    Set<String> candidates = new LinkedHashSet<>(scopedFingerprints);
+    candidates.addAll(legacyFingerprints);
+    Set<String> existingFingerprints =
+        findExistingFingerprintsChunked(userId, List.copyOf(candidates));
+    // Rows stored without an account number still count as duplicates
+    List<String> fingerprints = new ArrayList<>(rows.size());
+    for (int i = 0; i < rows.size(); i++) {
+      boolean storedWithoutAccount = existingFingerprints.contains(legacyFingerprints.get(i))
+          && !existingFingerprints.contains(scopedFingerprints.get(i));
+      fingerprints.add(storedWithoutAccount ? legacyFingerprints.get(i) : scopedFingerprints.get(i));
+    }
     boolean alreadyUploaded =
         statementRepository.existsByUserIdAndFileHashSha256(userId, ingested.fileHashSha256());
 
@@ -521,7 +533,9 @@ public class ExpenseService {
       List<ExpenseTransaction> updatedBatch = new ArrayList<>();
       int savedSign = saved.getAmount() != null ? saved.getAmount().signum() : 0;
       for (ExpenseTransaction other : matching) {
-        if (other.getId().equals(saved.getId())) {
+        // Individually chosen categories survive "apply to matching"
+        if (other.getId().equals(saved.getId())
+            || other.getClassificationSource() == ClassificationSource.USER_OVERRIDE) {
           continue;
         }
         int otherSign = other.getAmount() != null ? other.getAmount().signum() : 0;
@@ -714,7 +728,10 @@ public class ExpenseService {
     List<ExpenseTransaction> filtered = new ArrayList<>(candidates.size());
     for (ExpenseTransaction candidate : candidates) {
       ExpenseTransaction latest = candidate.getId() != null ? latestById.get(candidate.getId()) : null;
-      if (latest != null && latest.getClassificationSource() == ClassificationSource.USER_OVERRIDE) {
+      // A row edited meanwhile would fail the whole batch on its version check
+      if (latest != null
+          && (latest.getClassificationSource() == ClassificationSource.USER_OVERRIDE
+              || !Objects.equals(latest.getVersion(), candidate.getVersion()))) {
         continue;
       }
       filtered.add(candidate);
@@ -735,30 +752,6 @@ public class ExpenseService {
       }
     }
     return existing;
-  }
-
-  private List<String> fingerprintRows(
-      UUID userId, List<ParsedTransactionRow> rows, LocalDate periodStart, LocalDate periodEnd) {
-    List<String> fingerprints = fingerprinter.computeFingerprints(rows);
-    if (periodStart == null || periodEnd == null) {
-      return fingerprints;
-    }
-    Set<String> otherPeriods = new HashSet<>();
-    while (otherPeriods.addAll(
-        findFingerprintsOutsidePeriod(userId, fingerprints, periodStart, periodEnd))) {
-      fingerprints = fingerprinter.computeFingerprints(rows, otherPeriods);
-    }
-    return fingerprints;
-  }
-
-  private Set<String> findFingerprintsOutsidePeriod(
-      UUID userId, List<String> fingerprints, LocalDate periodStart, LocalDate periodEnd) {
-    Set<String> matches = new HashSet<>();
-    for (int i = 0; i < fingerprints.size(); i += FINGERPRINT_CHUNK_SIZE) {
-      List<String> chunk = fingerprints.subList(i, Math.min(i + FINGERPRINT_CHUNK_SIZE, fingerprints.size()));
-      matches.addAll(transactionRepository.findFingerprintsOutsidePeriod(userId, chunk, periodStart, periodEnd));
-    }
-    return matches;
   }
 
   private static void validateCommitItem(CommitTransactionItem item) {

@@ -32,11 +32,19 @@ public class ExpenseClassifier {
       "own account", "self transfer", "internal transfer",
       "przelew miedzy rachunkami", "przelew miedzy kontami",
       "top-up by card", "topup", "doladowanie revolut", "revolut top-up",
-      "przewalutowanie", "kantor walutowy", "zasilenie konta",
+      "kantor walutowy", "zasilenie konta",
       "splata karty kredytowej", "credit card repayment");
 
+  private static final List<String> FEE_PHRASES = List.of("prowizja", "oplata", "fee");
+
+  // Money paid out by a broker or deposit is income, not new savings
+  private static final List<String> PAYOUT_PHRASES = List.of("dywidenda", "dividend", "odsetki");
+
+  private static final List<String> CARD_PURCHASE_PHRASES = List.of(
+      "zakup", "platnosc karta", "transakcja karta");
+
   private static final List<String> INVESTMENT_PHRASES = List.of(
-      "xtb", "bossa", "dm bos", "degiro", "interactive brokers", "ibkr",
+      "xtb", "bossa.pl", "dm bossa", "dm bos", "degiro", "interactive brokers", "ibkr",
       "trading 212", "trading212", "emakler", "mbank makler", "bm pko",
       "obligacjeskarbowe", "obligacje skarbowe", "obligacje",
       "ike", "ikze", "ppk", "finax", "portu.pl", "portu pl", "inpzu", "goldsaver",
@@ -125,7 +133,9 @@ public class ExpenseClassifier {
       if (decided == null) {
         decided = matchCuratedDictionary(row, norm, asciiRaw, amount);
       }
-      if (decided == null && isOwnerSelfTransfer(asciiRaw, ownerTokens)) {
+      if (decided == null
+          && !matchesAny(asciiRaw, CARD_PURCHASE_PHRASES)
+          && isOwnerSelfTransfer(asciiRaw, ownerTokens)) {
         decided = buildRuleEngine(row, norm, FlowKind.INTERNAL_TRANSFER, ExpenseCategory.INTERNAL_TRANSFER, "0.95");
       }
 
@@ -144,7 +154,8 @@ public class ExpenseClassifier {
       Map<LlmDedupeKey, List<PendingUnknown>> groupedUnknowns = new LinkedHashMap<>();
       Map<LlmDedupeKey, LlmClassifyInput> representativeInputs = new LinkedHashMap<>();
       for (PendingUnknown u : unknowns) {
-        String scrubbed = piiScrubber.scrub(u.row.rawDescription());
+        String scrubbed = piiScrubber.scrub(
+            PiiScrubber.redactName(u.row.rawDescription(), cleanOwnerName, "[OWNER]"));
         String display = sanitizeDisplay(u.norm.merchantDisplay());
         String currency = u.row.currency() != null ? u.row.currency() : "PLN";
         LlmDedupeKey dedupeKey = new LlmDedupeKey(scrubbed, display, u.amount.signum(), currency);
@@ -303,11 +314,22 @@ public class ExpenseClassifier {
       NormalizedMerchant norm,
       String asciiRaw,
       BigDecimal amount) {
+    if (ExpenseSupport.containsWholePhrase(asciiRaw, "przewalutowanie")) {
+      if (amount.signum() < 0 && matchesAny(asciiRaw, FEE_PHRASES)) {
+        return buildRuleEngine(row, norm, FlowKind.EXPENSE, ExpenseCategory.SERVICES_FEES, "0.92");
+      }
+      return buildRuleEngine(row, norm, FlowKind.INTERNAL_TRANSFER, ExpenseCategory.INTERNAL_TRANSFER, "0.95");
+    }
+
     if (matchesAny(asciiRaw, INTERNAL_TRANSFER_PHRASES)) {
       return buildRuleEngine(row, norm, FlowKind.INTERNAL_TRANSFER, ExpenseCategory.INTERNAL_TRANSFER, "0.95");
     }
 
     if (amount.compareTo(BigDecimal.ZERO) > 0 && matchesAny(asciiRaw, SALARY_PHRASES)) {
+      return buildRuleEngine(row, norm, FlowKind.INCOME, ExpenseCategory.INCOME, "0.92");
+    }
+
+    if (amount.compareTo(BigDecimal.ZERO) > 0 && matchesAny(asciiRaw, PAYOUT_PHRASES)) {
       return buildRuleEngine(row, norm, FlowKind.INCOME, ExpenseCategory.INCOME, "0.92");
     }
 
@@ -493,7 +515,7 @@ public class ExpenseClassifier {
         "subskrypcja", "subscription", "abonament", "membership"));
     map.put(ExpenseCategory.TRAVEL, List.of(
         "hotel", "hostel", "apartament", "nocleg", "lotnisko", "airport",
-        "duty free", "rentalcars", "hertz", "avis", "sixt", "airlines", "biuro podrozy"));
+        "duty free", "rent a car", "car rental", "rentalcars", "hertz", "avis", "sixt", "airlines", "biuro podrozy"));
     map.put(ExpenseCategory.EDUCATION, List.of(
         "szkola jezykowa", "szkolenie", "korepetycje", "uczelnia", "uniwersytet",
         "politechnika", "czesne", "przedszkole", "zlobek", "ksiegarnia", "edukacja"));
