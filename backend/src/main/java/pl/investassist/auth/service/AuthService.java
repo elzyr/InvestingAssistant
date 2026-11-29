@@ -25,11 +25,17 @@ public class AuthService {
   private final JwtService jwtService;
   private final RefreshTokenService refreshTokenService;
 
+  private final LoginAttemptService loginAttempts;
+  private final String unknownUserHash;
+
   public AuthService(
       UserRepository userRepository,
       PasswordEncoder passwordEncoder,
       JwtService jwtService,
-      RefreshTokenService refreshTokenService) {
+      RefreshTokenService refreshTokenService,
+      LoginAttemptService loginAttempts) {
+    this.loginAttempts = loginAttempts;
+    this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jwtService = jwtService;
@@ -67,18 +73,21 @@ public class AuthService {
 
   public AuthResponse login(LoginRequest request) {
     String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-    User user =
-        userRepository
-            .findByEmail(normalizedEmail)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+    if (loginAttempts.isBlocked(normalizedEmail)) {
+      throw new ResponseStatusException(
+          HttpStatus.TOO_MANY_REQUESTS, "error.too_many_login_attempts");
+    }
+    User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+    // Unknown accounts pay the same hashing cost, so timing does not reveal them
+    boolean matches = passwordEncoder.matches(
+        request.password(), user != null ? user.getPasswordHash() : unknownUserHash);
 
-    if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+    if (user == null || !matches) {
+      loginAttempts.recordFailure(normalizedEmail);
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
     }
 
+    loginAttempts.reset(normalizedEmail);
     return issueTokens(user);
   }
 

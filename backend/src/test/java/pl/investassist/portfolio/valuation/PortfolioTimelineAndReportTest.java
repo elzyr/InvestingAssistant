@@ -616,7 +616,7 @@ class PortfolioTimelineAndReportTest {
                 new MetricsCalculator.CashFlow(-1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)));
         Map<Integer, Map<Integer, BigDecimal>> partialCpi = Map.of(2025, Map.of(1, new BigDecimal("4.0")));
         assertThat(MetricsCalculator.compoundCpiPathHurdle(
-                flows, partialCpi, LocalDateTime.of(2025, 3, 1, 0, 0))).isNull();
+                flows, partialCpi, LocalDateTime.of(2025, 4, 1, 0, 0))).isNull();
 
         Map<Integer, Map<Integer, BigDecimal>> fullCpi = Map.of(
                 2025, Map.of(

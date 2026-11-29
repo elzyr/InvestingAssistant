@@ -10,7 +10,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.expense.ExpenseSupport;
@@ -19,10 +18,11 @@ import pl.investassist.expense.ExpenseSupport;
 public class TransactionFingerprinter {
 
   public List<String> computeFingerprints(List<ParsedTransactionRow> rows) {
-    return computeFingerprints(rows, Set.of());
+    return computeFingerprints(rows, null);
   }
 
-  public List<String> computeFingerprints(List<ParsedTransactionRow> rows, Set<String> reserved) {
+  // Identical payments from different accounts must not look like duplicates
+  public List<String> computeFingerprints(List<ParsedTransactionRow> rows, String accountNumber) {
     if (rows == null || rows.isEmpty()) {
       return List.of();
     }
@@ -34,12 +34,10 @@ public class TransactionFingerprinter {
       BigDecimal amount = ExpenseSupport.scale2(row.amount());
       String currencyPart = Currency.normalizeCode(row.currency(), "PLN");
       String descPart = normalizeDescription(row.rawDescription());
-      String baseKey = datePart + "|" + amount.toPlainString() + "|" + currencyPart + "|" + descPart;
+      String baseKey = datePart + "|" + amount.toPlainString() + "|" + currencyPart + "|" + descPart
+          + (accountNumber != null ? "|account:" + accountNumber : "");
       int occurrenceIndex = occurrenceCounter.getOrDefault(baseKey, 0);
       String fingerprint = fingerprint(baseKey, occurrenceIndex);
-      while (reserved.contains(fingerprint)) {
-        fingerprint = fingerprint(baseKey, ++occurrenceIndex);
-      }
       occurrenceCounter.put(baseKey, occurrenceIndex + 1);
       result.add(fingerprint);
     }

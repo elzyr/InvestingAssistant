@@ -20,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -311,14 +310,7 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
     if (cleaned.isEmpty()) {
       return "";
     }
-    if (ownerName != null && !ownerName.isBlank()) {
-      String trimmedOwner = ownerName.trim();
-      if (trimmedOwner.length() >= 3) {
-        cleaned = Pattern.compile(Pattern.quote(trimmedOwner), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
-            .matcher(cleaned)
-            .replaceAll("[OWNER]");
-      }
-    }
+    cleaned = PiiScrubber.redactName(cleaned, ownerName, "[OWNER]");
     cleaned = piiScrubber.scrub(cleaned);
     return sanitizeLine(cleaned, maxChars);
   }

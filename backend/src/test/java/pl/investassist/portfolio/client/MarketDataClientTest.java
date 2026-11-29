@@ -3,6 +3,7 @@ package pl.investassist.portfolio.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -115,6 +116,44 @@ class MarketDataClientTest {
 
     client.searchInstruments(" S&P 500+ ");
 
+    server.verify();
+  }
+
+  @Test
+  void getBatchQuotes_splitsRequestsAtServiceLimit() {
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess(
+            "{\"S0\":{\"symbol\":\"S0\",\"price\":1,\"currency\":\"PLN\"}}",
+            MediaType.APPLICATION_JSON));
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess(
+            "{\"S100\":{\"symbol\":\"S100\",\"price\":2,\"currency\":\"PLN\"}}",
+            MediaType.APPLICATION_JSON));
+
+    List<String> symbols = java.util.stream.IntStream.range(0, 101).mapToObj(i -> "S" + i).toList();
+
+    assertThat(client.getBatchQuotes(symbols)).containsOnlyKeys("S0", "S100");
+    server.verify();
+  }
+
+  @Test
+  void runMonteCarlo_capsHoldingsAndKeepsTotalEquityValue() {
+    server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
+        .andExpect(jsonPath("$.equityHoldings.length()").value(50))
+        .andExpect(jsonPath("$.equityHoldings[0].valueBase").value(102.0))
+        .andRespond(withSuccess("{\"points\":[],\"proxyWarnings\":[]}", MediaType.APPLICATION_JSON));
+
+    List<MarketDataPort.MonteCarloEquityHolding> holdings = java.util.stream.IntStream.range(0, 51)
+        .mapToObj(i -> new MarketDataPort.MonteCarloEquityHolding(
+            "S" + i, "OTHER", new BigDecimal("100"), new BigDecimal("0.019608")))
+        .toList();
+    MarketDataPort.MonteCarloRequest base = sampleMonteCarloRequest();
+
+    ProjectionResponse projection = client.runMonteCarlo(new MarketDataPort.MonteCarloRequest(
+        1, base.startDate(), holdings, base.bondSeed(), BigDecimal.ZERO, BigDecimal.ZERO, 0.5,
+        "NETTO", base.belkaTaxRate(), false, true, null, null, null, 42));
+
+    assertThat(projection.proxyWarnings()).singleElement().asString().contains("50 largest of 51");
     server.verify();
   }
 

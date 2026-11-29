@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import pl.investassist.expense.ExpenseSupport;
 import pl.investassist.expense.classifier.MerchantNormalizer;
@@ -37,6 +38,10 @@ public class ExpenseAnalyticsEngine {
   private static final BigDecimal RECURRING_TOLERANCE = new BigDecimal("0.12");
   private static final BigDecimal RECURRING_FIXED_TOLERANCE = new BigDecimal("0.35");
   private static final BigDecimal RECURRING_HIKE_TOLERANCE = new BigDecimal("0.25");
+  private static final long MIN_CYCLE_DAYS = 20L;
+  private static final long CANCELLED_AFTER_DAYS = 45L;
+  private static final Pattern REFUND_WORDS = Pattern.compile(
+      "(?<![a-z0-9])(?:zwrot|refund|reversal|korekta|anulowanie)(?![a-z0-9])");
   private static final long REFUND_WINDOW_DAYS = 30L;
 
   public ExpenseAnalyticsResult analyze(
@@ -260,7 +265,6 @@ public class ExpenseAnalyticsEngine {
       }
 
       if (bestMatch != null) {
-        bestMatch.pairedWithRefund = true;
         bestMatch.netAmount = bestMatch.netAmount.subtract(refundAmt).max(BigDecimal.ZERO);
         if (pairedRefundSink != null) {
           pairedRefundSink.put(refund, bestMatch);
@@ -274,16 +278,14 @@ public class ExpenseAnalyticsEngine {
       AnalyticsTransaction refund,
       BigDecimal refundAmt,
       boolean matchByMerchant) {
-    String refundMerchant = safeLower(refund.merchantKey());
+    String refundMerchant = refundMatchKey(refund.merchantKey());
     NettedExpense best = null;
     boolean bestExact = false;
     long bestDays = Long.MAX_VALUE;
 
     for (NettedExpense candidate : expenses) {
-      if (candidate.pairedWithRefund) {
-        continue;
-      }
-      if (refundAmt.compareTo(candidate.grossAmount) > 0) {
+      // Several partial refunds may share one purchase
+      if (refundAmt.compareTo(candidate.netAmount) > 0) {
         continue;
       }
       if (refund.txDate() != null && candidate.tx.txDate() != null) {
@@ -294,10 +296,10 @@ public class ExpenseAnalyticsEngine {
         boolean matched = matchByMerchant
             ? !refundMerchant.isEmpty()
                 && !MerchantNormalizer.isGatewayKey(refundMerchant)
-                && refundMerchant.equals(safeLower(candidate.tx.merchantKey()))
+                && refundMerchant.equals(refundMatchKey(candidate.tx.merchantKey()))
             : candidate.tx.category() == refund.category();
         if (matched) {
-          boolean exact = refundAmt.compareTo(candidate.grossAmount) == 0;
+          boolean exact = refundAmt.compareTo(candidate.netAmount) == 0;
           if (best == null || (exact && !bestExact) || (exact == bestExact && days < bestDays)) {
             best = candidate;
             bestExact = exact;
@@ -307,6 +309,15 @@ public class ExpenseAnalyticsEngine {
       }
     }
     return best;
+  }
+
+  // "zwrot_sklep" and "sklep" are the same merchant
+  private static String refundMatchKey(String merchantKey) {
+    String key = safeLower(merchantKey);
+    String cleaned = REFUND_WORDS.matcher(key).replaceAll("")
+        .replaceAll("_{2,}", "_")
+        .replaceAll("^_|_$", "");
+    return cleaned.isEmpty() ? key : cleaned;
   }
 
   private static List<RecurringChargeItem> detectRecurringCharges(
@@ -351,9 +362,19 @@ public class ExpenseAnalyticsEngine {
         continue;
       }
 
-      List<MonthlyCharge> monthly = new ArrayList<>(byMonth.size());
-      for (List<AnalyticsTransaction> monthTxs : byMonth.values()) {
-        monthTxs.sort(Comparator.comparing(AnalyticsTransaction::txDate));
+      // Group by billing cycle: a 30-day cycle can hit one calendar month twice
+      txs.sort(Comparator.comparing(AnalyticsTransaction::txDate));
+      List<List<AnalyticsTransaction>> cycles = new ArrayList<>();
+      for (AnalyticsTransaction tx : txs) {
+        if (cycles.isEmpty() || ChronoUnit.DAYS.between(
+            cycles.getLast().getFirst().txDate(), tx.txDate()) >= MIN_CYCLE_DAYS) {
+          cycles.add(new ArrayList<>());
+        }
+        cycles.getLast().add(tx);
+      }
+
+      List<MonthlyCharge> monthly = new ArrayList<>(cycles.size());
+      for (List<AnalyticsTransaction> monthTxs : cycles) {
         BigDecimal sum = BigDecimal.ZERO;
         for (AnalyticsTransaction t : monthTxs) {
           if (t.baseAmount() != null) {
@@ -365,6 +386,11 @@ public class ExpenseAnalyticsEngine {
       }
 
       if (!isRecurringSeries(monthly)) {
+        continue;
+      }
+      LocalDate lastCharge = monthly.getLast().date;
+      if (effectiveEnd != null
+          && ChronoUnit.DAYS.between(lastCharge, effectiveEnd) > CANCELLED_AFTER_DAYS) {
         continue;
       }
 
@@ -413,6 +439,7 @@ public class ExpenseAnalyticsEngine {
 
     int validIntervals = 0;
     int tightAmountPairs = 0;
+    int priceSteps = 0;
     int allPairs = n - 1;
 
     for (int i = 1; i < n; i++) {
@@ -427,11 +454,15 @@ public class ExpenseAnalyticsEngine {
       }
       BigDecimal relDiff = curr.amount.subtract(prev.amount).abs()
           .divide(prev.amount, 4, RoundingMode.HALF_UP);
-      BigDecimal maxAllowed = fixedCategory
-          ? RECURRING_FIXED_TOLERANCE
-          : (i == n - 1 && n >= 3 ? RECURRING_HIKE_TOLERANCE : RECURRING_TOLERANCE);
+      BigDecimal maxAllowed = fixedCategory ? RECURRING_FIXED_TOLERANCE : RECURRING_TOLERANCE;
       if (relDiff.compareTo(maxAllowed) > 0) {
-        return false;
+        // One price change per series is a new price, not an irregular amount
+        boolean priceStep = n >= 3
+            && (i == n - 1 || curr.amount.compareTo(prev.amount) > 0)
+            && relDiff.compareTo(RECURRING_HIKE_TOLERANCE) <= 0;
+        if (!priceStep || ++priceSteps > 1) {
+          return false;
+        }
       }
       if (relDiff.compareTo(RECURRING_TOLERANCE) <= 0) {
         tightAmountPairs++;
@@ -469,7 +500,8 @@ public class ExpenseAnalyticsEngine {
         continue;
       }
       String key = safeLower(ne.tx.merchantKey());
-      if (recurringKeys.contains(key)) {
+      // Rent and bills are expected even before enough history marks them recurring
+      if (recurringKeys.contains(key) || isFixedCategory(ne.tx.category())) {
         continue;
       }
       outliers.add(new OutlierExpenseItem(
@@ -504,10 +536,14 @@ public class ExpenseAnalyticsEngine {
     YearMonth startMonth = YearMonth.from(periodStart);
     List<NettedExpense> priorExpenses = new ArrayList<>();
     List<AnalyticsTransaction> historyRefunds = new ArrayList<>();
+    Set<YearMonth> priorMonths = new HashSet<>();
 
     for (AnalyticsTransaction tx : history) {
       if (tx.txDate() == null || tx.baseAmount() == null) {
         continue;
+      }
+      if (YearMonth.from(tx.txDate()).isBefore(startMonth)) {
+        priorMonths.add(YearMonth.from(tx.txDate()));
       }
       if (tx.flowKind() == FlowKind.REFUND) {
         if (excludedRefunds == null || !excludedRefunds.contains(tx)) {
@@ -550,7 +586,7 @@ public class ExpenseAnalyticsEngine {
       }
       avgs.put(
           entry.getKey(),
-          sum.divide(BigDecimal.valueOf(monthMap.size()), 2, RoundingMode.HALF_UP));
+          sum.divide(BigDecimal.valueOf(priorMonths.size()), 2, RoundingMode.HALF_UP));
     }
     return avgs;
   }
@@ -881,7 +917,6 @@ public class ExpenseAnalyticsEngine {
     final AnalyticsTransaction tx;
     final BigDecimal grossAmount;
     BigDecimal netAmount;
-    boolean pairedWithRefund;
 
     NettedExpense(AnalyticsTransaction tx, BigDecimal grossAmount) {
       this.tx = tx;

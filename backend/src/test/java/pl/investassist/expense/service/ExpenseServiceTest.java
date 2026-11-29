@@ -158,31 +158,38 @@ class ExpenseServiceTest {
   }
 
   @Test
-  void previewStatement_skipsZeroRowsAndKeepsTwinPaymentFromAnotherStatementPeriod() {
+  void previewStatement_skipsZeroRowsAndSeparatesIdenticalPaymentsByAccount() {
     String csv = String.join("\n",
-        "Data,Opis,Kwota,Waluta",
-        "2026-01-31,KIOSK,-10.00,PLN",
-        "2026-01-31,CARD CHECK,0.00,PLN"
+        "Numer rachunku;11 1111 1111 1111 1111 1111 1111",
+        "Data;Opis;Kwota;Waluta",
+        "2026-01-31;KIOSK;-10,00;PLN",
+        "2026-01-31;CARD CHECK;0,00;PLN"
     );
     MockMultipartFile file = new MockMultipartFile(
         "file", "feb.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
-    String storedFp = new TransactionFingerprinter().computeFingerprints(List.of(
-        new ParsedTransactionRow(
-            LocalDate.of(2026, 1, 31), LocalDate.of(2026, 1, 31), "KIOSK", new BigDecimal("-10.00"), "PLN")
-    )).get(0);
-
-    when(transactionRepository.findFingerprintsOutsidePeriod(eq(userId), anyCollection(), any(), any()))
-        .thenAnswer(inv -> inv.<java.util.Collection<String>>getArgument(1).contains(storedFp)
-            ? Set.of(storedFp) : Set.of());
-    when(transactionRepository.findExistingFingerprints(eq(userId), anyCollection())).thenReturn(Set.of());
+    ParsedTransactionRow kiosk = new ParsedTransactionRow(
+        LocalDate.of(2026, 1, 31), LocalDate.of(2026, 1, 31), "KIOSK", new BigDecimal("-10.00"), "PLN");
+    TransactionFingerprinter tool = new TransactionFingerprinter();
+    String otherAccount = tool.computeFingerprints(List.of(kiosk), "22".repeat(13)).get(0);
+    String withoutAccount = tool.computeFingerprints(List.of(kiosk)).get(0);
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+    when(transactionRepository.findExistingFingerprints(eq(userId), anyCollection()))
+        .thenReturn(Set.of(otherAccount));
 
-    StatementPreviewResponse preview =
+    StatementPreviewResponse separate =
         expenseService.previewStatement(userId, file, BankProfile.AUTO, false, null);
 
-    assertThat(preview.transactions()).hasSize(1);
-    assertThat(preview.transactions().get(0).duplicate()).isFalse();
-    assertThat(preview.transactions().get(0).fingerprint()).isNotEqualTo(storedFp);
+    assertThat(separate.transactions()).hasSize(1);
+    assertThat(separate.transactions().get(0).duplicate()).isFalse();
+
+    when(transactionRepository.findExistingFingerprints(eq(userId), anyCollection()))
+        .thenReturn(Set.of(withoutAccount));
+
+    StatementPreviewResponse legacy =
+        expenseService.previewStatement(userId, file, BankProfile.AUTO, false, null);
+
+    assertThat(legacy.transactions().get(0).duplicate()).isTrue();
+    assertThat(legacy.transactions().get(0).fingerprint()).isEqualTo(withoutAccount);
   }
 
   @Test
@@ -277,10 +284,15 @@ class ExpenseServiceTest {
         UUID.randomUUID(), userId, LocalDate.of(2026, 10, 6), "zalando", "Zalando Zwrot", null,
         "450.00", FlowKind.REFUND, ExpenseCategory.REFUND);
 
+    ExpenseTransaction chosenByHand = entityTx(
+        UUID.randomUUID(), userId, LocalDate.of(2026, 10, 7), "zalando", "Zalando", null,
+        "-60.00", FlowKind.EXPENSE, ExpenseCategory.GIFTS);
+    chosenByHand.setClassificationSource(ClassificationSource.USER_OVERRIDE);
+
     when(transactionRepository.findByIdAndUserId(outflowId, userId)).thenReturn(Optional.of(zalandoOutflow));
     when(transactionRepository.save(any(ExpenseTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
     when(transactionRepository.findAllByUserIdAndMerchantKey(userId, "zalando"))
-        .thenReturn(List.of(zalandoOutflow, otherOutflow, zalandoRefund));
+        .thenReturn(List.of(zalandoOutflow, otherOutflow, zalandoRefund, chosenByHand));
 
     ExpenseTransactionResponse updated = expenseService.updateTransaction(
         userId,
@@ -294,6 +306,7 @@ class ExpenseServiceTest {
 
     assertThat(zalandoRefund.getCategory()).isEqualTo(ExpenseCategory.REFUND);
     assertThat(zalandoRefund.getFlowKind()).isEqualTo(FlowKind.REFUND);
+    assertThat(chosenByHand.getCategory()).isEqualTo(ExpenseCategory.GIFTS);
 
     UUID gatewayTxId = UUID.randomUUID();
     ExpenseTransaction gatewayTx = entityTx(

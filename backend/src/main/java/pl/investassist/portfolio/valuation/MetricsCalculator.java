@@ -10,6 +10,7 @@ import java.util.List;
 public final class MetricsCalculator {
 
   private static final long MS_PER_DAY = 86_400_000L;
+  private static final int MAX_CPI_LAG_MONTHS = 2;
 
   private MetricsCalculator() {}
 
@@ -270,8 +271,7 @@ public final class MetricsCalculator {
     java.time.YearMonth endYm = java.time.YearMonth.from(toDate);
     double factor = 1.0;
     for (java.time.YearMonth ym = startYm; !ym.isAfter(endYm); ym = ym.plusMonths(1)) {
-      java.util.Map<Integer, BigDecimal> byMonth = monthlyCpiByYear.get(ym.getYear());
-      BigDecimal cpi = byMonth != null ? byMonth.get(ym.getMonthValue()) : null;
+      BigDecimal cpi = latestPublishedCpi(monthlyCpiByYear, ym);
       if (cpi == null) {
         return null;
       }
@@ -292,6 +292,21 @@ public final class MetricsCalculator {
       }
     }
     return factor;
+  }
+
+  // CPI is published with a delay, so recent months reuse the last known value
+  private static BigDecimal latestPublishedCpi(
+      java.util.Map<Integer, java.util.Map<Integer, BigDecimal>> monthlyCpiByYear,
+      java.time.YearMonth month) {
+    for (int lag = 0; lag <= MAX_CPI_LAG_MONTHS; lag++) {
+      java.time.YearMonth candidate = month.minusMonths(lag);
+      java.util.Map<Integer, BigDecimal> byMonth = monthlyCpiByYear.get(candidate.getYear());
+      BigDecimal cpi = byMonth != null ? byMonth.get(candidate.getMonthValue()) : null;
+      if (cpi != null) {
+        return cpi;
+      }
+    }
+    return null;
   }
 
   public static RealMetrics calculatePortfolioRealMetrics(
