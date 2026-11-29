@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,6 +106,14 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
   @Override
   public Map<String, LlmCategorySuggestion> classifyUnknowns(
       List<LlmClassifyInput> items, LlmClassificationContext context) {
+    return classifyUnknowns(items, context, skippedId -> {});
+  }
+
+  @Override
+  public Map<String, LlmCategorySuggestion> classifyUnknowns(
+      List<LlmClassifyInput> items,
+      LlmClassificationContext context,
+      Consumer<String> onSkipped) {
     if (!isEnabled() || items == null || items.isEmpty()) {
       return Map.of();
     }
@@ -123,11 +132,13 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
     int limit = Math.min(MAX_BATCH_ITEMS, items.size());
     Instant deadline = Instant.now().plus(MAX_BATCH_DURATION);
     RuntimeException failure = null;
+    int attempted = 0;
     for (int i = 0; i < limit; i++) {
       if (Instant.now().isAfter(deadline)) {
         log.warn("Ollama SystemOne batch deadline exceeded after {} items", results.size());
         break;
       }
+      attempted = i + 1;
       LlmClassifyInput item = items.get(i);
       if (item == null || item.id() == null || item.id().isBlank()) {
         continue;
@@ -141,6 +152,7 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
       } catch (RuntimeException e) {
         log.warn("Ollama SystemOne classification skipped for item={}: {}", item.id(), e.getMessage());
         failure = e;
+        onSkipped.accept(item.id());
         if (e.getCause() instanceof ConnectException || e.getCause() instanceof HttpConnectTimeoutException) {
           break;
         }
@@ -148,6 +160,11 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
     }
     if (results.isEmpty() && failure != null) {
       throw failure;
+    }
+    for (LlmClassifyInput item : items.subList(attempted, items.size())) {
+      if (item != null && item.id() != null) {
+        onSkipped.accept(item.id());
+      }
     }
     return results;
   }

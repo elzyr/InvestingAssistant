@@ -504,7 +504,7 @@
       "HIGH_FIXED_COSTS": "Wysoki udział kosztów stałych ({{pct}}% wydatków) ogranicza elastyczność budżetu.",
       "HEALTHY_SAVINGS_RATE": "Świetna stopa oszczędności: {{pct}}% (bilans netto {{netCashflow}} {{currency}}).",
       "LOW_SAVINGS_RATE": "Niska stopa oszczędności w tym okresie ({{pct}}%). Sprawdź największe kategorie wydatków zmiennych.",
-      "FX_DEGRADED_WARNING": "{{count}} transakcji walutowych nie posiadało aktualnego kursu FX — przeliczono orientacyjnie 1:1.",
+      "FX_DEGRADED_WARNING": "{{count}} transakcji walutowych nie ma kursu, więc nie są wliczone do sum.",
       "NEEDS_REVIEW_ITEMS": "{{count}} transakcji ma niską pewność klasyfikacji — przejrzyj je i zapisz reguły."
     },
     "table": {
@@ -521,7 +521,7 @@
       "recurringBadge": "Cykliczne",
       "reviewBadge": "Sprawdź",
       "excludedBadge": "Wykluczone",
-      "fxDegradedBadge": "FX 1:1",
+      "fxDegradedBadge": "Brak kursu",
       "empty": "Brak transakcji pasujących do filtrów.",
       "editTitle": "Edycja transakcji",
       "categoryLabel": "Kategoria",

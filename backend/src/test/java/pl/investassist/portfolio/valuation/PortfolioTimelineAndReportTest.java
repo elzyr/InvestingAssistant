@@ -89,6 +89,46 @@ class PortfolioTimelineAndReportTest {
     }
 
     @Test
+    void timelineIsDegradedWhenPastPricesAreMissingEvenWithLiveQuote() {
+        Portfolio p = new Portfolio();
+        p.setId(UUID.randomUUID());
+        p.setUserId(UUID.randomUUID());
+        p.setBaseCurrency(Currency.PLN);
+
+        Instrument etf = new Instrument();
+        etf.setId(UUID.randomUUID());
+        etf.setSymbol("ETF.WA");
+        etf.setName("ETF");
+        etf.setType(InstrumentType.ETF);
+        etf.setCurrency(Currency.PLN);
+
+        Transaction buy = new Transaction();
+        buy.setId(UUID.randomUUID());
+        buy.setPortfolio(p);
+        buy.setInstrumentId(etf.getId());
+        buy.setTransactionType(TransactionType.BUY);
+        buy.setQuantity(BigDecimal.ONE);
+        buy.setPrice(new BigDecimal("100"));
+        buy.setCommission(BigDecimal.ZERO);
+        buy.setCurrency(Currency.PLN);
+        buy.setExchangeRate(BigDecimal.ONE);
+        buy.setBaseAmount(new BigDecimal("100"));
+        buy.setExecutedAt(LocalDateTime.of(2026, 1, 10, 10, 0));
+
+        FakeMarketDataPort market = new FakeMarketDataPort()
+                .withQuote("ETF.WA", 120.0, 118.0, "PLN")
+                .withHistory("ETF.WA", "PLN", Map.of(LocalDate.of(2026, 3, 1), new BigDecimal("110")));
+
+        PortfolioTimelineResponse timeline = TimelineEngine.build(
+                p, List.of(buy), Map.of(etf.getId(), etf),
+                market.getBatchQuotes(List.of("ETF.WA")),
+                market.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2026, 1, 1)),
+                Map.of(), new BigDecimal("3.0"), Timeframe.YTD, TaxMode.NETTO, NOW);
+
+        assertThat(timeline.isDegraded()).isTrue();
+    }
+
+    @Test
     void annualReportGeneratesMonthlyStatusesCategoryBreakdownAndInflationFallback() {
         Portfolio p = new Portfolio();
         p.setId(UUID.randomUUID());

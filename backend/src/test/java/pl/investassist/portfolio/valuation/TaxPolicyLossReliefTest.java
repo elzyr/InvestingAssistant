@@ -26,4 +26,14 @@ class TaxPolicyLossReliefTest {
     assertThat(openTax(2032, "0")).isEqualByComparingTo("1900");
     assertThat(openTax(2026, "4000")).isEqualByComparingTo("760");
   }
+
+  @Test
+  void openEquityLossDoesNotOffsetOpenBondGain() {
+    BigDecimal tax = TaxPolicy.computePortfolioTax(
+            List.of(), List.of(), new BigDecimal("20000"), new BigDecimal("20000"),
+            new BigDecimal("1000"), 2026, false)
+        .hypotheticalOpenTax();
+
+    assertThat(tax).isEqualByComparingTo("190");
+  }
 }

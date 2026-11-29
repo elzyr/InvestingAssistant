@@ -1000,10 +1000,29 @@ class ExpenseClassifierAndPiiTest {
         .doesNotContain("PL1234567890");
   }
 
+  @Test
+  void classifyBatchWithMeta_warnsWhenLlmSkipsSomeMerchants() {
+    LocalDate date = LocalDate.of(2026, 10, 18);
+    StubLlmPort llm = new StubLlmPort(true);
+    llm.skippedIds = List.of("u2");
+    ExpenseClassifier classifier = new ExpenseClassifier(normalizer, scrubber, llm);
+
+    ExpenseClassifier.ClassificationBatchResult result = classifier.classifyBatchWithMeta(
+        List.of(
+            new ClassifiableRow("u1", date, "STUDIO WIZERUNKU XYZ", new BigDecimal("-80.00"), "PLN"),
+            new ClassifiableRow("u2", date, "ATELIER QZX", new BigDecimal("-90.00"), "PLN")),
+        List.of(),
+        true);
+
+    assertThat(result.aiUsed()).isTrue();
+    assertThat(result.aiWarning()).contains("1 of 2");
+  }
+
   private static final class StubLlmPort implements ExpenseLlmPort {
     private final boolean enabled;
     private Map<String, LlmCategorySuggestion> suggestions = Map.of();
     private boolean throwOnClassify = false;
+    private List<String> skippedIds = List.of();
     private final List<LlmClassifyInput> capturedInputs = new ArrayList<>();
     private final List<MerchantRuleSnapshot> capturedLearnedExamples = new ArrayList<>();
     private LlmClassificationContext capturedContext;
@@ -1053,6 +1072,15 @@ class ExpenseClassifierAndPiiTest {
         capturedLearnedExamples.addAll(context.learnedExamples());
       }
       return classifyUnknowns(items);
+    }
+
+    @Override
+    public Map<String, LlmCategorySuggestion> classifyUnknowns(
+        List<LlmClassifyInput> items,
+        LlmClassificationContext context,
+        java.util.function.Consumer<String> onSkipped) {
+      skippedIds.forEach(onSkipped);
+      return classifyUnknowns(items, context);
     }
   }
 }

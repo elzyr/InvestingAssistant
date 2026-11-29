@@ -504,7 +504,7 @@
       "HIGH_FIXED_COSTS": "High share of fixed expenses ({{pct}}% of spending) limits monthly budget flexibility.",
       "HEALTHY_SAVINGS_RATE": "Strong savings rate: {{pct}}% (net cashflow {{netCashflow}} {{currency}}).",
       "LOW_SAVINGS_RATE": "Low savings rate this period ({{pct}}%). Review top variable spending categories.",
-      "FX_DEGRADED_WARNING": "{{count}} foreign-currency transactions lacked live FX rates and fell back to 1:1.",
+      "FX_DEGRADED_WARNING": "{{count}} foreign-currency transactions have no exchange rate and are excluded from totals.",
       "NEEDS_REVIEW_ITEMS": "{{count}} transactions have low classification confidence — review them and save rules."
     },
     "table": {
@@ -521,7 +521,7 @@
       "recurringBadge": "Recurring",
       "reviewBadge": "Review",
       "excludedBadge": "Excluded",
-      "fxDegradedBadge": "FX 1:1",
+      "fxDegradedBadge": "No FX rate",
       "empty": "No transactions matching filters.",
       "editTitle": "Edit Transaction",
       "categoryLabel": "Category",

@@ -47,10 +47,11 @@ public class ExpenseAnalyticsEngine {
       LocalDate periodEnd) {
 
     String currency = baseCurrency != null && !baseCurrency.isBlank() ? baseCurrency : "PLN";
-    List<AnalyticsTransaction> activePeriod = filterActive(periodTransactions);
+    List<AnalyticsTransaction> allActivePeriod = filterActive(periodTransactions);
+    List<AnalyticsTransaction> activePeriod = withBaseAmount(allActivePeriod);
     List<AnalyticsTransaction> activeHistory =
         allHistoryTransactions != null && !allHistoryTransactions.isEmpty()
-            ? filterActive(allHistoryTransactions)
+            ? withBaseAmount(filterActive(allHistoryTransactions))
             : activePeriod;
 
     int needsReviewCount = 0;
@@ -76,13 +77,16 @@ public class ExpenseAnalyticsEngine {
 
     List<NettedExpense> periodExpenses = new ArrayList<>();
 
-    for (AnalyticsTransaction tx : activePeriod) {
+    for (AnalyticsTransaction tx : allActivePeriod) {
       if (tx.needsReview()) {
         needsReviewCount++;
       }
       if (tx.fxDegraded()) {
         fxDegradedCount++;
       }
+    }
+
+    for (AnalyticsTransaction tx : activePeriod) {
       BigDecimal signedAmount = tx.baseAmount() != null ? tx.baseAmount() : BigDecimal.ZERO;
       BigDecimal absAmount = signedAmount.abs();
       switch (tx.flowKind()) {
@@ -112,8 +116,8 @@ public class ExpenseAnalyticsEngine {
       totalExpenses = totalExpenses.add(ne.netAmount);
     }
 
-    LocalDate effectiveStart = resolveStart(periodStart, activePeriod);
-    LocalDate effectiveEnd = resolveEnd(periodEnd, activePeriod);
+    LocalDate effectiveStart = resolveStart(periodStart, allActivePeriod);
+    LocalDate effectiveEnd = resolveEnd(periodEnd, allActivePeriod);
     int periodMonths = countPeriodMonths(effectiveStart, effectiveEnd);
 
     Set<String> periodMerchantKeys = new HashSet<>();
@@ -217,6 +221,11 @@ public class ExpenseAnalyticsEngine {
       }
     }
     return out;
+  }
+
+  // Without an exchange rate the base amount is still in the foreign currency
+  private static List<AnalyticsTransaction> withBaseAmount(List<AnalyticsTransaction> input) {
+    return input.stream().filter(tx -> !tx.fxDegraded()).toList();
   }
 
   private static void applyRefundNetting(
