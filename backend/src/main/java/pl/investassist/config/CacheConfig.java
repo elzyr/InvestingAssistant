@@ -5,12 +5,9 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.CacheResolver;
 import org.springframework.context.annotation.Bean;
@@ -50,7 +47,6 @@ public class CacheConfig implements CachingConfigurer {
   }
 
   @Bean
-  @ConditionalOnBean(RedisConnectionFactory.class)
   public CacheManager redisCacheManager(RedisConnectionFactory connectionFactory) {
     RedisCacheConfiguration baseConfig =
         RedisCacheConfiguration.defaultCacheConfig()
@@ -74,19 +70,6 @@ public class CacheConfig implements CachingConfigurer {
         .cacheDefaults(baseConfig)
         .withInitialCacheConfigurations(cacheConfigs)
         .build();
-  }
-
-  @Bean
-  @ConditionalOnMissingBean(CacheManager.class)
-  public CacheManager fallbackCacheManager() {
-    return new ConcurrentMapCacheManager(
-        CACHE_EXCHANGE_RATES_SPOT,
-        CACHE_EXCHANGE_RATES_HISTORICAL,
-        CACHE_INSTRUMENT_SEARCH,
-        CACHE_PORTFOLIO_VALUATION,
-        CACHE_PORTFOLIO_TIMELINE,
-        CACHE_PORTFOLIO_REPORT,
-        CACHE_PORTFOLIO_PROJECTION);
   }
 
   @Bean

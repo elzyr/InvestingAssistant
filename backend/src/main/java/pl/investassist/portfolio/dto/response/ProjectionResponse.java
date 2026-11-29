@@ -1,5 +1,6 @@
 package pl.investassist.portfolio.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -11,6 +12,8 @@ public record ProjectionResponse(
     ProjectionSummaryDto summary,
     @JsonIgnore boolean degraded) {
 
+  // Neither the market-data payload nor the cached JSON carries "degraded"
+  @JsonCreator
   public ProjectionResponse(
       List<ProjectionPointDto> points, List<String> proxyWarnings, ProjectionSummaryDto summary) {
     this(points, proxyWarnings, summary, false);

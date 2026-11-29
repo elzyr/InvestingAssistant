@@ -10,6 +10,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,11 +21,13 @@ import pl.investassist.common.enums.Currency;
 import pl.investassist.common.enums.InstrumentType;
 import pl.investassist.common.exception.MarketDataUnavailableException;
 import pl.investassist.config.CacheConfig;
+import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.instrument.repository.InstrumentRepository;
 import pl.investassist.portfolio.dto.response.AnnualReportResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
+import pl.investassist.portfolio.dto.response.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
@@ -41,6 +45,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -534,6 +539,95 @@ class PortfolioCacheAndSerializationTest {
     }
 
     @Test
+    void redisSerialization_restoresEveryCachedValueType() {
+        TransactionRepository txRepo = mock(TransactionRepository.class);
+        InstrumentRepository instRepo = mock(InstrumentRepository.class);
+        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
+
+        Portfolio portfolio = samplePortfolio(UUID.randomUUID());
+        Instrument etf = sampleInstrument("SXR8.DE", InstrumentType.ETF, Currency.EUR);
+        Instrument bond = sampleInstrument("PL_BOND", InstrumentType.BOND, Currency.PLN);
+        Transaction etfBuy = sampleTx(portfolio, etf.getId(), TransactionType.BUY,
+                new BigDecimal("2"), new BigDecimal("400"), Currency.EUR, new BigDecimal("4.20"),
+                LocalDateTime.of(2025, 1, 10, 10, 0), null, null, null);
+        Transaction bondBuy = sampleTx(portfolio, bond.getId(), TransactionType.BUY,
+                new BigDecimal("10"), new BigDecimal("100"), Currency.PLN, BigDecimal.ONE,
+                LocalDateTime.of(2025, 2, 10, 10, 0), "COI0229",
+                new BigDecimal("6.50"), new BigDecimal("1.25"));
+
+        when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(portfolio.getId()))
+                .thenReturn(List.of(etfBuy, bondBuy));
+        when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf, bond));
+        when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
+                "SXR8.DE", new MarketDataPort.MarketQuote(
+                        "SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
+        when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of(
+                "SXR8.DE", new MarketDataPort.PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
+                        LocalDate.of(2025, 1, 10), new BigDecimal("400"),
+                        LocalDate.of(2025, 12, 31), new BigDecimal("430"),
+                        LocalDate.of(2026, 4, 14), new BigDecimal("445"))))));
+        when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
+                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                        LocalDate.of(2025, 1, 1), new BigDecimal("4.20"),
+                        LocalDate.of(2026, 4, 15), new BigDecimal("4.25"))))));
+        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
+        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(
+                new BigDecimal("3.0"), Map.of(2025, Map.of(12, new BigDecimal("3.1")))));
+        when(marketDataPort.getNbpReferenceRates()).thenReturn(new TreeMap<>());
+
+        PortfolioAnalyticsService service = new PortfolioAnalyticsService(
+                txRepo, instRepo, marketDataPort,
+                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC), txManager);
+
+        PortfolioValuationResponse valuation = service.getValuation(portfolio, TaxMode.NETTO);
+        PortfolioTimelineResponse timeline = service.getTimeline(portfolio, Timeframe.YTD, TaxMode.NETTO);
+        AnnualReportResponse report = service.getAnnualReport(portfolio, 2025, TaxMode.NETTO);
+        assertThat(valuation.positions()).hasSize(2);
+        assertThat(valuation.positions()).allSatisfy(p -> assertThat(p.subPositions()).isNotEmpty());
+        assertThat(timeline.points()).isNotEmpty();
+        assertThat(report.months()).isNotEmpty();
+
+        ProjectionResponse projection = new ProjectionResponse(
+                List.of(new ProjectionResponse.ProjectionPointDto(
+                        0, LocalDate.of(2026, 4, 15), new BigDecimal("1.10"),
+                        new BigDecimal("2.20"), new BigDecimal("3.30"), new BigDecimal("1.00"))),
+                List.of("proxy"),
+                new ProjectionResponse.ProjectionSummaryDto(
+                        new BigDecimal("1.10"), new BigDecimal("2.20"), new BigDecimal("3.30"),
+                        new BigDecimal("1.00"), null));
+        List<InstrumentResponse> search = new ArrayList<>(List.of(
+                new InstrumentResponse(null, "SXR8.DE", "iShares", InstrumentType.ETF, Currency.EUR)));
+
+        RedisCacheManager manager = (RedisCacheManager)
+                new CacheConfig().redisCacheManager(mock(RedisConnectionFactory.class));
+        manager.afterPropertiesSet();
+
+        assertRoundTrip(manager, CacheConfig.CACHE_EXCHANGE_RATES_SPOT, new BigDecimal("4.2500"));
+        assertRoundTrip(manager, CacheConfig.CACHE_EXCHANGE_RATES_HISTORICAL, new BigDecimal("4"));
+        assertRoundTrip(manager, CacheConfig.CACHE_INSTRUMENT_SEARCH, search);
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_VALUATION, valuation);
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_TIMELINE, timeline);
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_REPORT, report);
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_PROJECTION, projection);
+
+        Portfolio empty = samplePortfolio(UUID.randomUUID());
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_VALUATION,
+                service.getValuation(empty, TaxMode.NETTO));
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_TIMELINE,
+                service.getTimeline(empty, Timeframe.YTD, TaxMode.NETTO));
+        assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_REPORT,
+                service.getAnnualReport(empty, 2025, TaxMode.NETTO));
+    }
+
+    private static void assertRoundTrip(RedisCacheManager manager, String cacheName, Object value) {
+        var pair = manager.getCacheConfigurations().get(cacheName).getValueSerializationPair();
+        Object restored = pair.read(pair.write(value));
+        assertThat(restored).as(cacheName).isExactlyInstanceOf(value.getClass()).isEqualTo(value);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void evictPortfolio_recoversStaleRedisVersionAtomicallyViaLuaScript() {
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
@@ -560,6 +654,12 @@ class PortfolioCacheAndSerializationTest {
     @EnableCaching
     @Import(CacheConfig.class)
     static class TestCacheWiringConfig {
+
+        // Replaces the Redis manager so cache behaviour is testable without a server
+        @Bean
+        CacheManager redisCacheManager() {
+            return new ConcurrentMapCacheManager();
+        }
 
         @Bean
         PortfolioCacheService portfolioCacheService() {
