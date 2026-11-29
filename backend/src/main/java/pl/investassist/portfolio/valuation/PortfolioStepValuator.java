@@ -182,27 +182,32 @@ final class PortfolioStepValuator {
             openBondGain = openBondGain.add(grossValBase.subtract(costBase));
             degraded |= bondStep.rateUnavailable();
           }
-          BigDecimal couponsBase = bondStep.completedCouponsNative().multiply(fx);
+          // Each coupon is converted at its own payout date
+          BigDecimal couponsBase = BigDecimal.ZERO;
+          List<MetricsCalculator.CashFlow> couponFlowsBase = new ArrayList<>();
+          for (MetricsCalculator.CashFlow flow : bondStep.couponFlowsNative()) {
+            BigDecimal couponFx = ValuationSupport.requireFxRate(
+                qCur, ctx.baseCurrency(), ctx.fxSeriesByPair(), flow.date().toLocalDate(), false);
+            BigDecimal amount = BigDecimal.valueOf(flow.amount()).multiply(couponFx);
+            couponsBase = couponsBase.add(amount);
+            couponFlowsBase.add(new MetricsCalculator.CashFlow(amount.doubleValue(), flow.date()));
+          }
           if (couponsBase.compareTo(BigDecimal.ZERO) > 0) {
             group.dividendsBase = group.dividendsBase.add(couponsBase);
             group.dividendTaxBase = group.dividendTaxBase.add(TaxPolicy.computeBelka(couponsBase, false));
             completedBondCouponsBase = completedBondCouponsBase.add(couponsBase);
             completedBondArt30aEvents.add(
                 new TaxPolicy.Art30aPayoutEvent(stepDateTime, couponsBase, BigDecimal.ZERO));
-            for (MetricsCalculator.CashFlow flow : bondStep.couponFlowsNative()) {
-              BigDecimal couponFx = ValuationSupport.requireFxRate(
-                  qCur, ctx.baseCurrency(), ctx.fxSeriesByPair(), flow.date().toLocalDate(), false);
-              completedBondCouponFlows.add(
-                  new MetricsCalculator.CashFlow(flow.amount() * couponFx.doubleValue(), flow.date()));
-            }
+            completedBondCouponFlows.addAll(couponFlowsBase);
           }
         }
       } else if (qty.compareTo(BigDecimal.ZERO) > 0) {
         MarketDataPort.MarketQuote quote = isToday && ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
         MarketDataPort.PriceHistory history = ctx.histories() != null ? ctx.histories().get(quoteKey) : null;
-        if (isToday && (quote == null || quote.unavailable() || quote.price() == null)) {
-          degraded = true;
-        }
+        boolean priceMissing = isToday
+            ? quote == null || quote.unavailable() || quote.price() == null
+            : history == null || history.resolveCloseOnOrBefore(stepDate, null) == null;
+        degraded |= priceMissing;
         String qCur = ValuationSupport.resolveQuoteCurrency(inst, quote, history);
         BigDecimal fx = ValuationSupport.requireFxRate(qCur, ctx.baseCurrency(), ctx.fxSeriesByPair(), stepDate, isToday);
         BigDecimal unitPrice = ValuationSupport.resolveEquityUnitPrice(

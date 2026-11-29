@@ -1,6 +1,7 @@
 package pl.investassist.expense.parser;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,7 @@ public class StatementIngestionService {
     BankProfile effectiveHint = profileHint != null ? profileHint : BankProfile.AUTO;
 
     ParsedStatement parsed;
+    String headerText;
     if (format == StatementFormat.PDF) {
       String extractedText = pdfTextExtractor.extractText(content);
       if (extractedText.isBlank()) {
@@ -60,8 +62,11 @@ public class StatementIngestionService {
             HttpStatus.UNPROCESSABLE_ENTITY, "error.expense_scanned_pdf");
       }
       parsed = parser.parseText(extractedText, effectiveHint);
+      headerText = extractedText;
     } else {
       parsed = parser.parseCsv(content, effectiveHint);
+      // Account labels and digits are ASCII, so any single-byte decoding works
+      headerText = new String(content, StandardCharsets.ISO_8859_1);
     }
 
     List<BigDecimal> signedAmounts = parsed.rows().stream()
@@ -80,7 +85,8 @@ public class StatementIngestionService {
         parsed.periodEnd(),
         reconciliation,
         parsed.rows(),
-        parsed.warnings());
+        parsed.warnings(),
+        BankStatementParser.findAccountNumber(headerText));
   }
 
   private static StatementFormat resolveFormat(String fileName) {

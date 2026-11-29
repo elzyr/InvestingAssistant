@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -47,6 +49,7 @@ import pl.investassist.portfolio.valuation.Timeframe;
 @WebMvcTest(PortfolioAnalyticsController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import(CacheConfig.class)
+@ImportAutoConfiguration(DataRedisAutoConfiguration.class)
 @TestPropertySource(properties = "jwt.secret=01234567890123456789012345678901")
 class PortfolioAnalyticsJsonContractTest {
 

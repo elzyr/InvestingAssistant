@@ -7,6 +7,9 @@ import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -56,6 +59,16 @@ class CacheConfigTest {
   }
 
   @Test
+  void applicationContext_usesRedisCacheManagerWhenRedisIsAutoConfigured() {
+    new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(DataRedisAutoConfiguration.class))
+        .withUserConfiguration(CacheConfig.class)
+        .run(context -> assertThat(context)
+            .getBean(CacheManager.class)
+            .isInstanceOf(RedisCacheManager.class));
+  }
+
+  @Test
   void redisCache_jsonRoundTrip() {
     var serializer = CacheConfig.jsonSerializer();
     var valuation = new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
@@ -94,8 +107,7 @@ class CacheConfigTest {
 
   @Test
   void fxCacheResolver_routesSpotAndHistoricalSeparately() throws NoSuchMethodException {
-    CacheManager manager = cacheConfig.fallbackCacheManager();
-    assertThat(manager).isInstanceOf(ConcurrentMapCacheManager.class);
+    CacheManager manager = new ConcurrentMapCacheManager();
 
     CacheResolver resolver = cacheConfig.fxCacheResolver(manager);
     Method method = MarketDataClient.class.getMethod("getExchangeRate", Currency.class, Currency.class, LocalDate.class);

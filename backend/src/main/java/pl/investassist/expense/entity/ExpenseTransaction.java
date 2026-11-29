@@ -293,6 +293,10 @@ public class ExpenseTransaction {
     this.fingerprint = fingerprint;
   }
 
+  public Long getVersion() {
+    return version;
+  }
+
   public String getUserNote() {
     return userNote;
   }

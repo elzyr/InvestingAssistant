@@ -53,6 +53,9 @@ public class PdfTextExtractor {
           if (out.length() + pageText.length() > MAX_EXTRACTED_CHARS) {
             throw new IllegalArgumentException("error.expense_pdf_text_too_large");
           }
+          if (page > 1) {
+            out.append('\f');
+          }
           out.append(pageText);
         }
       }
