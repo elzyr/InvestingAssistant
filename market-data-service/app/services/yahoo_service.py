@@ -191,7 +191,8 @@ def download_clean_history(
     end: Optional[str] = None,
     reset_index: bool = False,
 ) -> pd.DataFrame:
-    kwargs: dict = {}
+    # Close stays split-adjusted only; dividends are booked as transactions
+    kwargs: dict = {"auto_adjust": False}
     if start is not None:
         kwargs["start"] = start
         if end is not None:
@@ -603,7 +604,10 @@ class YahooService:
             else:
                 hist["volume"] = 0
 
-            data = hist[["date", "open", "high", "low", "close", "volume"]].to_dict("records")
+            adj_source = "Adj Close" if "Adj Close" in hist.columns else "Close"
+            hist["adjClose"] = (hist[adj_source] * price_scale).round(4).astype(float)
+
+            data = hist[["date", "open", "high", "low", "close", "adjClose", "volume"]].to_dict("records")
             for row in data:
                 for ohlc_key in ("open", "high", "low"):
                     val = row.get(ohlc_key)

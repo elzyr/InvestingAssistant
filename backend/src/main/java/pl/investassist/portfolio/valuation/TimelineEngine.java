@@ -116,6 +116,11 @@ public final class TimelineEngine {
             LocalDate d = tx.getExecutedAt().toLocalDate();
             if (!d.isBefore(startDate) && !d.isAfter(today)) {
                 evalDates.add(d);
+                // Value the portfolio before each cash flow so deposits do not dilute TWR
+                LocalDate dayBefore = d.minusDays(1);
+                if (!dayBefore.isBefore(startDate) && !dayBefore.isBefore(earliestTxDate)) {
+                    evalDates.add(dayBefore);
+                }
             }
         }
 

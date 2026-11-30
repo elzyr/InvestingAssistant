@@ -65,16 +65,25 @@ apiClient.interceptors.request.use(
 );
 
 let refreshPromise: Promise<AuthResponse> | null = null;
+const REFRESH_RETRY_DELAY_MS = 500;
+
+const postRefresh = () =>
+  axios.post<AuthResponse>(
+    `${API_BASE_URL}/api/auth/refresh`,
+    {},
+    { withCredentials: true, timeout: 15000 }
+  );
 
 export const refreshAuthResponse = (): Promise<AuthResponse> => {
   if (!refreshPromise) {
     const requestEpoch = authEpoch;
-    refreshPromise = axios
-      .post<AuthResponse>(
-        `${API_BASE_URL}/api/auth/refresh`,
-        {},
-        { withCredentials: true, timeout: 15000 }
-      )
+    refreshPromise = postRefresh()
+      .catch(async (err) => {
+        if (!axios.isAxiosError(err) || err.response?.status !== 401) throw err;
+        // Another tab may have just rotated the cookie; retry once with the new one
+        await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+        return postRefresh();
+      })
       .then((res) => {
         const authData = res.data;
         setAccessToken(authData.accessToken, requestEpoch);

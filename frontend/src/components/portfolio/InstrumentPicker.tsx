@@ -72,7 +72,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    if (!isOpen || !trimmed) return;
+    if (!isOpen) return;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {

@@ -213,6 +213,13 @@ final class BondPositionBuilder {
                     acc.weightedBondYieldNumerator = acc.weightedBondYieldNumerator
                             .add(e.valueBase().multiply(e.annualYieldPct()));
                     acc.weightedBondYieldDenominator = acc.weightedBondYieldDenominator.add(e.valueBase());
+                    if (BondValuationEngine.findBondFamily(family)
+                            .map(BondValuationEngine.BondFamily::isInflationIndexed)
+                            .orElse(false)) {
+                        acc.indexedBondYieldNumerator = acc.indexedBondYieldNumerator
+                                .add(e.valueBase().multiply(e.annualYieldPct()));
+                        acc.indexedBondYieldDenominator = acc.indexedBondYieldDenominator.add(e.valueBase());
+                    }
                 }
 
                 if (!state.openInstIds.contains(e.instrumentId())) {
@@ -397,6 +404,7 @@ final class BondPositionBuilder {
                     state.maxRate,
                     state.latestMargin,
                     state.rateUnavailable,
+                    false,
                     state.rateUnavailable,
                     "BONDS_YEARLY",
                     null,

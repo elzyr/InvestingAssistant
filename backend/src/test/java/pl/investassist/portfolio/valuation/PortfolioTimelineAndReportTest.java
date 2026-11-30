@@ -471,7 +471,8 @@ class PortfolioTimelineAndReportTest {
         Double expectedHurdle = MetricsCalculator.compoundCpiPathHurdle(
                 List.of(
                         new MetricsCalculator.CashFlow(-1000.0, buyDate),
-                        new MetricsCalculator.CashFlow(1000.0, partialSell.getExecutedAt())),
+                        new MetricsCalculator.CashFlow(1000.0, partialSell.getExecutedAt()),
+                        new MetricsCalculator.CashFlow(-95.0, partialSell.getExecutedAt())),
                 fullMonthly,
                 now);
         assertThat(expectedHurdle).isNotNull().isPositive();
@@ -812,5 +813,109 @@ class PortfolioTimelineAndReportTest {
                 NOW);
 
         assertThat(report.months().get(3).realProfitPct()).isNotNull().isPositive();
+    }
+
+    @Test
+    void realProfitEqualsNetProfitAtZeroInflationAfterSaleAndDividend() {
+        Portfolio p = plnPortfolio();
+        Instrument stock = plnStock("AAA.WA");
+        List<Transaction> txs = List.of(
+                plnTx(stock, TransactionType.BUY, "10", "100", LocalDate.of(2025, 1, 10)),
+                plnTx(stock, TransactionType.SELL, "5", "200", LocalDate.of(2025, 6, 10)),
+                plnTx(stock, TransactionType.DIVIDEND, "5", "10", LocalDate.of(2025, 7, 10)));
+        Map<Integer, BigDecimal> months = new java.util.HashMap<>();
+        for (int m = 1; m <= 12; m++) {
+            months.put(m, BigDecimal.ZERO);
+        }
+
+        var summary = ValuationEngine.evaluate(
+                p, txs, Map.of(stock.getId(), stock),
+                new FakeMarketDataPort().withQuote("AAA.WA", 100.0, 100.0, "PLN").getBatchQuotes(List.of("AAA.WA")),
+                Map.of(), BigDecimal.ZERO, Map.of(2025, months, 2026, months), new java.util.TreeMap<>(),
+                TaxMode.NETTO, NOW).summary();
+
+        assertThat(summary.realProfitAmount()).isEqualByComparingTo(summary.netProfit());
+    }
+
+    @Test
+    void timelineTwrIgnoresDepositMadeRightAfterPriceJump() {
+        Portfolio p = plnPortfolio();
+        Instrument stock = plnStock("AAA.WA");
+        LocalDate deposit = LocalDate.of(2026, 3, 3);
+        Map<LocalDate, BigDecimal> closes = new java.util.HashMap<>();
+        for (LocalDate d = LocalDate.of(2025, 1, 2); !d.isAfter(NOW.toLocalDate()); d = d.plusDays(1)) {
+            closes.put(d, new BigDecimal(d.isBefore(deposit.minusDays(1)) ? "100" : "200"));
+        }
+        FakeMarketDataPort market = new FakeMarketDataPort()
+                .withQuote("AAA.WA", 200.0, 200.0, "PLN")
+                .withHistory("AAA.WA", "PLN", closes);
+
+        PortfolioTimelineResponse timeline = TimelineEngine.build(
+                p,
+                List.of(
+                        plnTx(stock, TransactionType.BUY, "1", "100", LocalDate.of(2025, 1, 2)),
+                        plnTx(stock, TransactionType.BUY, "1000", "200", deposit)),
+                Map.of(stock.getId(), stock),
+                market.getBatchQuotes(List.of("AAA.WA")),
+                market.getBatchHistory(List.of("AAA.WA"), LocalDate.of(2025, 1, 2)),
+                Map.of(), null, Timeframe.MAX, TaxMode.BRUTTO, NOW);
+
+        assertThat(timeline.periodTwrPct()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void projectionSeedAveragesBondRatesByValueInsteadOfTakingTheHighest() {
+        Instrument tos = plnStock("TOS");
+        tos.setType(InstrumentType.BOND);
+        LocalDate today = LocalDate.of(2026, 6, 10);
+        Transaction low = plnTx(tos, TransactionType.BUY, "10", "100", today);
+        low.setBondRate(new BigDecimal("5.00"));
+        low.setSeriesName("TOS0629");
+        Transaction high = plnTx(tos, TransactionType.BUY, "10", "100", today);
+        high.setBondRate(new BigDecimal("7.00"));
+        high.setSeriesName("TOS0629");
+
+        var seed = ValuationEngine.evaluate(
+                        plnPortfolio(), List.of(low, high), Map.of(tos.getId(), tos), Map.of(), Map.of(),
+                        BigDecimal.ZERO, TaxMode.NETTO, today.atTime(18, 0))
+                .projectionSeed();
+
+        assertThat(seed.fixedBondYieldPct()).isEqualByComparingTo("6.00");
+        assertThat(seed.indexedBondYieldPct()).isNull();
+    }
+
+    private static Portfolio plnPortfolio() {
+        Portfolio p = new Portfolio();
+        p.setId(UUID.randomUUID());
+        p.setUserId(UUID.randomUUID());
+        p.setBaseCurrency(Currency.PLN);
+        return p;
+    }
+
+    private static Instrument plnStock(String symbol) {
+        Instrument i = new Instrument();
+        i.setId(UUID.randomUUID());
+        i.setSymbol(symbol);
+        i.setName(symbol);
+        i.setType(InstrumentType.STOCK);
+        i.setCurrency(Currency.PLN);
+        return i;
+    }
+
+    private static Transaction plnTx(
+            Instrument instrument, TransactionType type, String quantity, String price, LocalDate date) {
+        Transaction tx = new Transaction();
+        tx.setId(UUID.randomUUID());
+        tx.setInstrumentId(instrument.getId());
+        tx.setTransactionType(type);
+        tx.setQuantity(new BigDecimal(quantity));
+        tx.setPrice(new BigDecimal(price));
+        tx.setCommission(BigDecimal.ZERO);
+        tx.setCurrency(Currency.PLN);
+        tx.setExchangeRate(BigDecimal.ONE);
+        tx.setExchangeRateToBase(BigDecimal.ONE);
+        tx.setBaseAmount(new BigDecimal(quantity).multiply(new BigDecimal(price)));
+        tx.setExecutedAt(date.atTime(12, 0));
+        return tx;
     }
 }

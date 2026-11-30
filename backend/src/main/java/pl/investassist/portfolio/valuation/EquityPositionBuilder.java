@@ -128,6 +128,7 @@ final class EquityPositionBuilder {
                 ValuationSupport.scale(realizedProfit, 2),
                 null, null, null, null, null,
                 priceUnavailable,
+                !priceUnavailable && quote.stale(),
                 false,
                 "PURCHASES",
                 parentDecomp,

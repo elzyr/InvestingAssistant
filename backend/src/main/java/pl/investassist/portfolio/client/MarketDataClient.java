@@ -304,7 +304,10 @@ public class MarketDataClient implements MarketDataPort {
         out.put(sym, new MarketQuote(sym, null, null, null, true));
         continue;
       }
-      out.put(sym, new MarketQuote(sym, dto.price(), dto.previousClose(), cur, false));
+      // A database fallback is the last known close, not a live quote
+      boolean stale = "db_fallback".equals(dto.source());
+      out.put(sym, new MarketQuote(
+          sym, dto.price(), stale ? null : dto.previousClose(), cur, false, stale));
     }
     return out;
   }
@@ -499,7 +502,8 @@ public class MarketDataClient implements MarketDataPort {
       BigDecimal price,
       BigDecimal previousClose,
       String currency,
-      Boolean isUnavailable) {}
+      Boolean isUnavailable,
+      String source) {}
 
   private record RawHistoryPointDto(String date, BigDecimal close, BigDecimal closePrice) {}
 

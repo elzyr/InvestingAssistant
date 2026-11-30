@@ -249,6 +249,7 @@ export function formatValuationPositions(
       xirr: toDecimalFraction(pos.xirrPct),
       fxDecomposition: mapFxDecomposition(pos.fxDecomposition),
       isPriceUnavailable: pos.isPriceUnavailable,
+      isPriceStale: pos.isPriceStale,
       isCpiUnavailable: pos.isCpiUnavailable,
     };
   });

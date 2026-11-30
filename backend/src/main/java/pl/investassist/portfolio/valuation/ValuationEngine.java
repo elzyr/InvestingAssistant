@@ -54,6 +54,8 @@ public final class ValuationEngine {
         BigDecimal totalRealizedProfit = BigDecimal.ZERO;
         BigDecimal weightedBondYieldNumerator = BigDecimal.ZERO;
         BigDecimal weightedBondYieldDenominator = BigDecimal.ZERO;
+        BigDecimal indexedBondYieldNumerator = BigDecimal.ZERO;
+        BigDecimal indexedBondYieldDenominator = BigDecimal.ZERO;
     }
 
     public static PortfolioValuationResponse evaluate(
@@ -258,7 +260,7 @@ public final class ValuationEngine {
 
         MetricsCalculator.RealMetrics realMetrics = MetricsCalculator.calculatePortfolioRealMetrics(
                 acc.activeCostLots,
-                rawPortfolioFlows,
+                portfolioXirrFlows,
                 monthlyCpiByYear,
                 displayPortfolioValue.doubleValue(),
                 currentCpiPct != null ? currentCpiPct.doubleValue() : null,
@@ -287,9 +289,13 @@ public final class ValuationEngine {
                 scaledCpi,
                 finalPositions.size());
 
-        BigDecimal weightedBondYieldPct = acc.weightedBondYieldDenominator.compareTo(BigDecimal.ZERO) > 0
-                ? acc.weightedBondYieldNumerator.divide(acc.weightedBondYieldDenominator, 2, RoundingMode.HALF_UP)
-                : null;
+        BigDecimal weightedBondYieldPct = averageYield(
+                acc.weightedBondYieldNumerator, acc.weightedBondYieldDenominator);
+        BigDecimal fixedBondYieldPct = averageYield(
+                acc.weightedBondYieldNumerator.subtract(acc.indexedBondYieldNumerator),
+                acc.weightedBondYieldDenominator.subtract(acc.indexedBondYieldDenominator));
+        BigDecimal indexedBondYieldPct = averageYield(
+                acc.indexedBondYieldNumerator, acc.indexedBondYieldDenominator);
 
         ProjectionSeedDto projectionSeed = new ProjectionSeedDto(
                 ValuationSupport.scale(grossTotalValue, 2),
@@ -297,6 +303,8 @@ public final class ValuationEngine {
                 ValuationSupport.scale(acc.totalBondValue, 2),
                 ValuationSupport.scale(totalInvested, 2),
                 weightedBondYieldPct,
+                fixedBondYieldPct,
+                indexedBondYieldPct,
                 scaledCpi,
                 shouldApplyTax ? TaxPolicy.BELKA_RATE_BD : BigDecimal.ZERO,
                 equityWeights);
@@ -308,5 +316,11 @@ public final class ValuationEngine {
                 summary,
                 finalPositions,
                 projectionSeed);
+    }
+
+    private static BigDecimal averageYield(BigDecimal numerator, BigDecimal denominator) {
+        return denominator.compareTo(BigDecimal.ZERO) > 0
+                ? numerator.divide(denominator, 2, RoundingMode.HALF_UP)
+                : null;
     }
 }
