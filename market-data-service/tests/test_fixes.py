@@ -455,6 +455,31 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
                         self.assertIsNone(metrics["annualVolatility"])
                         self.assertNotIn("dailyReturns", metrics)
 
+    def test_history_keeps_raw_close_and_hides_legacy_adjusted_rows(self):
+        from app.services.market_history_repo import MarketHistoryRepository
+        from app.services.yahoo_service import download_clean_history
+
+        stock = MagicMock()
+        stock.history.return_value = pd.DataFrame()
+        download_clean_history(stock, period="5d")
+        self.assertIs(stock.history.call_args.kwargs["auto_adjust"], False)
+
+        conn = sqlite3.connect(":memory:")
+        repo = MarketHistoryRepository(connection=conn)
+        repo.init_db()
+        d1 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
+        d2 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        conn.execute(
+            "INSERT INTO daily_price_history (symbol, date, close_price, currency, volume) VALUES (?, ?, ?, ?, ?)",
+            ("DIV", d1, 90.0, "USD", 1),
+        )
+        conn.commit()
+        self.assertIsNone(repo.get_max_date("DIV"))
+
+        repo.save_eod_prices_bulk("DIV", [{"date": d2, "close": 100.0, "adjClose": 95.0}], currency="USD")
+        rows = repo.get_historical_prices("DIV")
+        self.assertEqual([(r["closePrice"], r["adjClose"]) for r in rows], [(100.0, 95.0)])
+
     def test_profile_metrics_keep_none_instead_of_poisoning_with_zeros_and_caches(self):
         from app.services.analytics_service import AnalyticsService
         from app.services.market_history_repo import MarketHistoryRepository
@@ -867,8 +892,8 @@ class TestInflationServiceFixes(unittest.TestCase):
             ("MIX", d1, None, "USD", None),
         )
         conn.execute(
-            "INSERT INTO daily_price_history (symbol, date, close_price, currency, volume) VALUES (?, ?, ?, ?, ?)",
-            ("MIX", d2, 100.0, "USD", 10),
+            "INSERT INTO daily_price_history (symbol, date, close_price, currency, volume, adj_close) VALUES (?, ?, ?, ?, ?, ?)",
+            ("MIX", d2, 100.0, "USD", 10, 100.0),
         )
         conn.commit()
         rows = repo.get_historical_prices("MIX")

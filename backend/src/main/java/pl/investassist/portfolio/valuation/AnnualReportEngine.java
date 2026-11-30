@@ -258,6 +258,7 @@ public final class AnnualReportEngine {
                     List<MetricsCalculator.CashFlow> flows =
                             new ArrayList<>(ledger.snapshot().portfolioCashFlows());
                     flows.addAll(step.completedBondCouponFlows());
+                    flows.addAll(step.settledTaxFlows());
                     hurdle = MetricsCalculator.compoundCpiPathHurdle(
                             flows, inflation.monthlyByYear(), targetDateTime);
                 }

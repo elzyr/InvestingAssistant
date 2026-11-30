@@ -403,4 +403,26 @@ describe('portfolioSlice & authSlice', () => {
       apiClient.defaults.adapter = origClientAdapter;
     }
   });
+
+  it('retries a refresh once when another tab has just rotated the token', async () => {
+    const origAdapter = axios.defaults.adapter;
+    let calls = 0;
+    axios.defaults.adapter = async (config) => {
+      calls += 1;
+      if (calls === 1) {
+        throw new axios.AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, {
+          status: 401, data: {}, headers: {}, config, statusText: 'Unauthorized',
+        });
+      }
+      return { status: 200, statusText: 'OK', headers: {}, config, data: { accessToken: 'second-tab' } };
+    };
+    try {
+      await refreshAuthResponse();
+      assert.strictEqual(calls, 2);
+      assert.strictEqual(getAccessToken(), 'second-tab');
+    } finally {
+      setAccessToken(null);
+      axios.defaults.adapter = origAdapter;
+    }
+  });
 });

@@ -17,7 +17,8 @@ public record PortfolioValuationResponse(
 ) {
 
     public boolean isDegraded() {
-        return positions != null && positions.stream().anyMatch(ValuationPositionDto::isPriceUnavailable);
+        return positions != null
+                && positions.stream().anyMatch(p -> p.isPriceUnavailable() || p.isPriceStale());
     }
 
     public record ValuationSummaryDto(
@@ -68,6 +69,7 @@ public record PortfolioValuationResponse(
             BigDecimal bondRateMax,
             BigDecimal bondMargin,
             boolean isPriceUnavailable,
+            boolean isPriceStale,
             boolean isCpiUnavailable,
             String subPositionsType,
             FxDecompositionDto fxDecomposition,
@@ -87,7 +89,7 @@ public record PortfolioValuationResponse(
                     profitBase, grossProfitBase, profitPct, dailyChangeBase, dailyChangePct,
                     allocation, xirrPct, dividendsBase, realizedProfitBase,
                     bondFamily, bondRate, bondRateMin, bondRateMax, bondMargin,
-                    isPriceUnavailable, isCpiUnavailable, subPositionsType, fxDecomposition, subs);
+                    isPriceUnavailable, isPriceStale, isCpiUnavailable, subPositionsType, fxDecomposition, subs);
         }
     }
 
@@ -136,6 +138,8 @@ public record PortfolioValuationResponse(
             BigDecimal startBondValue,
             BigDecimal startInvestedCapital,
             BigDecimal weightedBondYieldPct,
+            BigDecimal fixedBondYieldPct,
+            BigDecimal indexedBondYieldPct,
             BigDecimal currentCpiPct,
             BigDecimal belkaTaxRate,
             List<EquityWeightDto> equityWeights

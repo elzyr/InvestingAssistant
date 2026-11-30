@@ -766,7 +766,7 @@ class ExpenseClassifierAndPiiTest {
         .isNotEqualTo(ExpenseCategory.INTERNAL_TRANSFER);
 
     ExpenseClassifier.ClassificationBatchResult diacriticsOwnerResult = classifier.classifyBatchWithMeta(
-        List.of(new ClassifiableRow("diacritics-owner", date, "LUKASZ ZOLC PRZELEW", new BigDecimal("250.00"), "PLN")),
+        List.of(new ClassifiableRow("diacritics-owner", date, "LUKASZ ZOLC PRZELEW", new BigDecimal("-250.00"), "PLN")),
         List.of(),
         false,
         "Łukasz Żółć");
