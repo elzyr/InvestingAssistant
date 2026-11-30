@@ -57,6 +57,17 @@ class ExpenseHeuristicsRegressionTest {
   }
 
   @Test
+  void incomingTransferNamingTheOwnerOnceStaysIncomeForReview() {
+    ClassifiedTransaction inflow = classifier.classifyBatchWithMeta(
+        List.of(row("Przelew przychodzacy ACME SP Z O O Odbiorca Jan Kowalski umowa B2B", "12000.00")),
+        List.of(), false, "Jan Kowalski")
+        .transactions().getFirst();
+
+    assertThat(inflow.flowKind()).isEqualTo(FlowKind.INCOME);
+    assertThat(inflow.needsReview()).isTrue();
+  }
+
+  @Test
   void scrubberRemovesCounterpartyNamesAndAddresses() {
     String scrubbed = scrubber.scrub(
         "Przelew Anna Nowak ul. Polna 5/12 00-950 Warszawa za obiad, NOWAK-ZIELINSKA Ewa");

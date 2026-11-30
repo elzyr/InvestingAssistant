@@ -86,6 +86,7 @@ export interface ValuationPositionDto {
   bondRateMax: number | null;
   bondMargin: number | null;
   isPriceUnavailable: boolean;
+  isPriceStale?: boolean;
   isCpiUnavailable: boolean;
   subPositionsType: 'PURCHASES' | 'BONDS_YEARLY';
   fxDecomposition: FxDecompositionDto | null;

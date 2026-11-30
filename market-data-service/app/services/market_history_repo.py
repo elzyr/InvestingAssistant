@@ -246,6 +246,7 @@ class MarketHistoryRepository:
                     close_price {float_type},
                     currency TEXT,
                     volume {vol_type},
+                    adj_close {float_type},
                     PRIMARY KEY (symbol, date)
                 );
             """)
@@ -270,6 +271,13 @@ class MarketHistoryRepository:
                     PRIMARY KEY (year, month)
                 );
             """)
+            # Rows without adj_close hold dividend-adjusted closes and are ignored until refetched
+            if self.is_postgres:
+                cursor.execute(f"ALTER TABLE {self.schema}.daily_price_history ADD COLUMN IF NOT EXISTS adj_close {float_type};")
+            else:
+                cursor.execute("PRAGMA table_info(daily_price_history);")
+                if "adj_close" not in {r[1] for r in cursor.fetchall()}:
+                    cursor.execute(f"ALTER TABLE daily_price_history ADD COLUMN adj_close {float_type};")
             if self.is_postgres:
                 cursor.execute(f"ALTER TABLE {self.schema}.etf_profile_metrics ADD COLUMN IF NOT EXISTS history_checked_at TEXT;")
                 cursor.execute(f"ALTER TABLE {self.schema}.macro_cpi ADD COLUMN IF NOT EXISTS rate_mm {float_type};")
@@ -314,6 +322,7 @@ class MarketHistoryRepository:
                     break
             close_val = finite_float(raw_close, positive_only=True)
             curr = (r.get("currency") or currency or "").strip().upper()
+            adj_val = finite_float(r.get("adj_close", r.get("adjClose")), positive_only=True)
             if dt and dt < today_str and close_val is not None and curr:
                 valid_rows.append((
                     symbol,
@@ -321,6 +330,7 @@ class MarketHistoryRepository:
                     close_val,
                     curr,
                     _parse_volume(r.get("volume")),
+                    adj_val if adj_val is not None else close_val,
                 ))
         return valid_rows
 
@@ -328,12 +338,13 @@ class MarketHistoryRepository:
         ph = self._ph
         cursor.executemany(
             f"""
-            INSERT INTO daily_price_history (symbol, date, close_price, currency, volume)
-            VALUES ({ph}, {ph}, {ph}, {ph}, {ph})
+            INSERT INTO daily_price_history (symbol, date, close_price, currency, volume, adj_close)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph})
             ON CONFLICT (symbol, date) DO UPDATE SET
                 close_price = EXCLUDED.close_price,
                 currency = EXCLUDED.currency,
-                volume = EXCLUDED.volume
+                volume = EXCLUDED.volume,
+                adj_close = EXCLUDED.adj_close
             """,
             valid_rows,
         )
@@ -376,7 +387,7 @@ class MarketHistoryRepository:
     def get_price_on_date(self, symbol: str, date: str) -> Optional[float]:
         with self._cursor() as cursor:
             cursor.execute(
-                f"SELECT close_price FROM daily_price_history WHERE symbol = {self._ph} AND date = {self._ph}",
+                f"SELECT adj_close FROM daily_price_history WHERE symbol = {self._ph} AND date = {self._ph}",
                 (symbol, date[:10])
             )
             row = cursor.fetchone()
@@ -384,7 +395,10 @@ class MarketHistoryRepository:
 
     def get_historical_prices(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._cursor() as cursor:
-            query = f"SELECT symbol, date, close_price, currency, volume FROM daily_price_history WHERE symbol = {self._ph}"
+            query = (
+                "SELECT symbol, date, close_price, currency, volume, adj_close FROM daily_price_history "
+                f"WHERE symbol = {self._ph} AND adj_close IS NOT NULL"
+            )
             params: list = [symbol]
             if start_date:
                 query += f" AND date >= {self._ph}"
@@ -407,19 +421,24 @@ class MarketHistoryRepository:
                     "close": price,
                     "currency": r[3],
                     "volume": _parse_volume(r[4]),
+                    "adjClose": finite_float(r[5], positive_only=True),
                 })
             return result
 
     def get_max_date(self, symbol: str) -> Optional[str]:
         with self._cursor() as cursor:
-            cursor.execute(f"SELECT MAX(date) FROM daily_price_history WHERE symbol = {self._ph}", (symbol,))
+            cursor.execute(
+                f"SELECT MAX(date) FROM daily_price_history WHERE symbol = {self._ph} AND adj_close IS NOT NULL",
+                (symbol,),
+            )
             row = cursor.fetchone()
             return row[0] if row and row[0] else None
 
     def get_price_coverage(self, symbol: str) -> Optional[Dict[str, Any]]:
         with self._cursor() as cursor:
             cursor.execute(
-                f"SELECT MIN(date), MAX(date), COUNT(*) FROM daily_price_history WHERE symbol = {self._ph}",
+                "SELECT MIN(date), MAX(date), COUNT(*) FROM daily_price_history "
+                f"WHERE symbol = {self._ph} AND adj_close IS NOT NULL",
                 (symbol,),
             )
             row = cursor.fetchone()

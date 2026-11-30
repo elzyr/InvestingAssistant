@@ -51,7 +51,8 @@ final class PortfolioStepValuator {
       Map<String, StepCategoryTotals> categoriesByCode,
       boolean degraded,
       BigDecimal completedBondCouponsBase,
-      List<MetricsCalculator.CashFlow> completedBondCouponFlows) {
+      List<MetricsCalculator.CashFlow> completedBondCouponFlows,
+      List<MetricsCalculator.CashFlow> settledTaxFlows) {
 
     StepValuationResult(
         BigDecimal grossTotalValue,
@@ -70,7 +71,7 @@ final class PortfolioStepValuator {
       this(
           grossTotalValue, totalInvested, equityValue, bondValue, totalDividends,
           totalRealizedProfit, grossProfit, totalBelkaTax, netProfit, displayValuation,
-          settledTax, contributorsByKey, categoriesByCode, false, BigDecimal.ZERO, List.of());
+          settledTax, contributorsByKey, categoriesByCode, false, BigDecimal.ZERO, List.of(), List.of());
     }
   }
 
@@ -396,6 +397,7 @@ final class PortfolioStepValuator {
         finalizedCategories,
         degraded,
         completedBondCouponsBase,
-        completedBondCouponFlows);
+        completedBondCouponFlows,
+        portfolioTax.settledTaxFlows());
   }
 }

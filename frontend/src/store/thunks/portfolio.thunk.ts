@@ -40,20 +40,19 @@ export function reportKey(portfolioId: string, year: number, taxMode: TaxMode): 
   return `${portfolioId}:${year}:${taxMode}`;
 }
 
-let inFlightInstruments: Promise<InstrumentResponse[]> | null = null;
+const INSTRUMENT_ID_BATCH = 100;
 const inFlightTransactions = new Map<string, number>();
 
 function revisionFlightKey(key: string, revision: number): string {
   return `${key}@${revision}`;
 }
 
-function loadInstrumentsShared(): Promise<InstrumentResponse[]> {
-  if (!inFlightInstruments) {
-    inFlightInstruments = instrumentService.getInstruments().finally(() => {
-      inFlightInstruments = null;
-    });
+async function loadInstrumentsByIds(ids: string[]): Promise<InstrumentResponse[]> {
+  const batches: Promise<InstrumentResponse[]>[] = [];
+  for (let i = 0; i < ids.length; i += INSTRUMENT_ID_BATCH) {
+    batches.push(instrumentService.getInstrumentsByIds(ids.slice(i, i + INSTRUMENT_ID_BATCH)));
   }
-  return inFlightInstruments;
+  return (await Promise.all(batches)).flat();
 }
 
 function shouldFetchKeyed(
@@ -222,21 +221,14 @@ export const fetchTransactions = createAsyncThunk<
     try {
       return await withInFlightKey(inFlightTransactions, flightKey, async () => {
         const existingInstruments = { ...getState().portfolio.instruments };
-        const [transactions, catalog] = await Promise.all([
-          portfolioService.getTransactions(portfolioId),
-          Object.keys(existingInstruments).length === 0
-            ? loadInstrumentsShared().catch(() => [])
-            : Promise.resolve<InstrumentResponse[]>([]),
-        ]);
+        const transactions = await portfolioService.getTransactions(portfolioId);
 
-        for (const inst of catalog) {
+        const missingIds = [...new Set(transactions.map((tx) => tx.instrumentId))].filter(
+          (id) => !existingInstruments[id]
+        );
+        const fetched = await loadInstrumentsByIds(missingIds).catch(() => []);
+        for (const inst of fetched) {
           existingInstruments[inst.id] = inst;
-        }
-        if (transactions.some((tx) => !existingInstruments[tx.instrumentId])) {
-          const refreshed = await loadInstrumentsShared().catch(() => []);
-          for (const inst of refreshed) {
-            existingInstruments[inst.id] = inst;
-          }
         }
 
         return { transactions, instruments: existingInstruments, requestRevision };

@@ -7,20 +7,20 @@ from app.services.market_utils import nearest_psd, warsaw_today
 
 _CATEGORY_PROXY_VOL: Dict[str, float] = {
     "SP500": 0.16,
-    "MSCI_WORLD": 0.15,
-    "MSCI_ACWI": 0.15,
-    "NASDAQ_100": 0.21,
+    "ETF_WORLD": 0.15,
+    "ETF_ALL_WORLD": 0.15,
     "EMERGING_MARKETS": 0.19,
     "PL_STOCKS": 0.22,
+    "US_STOCKS": 0.16,
 }
 
 _CATEGORY_PROXY_RET: Dict[str, float] = {
     "SP500": 0.09,
-    "MSCI_WORLD": 0.08,
-    "MSCI_ACWI": 0.08,
-    "NASDAQ_100": 0.105,
+    "ETF_WORLD": 0.08,
+    "ETF_ALL_WORLD": 0.08,
     "EMERGING_MARKETS": 0.075,
     "PL_STOCKS": 0.08,
+    "US_STOCKS": 0.09,
 }
 
 
@@ -122,6 +122,8 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
     fixed_rate_pct = max(0.0, float(bond_seed.get("fixedRatePct") if bond_seed.get("fixedRatePct") is not None else 5.5))
     indexed_rate_pct = max(0.0, float(bond_seed.get("indexedRatePct") if bond_seed.get("indexedRatePct") is not None else (max(0.0, cpi_pct) + 1.5)))
     avg_rem_months = int(bond_seed.get("avgRemainingMonths") or 60)
+    term_months = int(bond_seed.get("avgTermMonths") or 48)
+    next_maturity = avg_rem_months
 
     total_init_cap = total_eq_init + fixed_bond_val + indexed_bond_val
     eq_cost_init = start_invested * (total_eq_init / total_init_cap) if total_init_cap > 0 else 0.0
@@ -162,7 +164,8 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
         indexed_vals += dca_bond
         bond_cost += dca_bond
 
-        if avg_rem_months > 0 and m % avg_rem_months == 0:
+        if m == next_maturity:
+            next_maturity += term_months
             total_b = fixed_vals + indexed_vals
             b_gain = np.maximum(0.0, total_b - bond_cost)
             b_tax = belka_rate * b_gain

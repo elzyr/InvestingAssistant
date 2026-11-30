@@ -69,12 +69,14 @@ const PositionRow = ({
 
         <div className="text-right font-mono text-xs text-zinc-300 flex items-center justify-end gap-1">
           <span>{position.priceFormatted}</span>
-          {(position.isPriceUnavailable || position.isCpiUnavailable) && (
+          {(position.isPriceUnavailable || position.isPriceStale || position.isCpiUnavailable) && (
             <span
               title={
                 position.isPriceUnavailable
                   ? t('dashboard.priceUnavailable')
-                  : t('dashboard.bondCpiUnavailable')
+                  : position.isPriceStale
+                    ? t('dashboard.priceStale')
+                    : t('dashboard.bondCpiUnavailable')
               }
               className="inline-flex items-center"
             >

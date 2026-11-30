@@ -117,6 +117,7 @@
     "net": "Netto",
     "gross": "Brutto",
     "priceUnavailable": "Brak aktualnej wyceny rynkowej (użyto ceny zakupu)",
+    "priceStale": "Brak bieżącego notowania (użyto ostatniego zapisanego zamknięcia)",
     "bondCpiUnavailable": "Brak aktualnego odczytu inflacji (CPI) dla obligacji — przyjęto 0% w kolejnych okresach"
   },
   "reports": {

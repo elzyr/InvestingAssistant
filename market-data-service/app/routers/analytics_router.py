@@ -81,6 +81,7 @@ class MonteCarloBondSeed(BaseModel):
     fixedRatePct: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
     indexedRatePct: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
     avgRemainingMonths: Optional[int] = Field(None, ge=1, le=240)
+    avgTermMonths: Optional[int] = Field(None, ge=1, le=240)
 
 
 class MonteCarloRequest(BaseModel):

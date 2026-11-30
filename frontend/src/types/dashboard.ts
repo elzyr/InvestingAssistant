@@ -74,6 +74,7 @@ export interface Position {
   xirr?: number | null;
   fxDecomposition?: { marketReturnPct: number; fxReturnPct: number } | null;
   isPriceUnavailable?: boolean;
+  isPriceStale?: boolean;
   isCpiUnavailable?: boolean;
 }
 
