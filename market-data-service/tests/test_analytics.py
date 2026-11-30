@@ -553,7 +553,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             "horizonYears": 5,
             "startDate": "2026-01-01",
             "equityHoldings": [
-                {"symbol": "IWDA.AS", "categoryCode": "MSCI_WORLD", "valueBase": 20000.0},
+                {"symbol": "IWDA.AS", "categoryCode": "ETF_WORLD", "valueBase": 20000.0},
                 {"symbol": "SHORT.DE", "categoryCode": "SP500", "valueBase": 10000.0},
             ],
             "bondSeed": {
@@ -603,6 +603,27 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         self.assertLess(netto_real["summary"]["terminalP50"], brutto_real["summary"]["terminalP50"])
         self.assertLess(no_rollover["summary"]["terminalP50"], with_rollover["summary"]["terminalP50"])
 
+    def test_monte_carlo_matures_once_then_after_full_term_and_knows_backend_categories(self):
+        from app.services.monte_carlo_service import _CATEGORY_PROXY_RET, _CATEGORY_PROXY_VOL, run_monte_carlo
+
+        for code in ("SP500", "ETF_WORLD", "ETF_ALL_WORLD", "EMERGING_MARKETS", "PL_STOCKS", "US_STOCKS"):
+            self.assertIn(code, _CATEGORY_PROXY_RET)
+            self.assertIn(code, _CATEGORY_PROXY_VOL)
+
+        req = {
+            "horizonYears": 5,
+            "startDate": "2026-01-01",
+            "bondSeed": {"startFixedValue": 100000.0, "fixedRatePct": 6.0, "indexedRatePct": 6.0,
+                         "avgRemainingMonths": 1, "avgTermMonths": 120},
+            "startInvestedCapital": 100000.0,
+            "taxMode": "NETTO",
+            "belkaTaxRate": 0.19,
+        }
+        soon = run_monte_carlo(req)["summary"]["terminalP50"]
+        late = run_monte_carlo({**req, "bondSeed": {**req["bondSeed"], "avgRemainingMonths": 60}})["summary"]["terminalP50"]
+        # One maturity within the horizon in both cases, so the results stay close
+        self.assertLess(abs(soon - late), 300.0)
+
     def test_monte_carlo_seed_validation_volatility_drag_zero_equity_dca_and_streaming_memory(self):
         import tracemalloc
         from pydantic import ValidationError
@@ -624,7 +645,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         vol_req = {
             "horizonYears": 10,
             "startDate": "2026-01-01",
-            "equityHoldings": [{"symbol": "VOL.DE", "categoryCode": "MSCI_WORLD", "valueBase": 10000.0}],
+            "equityHoldings": [{"symbol": "VOL.DE", "categoryCode": "ETF_WORLD", "valueBase": 10000.0}],
             "bondSeed": {"startFixedValue": 0.0, "startIndexedValue": 0.0},
             "startInvestedCapital": 10000.0,
             "monthlyDca": 0.0,

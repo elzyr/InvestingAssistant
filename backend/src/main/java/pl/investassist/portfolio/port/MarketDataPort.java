@@ -23,7 +23,17 @@ public interface MarketDataPort {
       BigDecimal price,
       BigDecimal previousClose,
       String currency,
-      boolean unavailable) {}
+      boolean unavailable,
+      boolean stale) {
+    public MarketQuote(
+        String symbol,
+        BigDecimal price,
+        BigDecimal previousClose,
+        String currency,
+        boolean unavailable) {
+      this(symbol, price, previousClose, currency, unavailable, false);
+    }
+  }
 
   record PricePoint(LocalDate date, BigDecimal close) {}
 
@@ -119,7 +129,8 @@ public interface MarketDataPort {
       BigDecimal startIndexedValue,
       BigDecimal fixedRatePct,
       BigDecimal indexedRatePct,
-      Integer avgRemainingMonths) {}
+      Integer avgRemainingMonths,
+      Integer avgTermMonths) {}
 
   record MonteCarloRequest(
       int horizonYears,

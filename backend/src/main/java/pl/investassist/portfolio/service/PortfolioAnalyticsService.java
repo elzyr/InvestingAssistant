@@ -100,7 +100,7 @@ public class PortfolioAnalyticsService {
             boolean fetchQuotes
     ) {
         static MarketContextScope valuation() {
-            return new MarketContextScope(null, null, false, false, true, true);
+            return new MarketContextScope(null, null, false, true, true, true);
         }
 
         static MarketContextScope timeline(LocalDate historyStartDate) {
@@ -186,7 +186,7 @@ public class PortfolioAnalyticsService {
                                         : BigDecimal.ZERO))
                         .toList();
 
-        MarketDataPort.MonteCarloBondSeed bondSeed = buildMonteCarloBondSeed(valuation.positions(), today);
+        MarketDataPort.MonteCarloBondSeed bondSeed = buildMonteCarloBondSeed(valuation.positions(), seed, today);
         BigDecimal startInvested = seed != null && seed.startInvestedCapital() != null
                 ? seed.startInvestedCapital()
                 : BigDecimal.ZERO;
@@ -213,11 +213,12 @@ public class PortfolioAnalyticsService {
     }
 
     private static MarketDataPort.MonteCarloBondSeed buildMonteCarloBondSeed(
-            List<PortfolioValuationResponse.ValuationPositionDto> positions, LocalDate today) {
+            List<PortfolioValuationResponse.ValuationPositionDto> positions,
+            PortfolioValuationResponse.ProjectionSeedDto seed,
+            LocalDate today) {
         BigDecimal fixedVal = BigDecimal.ZERO;
         BigDecimal indexedVal = BigDecimal.ZERO;
-        BigDecimal fixedWeightedRate = BigDecimal.ZERO;
-        BigDecimal indexedWeightedRate = BigDecimal.ZERO;
+        BigDecimal termMonthsWeighted = BigDecimal.ZERO;
         BigDecimal remainingMonthsWeighted = BigDecimal.ZERO;
         BigDecimal totalBondVal = BigDecimal.ZERO;
 
@@ -229,16 +230,14 @@ public class PortfolioAnalyticsService {
                 BondValuationEngine.BondFamily bondFamily = BondValuationEngine.findBondFamily(pos.bondFamily()).orElse(null);
                 boolean indexed = bondFamily != null && bondFamily.isInflationIndexed();
                 BigDecimal val = pos.valueBase();
-                BigDecimal rate = pos.bondRate() != null ? pos.bondRate() : BigDecimal.ZERO;
                 if (indexed) {
                     indexedVal = indexedVal.add(val);
-                    indexedWeightedRate = indexedWeightedRate.add(val.multiply(rate));
                 } else {
                     fixedVal = fixedVal.add(val);
-                    fixedWeightedRate = fixedWeightedRate.add(val.multiply(rate));
                 }
                 totalBondVal = totalBondVal.add(val);
                 int termMonths = bondFamily != null ? bondFamily.termMonths() : 36;
+                termMonthsWeighted = termMonthsWeighted.add(val.multiply(BigDecimal.valueOf(termMonths)));
                 if (pos.subPositions() != null && !pos.subPositions().isEmpty()) {
                     for (PortfolioValuationResponse.ValuationSubPositionDto sub : pos.subPositions()) {
                         if (sub.valueBase() != null && sub.valueBase().compareTo(BigDecimal.ZERO) > 0 && sub.date() != null) {
@@ -254,16 +253,16 @@ public class PortfolioAnalyticsService {
             }
         }
 
-        BigDecimal fixedRatePct = fixedVal.compareTo(BigDecimal.ZERO) > 0
-                ? fixedWeightedRate.divide(fixedVal, 4, RoundingMode.HALF_UP)
-                : null;
-        BigDecimal indexedRatePct = indexedVal.compareTo(BigDecimal.ZERO) > 0
-                ? indexedWeightedRate.divide(indexedVal, 4, RoundingMode.HALF_UP)
-                : null;
+        BigDecimal fixedRatePct = seed != null ? seed.fixedBondYieldPct() : null;
+        BigDecimal indexedRatePct = seed != null ? seed.indexedBondYieldPct() : null;
         Integer avgRemainingMonths = totalBondVal.compareTo(BigDecimal.ZERO) > 0
                 ? Math.max(1, remainingMonthsWeighted.divide(totalBondVal, 0, RoundingMode.HALF_UP).intValue())
                 : null;
-        return new MarketDataPort.MonteCarloBondSeed(fixedVal, indexedVal, fixedRatePct, indexedRatePct, avgRemainingMonths);
+        Integer avgTermMonths = totalBondVal.compareTo(BigDecimal.ZERO) > 0
+                ? termMonthsWeighted.divide(totalBondVal, 0, RoundingMode.HALF_UP).intValue()
+                : null;
+        return new MarketDataPort.MonteCarloBondSeed(
+                fixedVal, indexedVal, fixedRatePct, indexedRatePct, avgRemainingMonths, avgTermMonths);
     }
 
     @Cacheable(

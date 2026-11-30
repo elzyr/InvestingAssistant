@@ -61,7 +61,8 @@ def _build_weekly_pln_log_returns(
     for p in valid_prices:
         d_str = str(p["date"])[:10]
         dt = _parse_date(d_str)
-        close = finite_float(p.get("closePrice"), positive_only=True)
+        # Risk metrics use total return, so prefer the dividend-adjusted close
+        close = finite_float(p.get("adjClose") or p.get("closePrice"), positive_only=True)
         if dt is None or close is None:
             continue
         if currency and currency != "PLN":
@@ -297,11 +298,12 @@ class AnalyticsService:
                     fast_info = _safe_fast_info(stock)
                     currency, price_scale = normalize_quote_currency(_read_fast_info_field(fast_info, "currency"), sym)
 
+                    adj_col = "Adj Close" if "Adj Close" in hist.columns else "Close"
                     replace_history = False
                     if max_date and not fetch_full_history:
                         matching_row = hist[hist[date_col].astype(str).str[:10] == max_date]
                         if not matching_row.empty:
-                            fetched_close = float(matching_row.iloc[0]["Close"]) * price_scale
+                            fetched_close = float(matching_row.iloc[0][adj_col]) * price_scale
                             stored_close = market_history_repo.get_price_on_date(sym, max_date)
                             if stored_close is not None and stored_close > 0 and abs(fetched_close - stored_close) / stored_close > 0.001:
                                 full_hist = download_clean_history(stock, period="5y", reset_index=True)
@@ -317,8 +319,11 @@ class AnalyticsService:
                             "close_price": round(float(c) * price_scale, 4),
                             "currency": currency,
                             "volume": max(0, int(finite_float(v, 0.0) or 0.0)),
+                            "adj_close": round(float(adj) * price_scale, 4),
                         }
-                        for d, c, v in zip(hist[date_col].astype(str).str[:10], hist["Close"].values, vols)
+                        for d, c, v, adj in zip(
+                            hist[date_col].astype(str).str[:10], hist["Close"].values, vols, hist[adj_col].values
+                        )
                     ]
                     if replace_history:
                         market_history_repo.replace_symbol_prices(sym, records, currency)

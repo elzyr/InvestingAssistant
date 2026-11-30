@@ -41,6 +41,11 @@ public class InstrumentController {
     return ResponseEntity.ok(instrumentService.getInstruments(search, type, page, size));
   }
 
+  @GetMapping(params = "ids")
+  public ResponseEntity<List<InstrumentResponse>> getInstrumentsByIds(@RequestParam List<UUID> ids) {
+    return ResponseEntity.ok(instrumentService.getInstrumentsByIds(ids));
+  }
+
   @PostMapping("/discover")
   public ResponseEntity<List<InstrumentResponse>> discoverInstruments(
       @RequestParam(required = false) String search,

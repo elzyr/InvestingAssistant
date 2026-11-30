@@ -130,6 +130,7 @@ class PortfolioAnalyticsJsonContractTest {
         null,
         false,
         false,
+        false,
         "PURCHASES",
         new FxDecompositionDto("EUR", "PLN", new BigDecimal("10.00"), new BigDecimal("1.18")),
         List.of(sub));
@@ -159,6 +160,8 @@ class PortfolioAnalyticsJsonContractTest {
         BigDecimal.ZERO,
         new BigDecimal("4250.00"),
         new BigDecimal("6.00"),
+        new BigDecimal("6.00"),
+        null,
         new BigDecimal("3.00"),
         new BigDecimal("0.19"),
         List.of(new EquityWeightDto("SXR8.DE", "iShares Core S&P 500", "SP500", "EUR", new BigDecimal("4730.00"), new BigDecimal("100.00"))));

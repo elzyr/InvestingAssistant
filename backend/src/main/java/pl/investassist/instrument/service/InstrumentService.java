@@ -87,6 +87,15 @@ public class InstrumentService {
     return paged != null ? paged.getContent().stream().map(InstrumentResponse::from).toList() : List.of();
   }
 
+  @Transactional(readOnly = true)
+  public List<InstrumentResponse> getInstrumentsByIds(List<UUID> ids) {
+    if (ids.size() > PaginationUtils.MAX_PAGE_SIZE) {
+      throw new IllegalArgumentException(
+          "At most " + PaginationUtils.MAX_PAGE_SIZE + " instrument ids are allowed");
+    }
+    return instrumentRepository.findAllById(ids).stream().map(InstrumentResponse::from).toList();
+  }
+
   public List<InstrumentResponse> discoverInstruments(String search, InstrumentType type, Integer page, Integer size) {
     Pageable pageable = PaginationUtils.toBoundedPageable(page, size);
     String searchQuery = search != null ? search.trim() : "";

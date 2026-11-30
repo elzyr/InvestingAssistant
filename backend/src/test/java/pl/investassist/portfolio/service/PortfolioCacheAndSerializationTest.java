@@ -271,7 +271,8 @@ class PortfolioCacheAndSerializationTest {
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(closedEur, openUsd));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
                 "NVDA", new MarketDataPort.MarketQuote("NVDA", new BigDecimal("110"), new BigDecimal("105"), "USD", false)));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.2"));
+        when(marketDataPort.getInflation()).thenReturn(
+                new MarketDataPort.InflationSnapshot(new BigDecimal("3.2"), Map.of()));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
                 "USD:PLN", new MarketDataPort.FxSeries("USD", "PLN", new BigDecimal("4.05"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.05"))))));
@@ -286,8 +287,7 @@ class PortfolioCacheAndSerializationTest {
         ArgumentCaptor<LocalDate> fxFromCaptor = ArgumentCaptor.forClass(LocalDate.class);
         verify(marketDataPort).getBatchFxHistory(anyCollection(), fxFromCaptor.capture(), any());
         assertThat(fxFromCaptor.getValue()).isEqualTo(LocalDate.of(2025, 3, 10));
-        verify(marketDataPort).getCurrentCpi();
-        verify(marketDataPort, times(0)).getInflation();
+        verify(marketDataPort).getInflation();
 
         when(marketDataPort.getBatchQuotes(anyCollection()))
                 .thenThrow(new MarketDataUnavailableException("Market data down"));

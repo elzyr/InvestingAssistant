@@ -137,6 +137,23 @@ class MarketDataClientTest {
   }
 
   @Test
+  void getBatchQuotes_marksDatabaseFallbackAsStaleWithoutDailyChange() {
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess(
+            "{\"OLD\":{\"symbol\":\"OLD\",\"price\":5,\"previousClose\":5,\"currency\":\"PLN\","
+                + "\"source\":\"db_fallback\"}}",
+            MediaType.APPLICATION_JSON));
+
+    MarketDataPort.MarketQuote quote = client.getBatchQuotes(List.of("OLD")).get("OLD");
+
+    assertThat(quote.stale()).isTrue();
+    assertThat(quote.unavailable()).isFalse();
+    assertThat(quote.price()).isEqualByComparingTo("5");
+    assertThat(quote.previousClose()).isNull();
+    server.verify();
+  }
+
+  @Test
   void runMonteCarlo_capsHoldingsAndKeepsTotalEquityValue() {
     server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
         .andExpect(jsonPath("$.equityHoldings.length()").value(50))
@@ -258,7 +275,7 @@ class MarketDataClientTest {
         "2026-04-15",
         List.of(),
         new MarketDataPort.MonteCarloBondSeed(
-            new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5.00"), null, 12),
+            new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5.00"), null, 12, 36),
         new BigDecimal("1000"),
         BigDecimal.ZERO,
         0.5,

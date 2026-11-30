@@ -117,6 +117,7 @@
     "net": "Net",
     "gross": "Gross",
     "priceUnavailable": "No live market quote available (purchase price used)",
+    "priceStale": "Live quote unavailable (last saved closing price used)",
     "bondCpiUnavailable": "Inflation (CPI) reading unavailable for indexed bond — 0% assumed for subsequent periods"
   },
   "reports": {

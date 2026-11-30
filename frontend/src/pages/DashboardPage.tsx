@@ -303,7 +303,9 @@ export const DashboardPage = () => {
 
       <ErrorBanner error={error} onDismiss={() => dispatch(clearPortfolioError())} />
 
-      {valuation?.positions?.some((p) => p.isPriceUnavailable || p.isCpiUnavailable) && (
+      {valuation?.positions?.some(
+        (p) => p.isPriceUnavailable || p.isPriceStale || p.isCpiUnavailable
+      ) && (
         <div
           role="status"
           className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200"

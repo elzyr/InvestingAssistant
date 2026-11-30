@@ -2,6 +2,7 @@ package pl.investassist.expense.classifier;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -136,7 +137,10 @@ public class ExpenseClassifier {
       if (decided == null
           && !matchesAny(asciiRaw, CARD_PURCHASE_PHRASES)
           && isOwnerSelfTransfer(asciiRaw, ownerTokens)) {
-        decided = buildRuleEngine(row, norm, FlowKind.INTERNAL_TRANSFER, ExpenseCategory.INTERNAL_TRANSFER, "0.95");
+        // A single mention on an incoming row may be just the recipient field
+        decided = amount.signum() > 0 && !mentionsOwnerTwice(asciiRaw, ownerTokens)
+            ? buildRuleEngine(row, norm, FlowKind.INCOME, ExpenseCategory.INCOME, "0.50")
+            : buildRuleEngine(row, norm, FlowKind.INTERNAL_TRANSFER, ExpenseCategory.INTERNAL_TRANSFER, "0.95");
       }
 
       if (decided != null) {
@@ -388,6 +392,7 @@ public class ExpenseClassifier {
       FlowKind flowKind,
       ExpenseCategory category,
       String confidence) {
+    BigDecimal score = new BigDecimal(confidence);
     return new ClassifiedTransaction(
         row.id(),
         norm.merchantKey(),
@@ -397,8 +402,8 @@ public class ExpenseClassifier {
         flowKind,
         category,
         ClassificationSource.RULE_ENGINE,
-        new BigDecimal(confidence),
-        false);
+        score,
+        ExpenseSupport.needsReview(category, ClassificationSource.RULE_ENGINE, score));
   }
 
   private static boolean matchesAny(String haystack, List<String> phrases) {
@@ -434,6 +439,11 @@ public class ExpenseClassifier {
       }
     }
     return true;
+  }
+
+  private static boolean mentionsOwnerTwice(String asciiRaw, List<String> ownerTokens) {
+    List<String> words = Arrays.asList(asciiRaw.split("[^a-z0-9]+"));
+    return ownerTokens.stream().allMatch(token -> Collections.frequency(words, token) >= 2);
   }
 
   private static String occurrenceKey(NormalizedMerchant norm) {
