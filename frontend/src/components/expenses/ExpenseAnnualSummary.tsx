@@ -110,12 +110,12 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                   return (
                     <tr
                       key={cell.monthKey}
-                      className="opacity-45 hover:opacity-70 transition text-zinc-500"
+                      onClick={() => onSelectMonth(cell.monthIndex)}
+                      className="opacity-45 hover:opacity-70 transition text-zinc-500 cursor-pointer"
                     >
                       <td className="py-2.5 px-3 font-sans font-medium text-zinc-400 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => onSelectMonth(cell.monthIndex)}
                           className="cursor-pointer hover:text-zinc-200 focus-visible:outline-1 focus-visible:outline-emerald-500"
                         >
                           {cell.monthName}
@@ -145,7 +145,8 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                 return (
                   <tr
                     key={cell.monthKey}
-                    className={`transition-colors ${
+                    onClick={() => onSelectMonth(cell.monthIndex)}
+                    className={`transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-zinc-800/60 hover:bg-zinc-800/80'
                         : 'hover:bg-zinc-800/30'
@@ -161,7 +162,6 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                         <button
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() => onSelectMonth(cell.monthIndex)}
                           className="cursor-pointer hover:text-white focus-visible:outline-1 focus-visible:outline-emerald-500"
                         >
                           {cell.monthName}

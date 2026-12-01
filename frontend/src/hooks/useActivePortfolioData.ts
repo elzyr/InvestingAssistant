@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../store/store.ts';
@@ -48,15 +48,23 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
   const activePortfolioId = activePortfolio?.id ?? null;
   const baseCurrency = activePortfolio?.baseCurrency ?? user?.baseCurrency ?? 'PLN';
 
-  const defaultCreationTried = useRef(false);
-  const [createPortfolio] = useCreatePortfolioMutation();
+  const [createPortfolio, createDefault] = useCreatePortfolioMutation({
+    fixedCacheKey: 'create-default-portfolio',
+  });
   const userBaseCurrency = user?.baseCurrency ?? 'PLN';
   const defaultPortfolioName = t('common.defaultPortfolioName');
+  const canCreateDefault = createDefault.isUninitialized;
   useEffect(() => {
-    if (!portfoliosQuery.isSuccess || portfolios.length > 0 || defaultCreationTried.current) return;
-    defaultCreationTried.current = true;
+    if (!portfoliosQuery.isSuccess || portfolios.length > 0 || !canCreateDefault) return;
     void createPortfolio({ name: defaultPortfolioName, baseCurrency: userBaseCurrency });
-  }, [portfoliosQuery.isSuccess, portfolios.length, createPortfolio, defaultPortfolioName, userBaseCurrency]);
+  }, [
+    portfoliosQuery.isSuccess,
+    portfolios.length,
+    canCreateDefault,
+    createPortfolio,
+    defaultPortfolioName,
+    userBaseCurrency,
+  ]);
 
   const valuationArg =
     activePortfolioId && !options?.skipValuation ? { portfolioId: activePortfolioId, taxMode } : skipToken;
@@ -99,9 +107,11 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
     reportQuery,
     transactionsQuery,
     instrumentsQuery,
+    createDefault,
   ].find((query) => query.isError)?.error;
   const [error, dismissError] = useDismissibleError(
-    rawError ? getApiErrorMessage(rawError, 'errors.generalError') : null
+    rawError ? getApiErrorMessage(rawError, 'errors.generalError') : null,
+    rawError
   );
 
   const selectPortfolio = useCallback(
@@ -116,28 +126,35 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
   const refetchTimeline = timelineQuery.refetch;
   const refetchReport = reportQuery.refetch;
   const refetchTransactions = transactionsQuery.refetch;
+  const refetchInstruments = instrumentsQuery.refetch;
+  const resetCreateDefault = createDefault.reset;
+  const hasInstruments = instrumentIds.length > 0;
   const hasValuation = valuationArg !== skipToken;
   const hasTimeline = timelineArg !== skipToken;
   const hasReport = reportArg !== skipToken;
   const hasTransactions = transactionsArg !== skipToken;
   const refreshData = useCallback(() => {
     if (!activePortfolioId) {
-      defaultCreationTried.current = false;
+      resetCreateDefault();
       void refetchPortfolios();
       return;
     }
     if (hasTransactions) void refetchTransactions();
+    if (hasInstruments) void refetchInstruments();
     if (hasValuation) void refetchValuation();
     if (hasTimeline) void refetchTimeline();
     if (hasReport) void refetchReport();
   }, [
     activePortfolioId,
     hasTransactions,
+    hasInstruments,
     hasValuation,
     hasTimeline,
     hasReport,
+    resetCreateDefault,
     refetchPortfolios,
     refetchTransactions,
+    refetchInstruments,
     refetchValuation,
     refetchTimeline,
     refetchReport,
@@ -157,7 +174,8 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
       portfoliosQuery.isFetching ||
       valuationQuery.isFetching ||
       timelineQuery.isFetching ||
-      reportQuery.isFetching,
+      reportQuery.isFetching ||
+      createDefault.isLoading,
     error,
     dismissError,
     selectPortfolio,

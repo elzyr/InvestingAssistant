@@ -23,7 +23,7 @@ export function buildInitialOverrides(
   for (const tx of transactions) {
     const selectable = getSelectableCategoriesForAmount(tx.amount);
     overrides[tx.id] = {
-      category: selectable.includes(tx.category) ? tx.category : 'OTHER_EXPENSE',
+      category: selectable.includes(tx.category) ? tx.category : (selectable[0] ?? 'OTHER_EXPENSE'),
       excluded: false,
       rememberRule: false,
     };

@@ -87,7 +87,10 @@ export const StatementFileStep: React.FC<StatementFileStepProps> = ({
           accept=".pdf,.csv"
           tabIndex={-1}
           aria-hidden="true"
-          onChange={(e) => onFileSelected(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            onFileSelected(e.target.files?.[0] ?? null);
+            e.target.value = '';
+          }}
           className="hidden"
         />
       </div>

@@ -98,7 +98,8 @@ export const DashboardPage = () => {
     };
   }, [activePortfolioId, baseCurrency, valuation]);
 
-  const empiricalStats = useGetPortfolioStatsQuery(equityStatsArg).currentData ?? null;
+  const statsQuery = useGetPortfolioStatsQuery(equityStatsArg);
+  const empiricalStats = statsQuery.currentData ?? null;
 
   const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
 
@@ -169,7 +170,8 @@ export const DashboardPage = () => {
   );
   const lastProjection = useLastValueFor(activePortfolioId, projectionQuery.currentData);
   const [projectionError, dismissProjectionError] = useDismissibleError(
-    projectionQuery.isError ? getApiErrorMessage(projectionQuery.error, 'errors.generalError') : null
+    projectionQuery.isError ? getApiErrorMessage(projectionQuery.error, 'errors.generalError') : null,
+    projectionQuery.error
   );
 
   const dashboardPositions = useMemo(
@@ -254,7 +256,11 @@ export const DashboardPage = () => {
         onTaxModeChange={setTaxMode}
         onSelectPortfolio={selectPortfolio}
         onCreatePortfolio={() => setIsCreatePortfolioOpen(true)}
-        onRefresh={refreshData}
+        onRefresh={() => {
+          refreshData();
+          if (!projectionQuery.isUninitialized) void projectionQuery.refetch();
+          if (!statsQuery.isUninitialized) void statsQuery.refetch();
+        }}
         onAddTransaction={() => {
           if (activePortfolioId) setIsModalOpen(true);
         }}

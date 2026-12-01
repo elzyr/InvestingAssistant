@@ -83,4 +83,56 @@ describe('useActivePortfolioData', () => {
     act(() => result.current.dismissError())
     expect(result.current.error).toBeNull()
   })
+
+  it('shows the same error again when it recurs after a dismissed failure', async () => {
+    mockApi({
+      'GET /api/portfolios': () => [portfolio('p1')],
+      'GET /api/portfolios/p1/valuation': () => new Error('boom'),
+      'GET /api/portfolios/p1/timeline': () => ({}),
+      'GET /api/portfolios/p1/transactions': () => [],
+    })
+    const { result } = renderHook(() => useActivePortfolioData(), {
+      wrapper: storeWrapper(makeStore({ auth })),
+    })
+    await waitFor(() => expect(result.current.error).toBe('errors.fetchPositions'))
+    act(() => result.current.dismissError())
+
+    act(() => result.current.refreshData())
+
+    await waitFor(() => expect(result.current.error).toBe('errors.fetchPositions'))
+  })
+
+  it('reports a failed default portfolio creation without retrying', async () => {
+    const calls = mockApi({
+      'GET /api/portfolios': () => [],
+      'POST /api/portfolios': () => new Error('boom'),
+    })
+    const { result } = renderHook(() => useActivePortfolioData(), {
+      wrapper: storeWrapper(makeStore({ auth })),
+    })
+
+    await waitFor(() => expect(result.current.error).toBe('errors.createPortfolio'))
+
+    expect(calls.filter((c) => c.method?.toUpperCase() === 'POST')).toHaveLength(1)
+  })
+
+  it('refreshData retries a failed instruments request', async () => {
+    let instrumentCalls = 0
+    mockApi({
+      'GET /api/portfolios': () => [portfolio('p1')],
+      'GET /api/portfolios/p1/valuation': () => ({ positions: [] }),
+      'GET /api/portfolios/p1/timeline': () => ({}),
+      'GET /api/portfolios/p1/transactions': () => [{ id: 't1', instrumentId: 'i1' }],
+      'GET /api/instruments': () => (++instrumentCalls === 1 ? new Error('boom') : [{ id: 'i1', symbol: 'AAA' }]),
+    })
+    const { result } = renderHook(() => useActivePortfolioData(), {
+      wrapper: storeWrapper(makeStore({ auth })),
+    })
+    await waitFor(() => expect(result.current.error).toBe('errors.generalError'))
+
+    act(() => result.current.refreshData())
+
+    await waitFor(() => expect(result.current.instruments).toHaveProperty('i1'))
+    expect(result.current.error).toBeNull()
+  })
 })
