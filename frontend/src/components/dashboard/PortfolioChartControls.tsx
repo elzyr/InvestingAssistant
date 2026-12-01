@@ -87,6 +87,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               step="100"
               value={monthlyDca === 0 ? '' : monthlyDca}
               placeholder="0"
+              aria-label={t('chart.contributionLabel')}
               onChange={(e) => onMonthlyDcaChange(Math.max(0, Number(e.target.value) || 0))}
               className="w-20 bg-transparent px-2 py-1 text-xs font-mono font-medium text-white text-right focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
@@ -112,6 +113,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               min="0"
               max="100"
               step="5"
+              aria-label={t('chart.allocationLabel')}
               value={Math.round((1 - dcaBondShare) * 100)}
               onChange={(e) => onDcaBondShareChange(Number(((100 - Number(e.target.value)) / 100).toFixed(2)))}
               style={{
@@ -139,6 +141,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               type="text"
               inputMode="numeric"
               value={targetGoal != null ? formatNumberWithSpaces(targetGoal) : ''}
+              aria-label={t('chart.targetLabel')}
               placeholder={t('chart.targetOptional')}
               onChange={(e) => {
                 const digits = e.target.value.replace(/\D/g, '');
@@ -155,6 +158,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
                 type="button"
                 onClick={() => onTargetGoalChange?.(null)}
                 title={t('chart.removeTarget')}
+                aria-label={t('chart.removeTarget')}
                 className="px-1.5 py-1 text-zinc-400 hover:text-white transition cursor-pointer"
               >
                 <X className="w-3 h-3" />
@@ -167,6 +171,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
           <span className="text-zinc-400 text-[11px] font-medium select-none">{t('chart.etfCagrLabel')}</span>
           <div className="relative">
             <select
+              aria-label={t('chart.etfCagrLabel')}
               value={etfReturnOverride ?? (empiricalRounded != null ? EMPIRICAL_CAGR : '')}
               onChange={(e) =>
                 onExpectedEtfReturnChange(
@@ -231,6 +236,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               : 'bg-zinc-900/90 border-zinc-700/80 text-zinc-400 hover:text-zinc-200'
           }`}
           title={t('chart.advancedTooltip')}
+          aria-expanded={showAdvanced}
         >
           <Settings2 className="w-3 h-3" />
           <span className="text-[10px]">{t('chart.advancedAssumptions')}</span>

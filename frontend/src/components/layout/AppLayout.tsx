@@ -126,6 +126,8 @@ export const AppLayout: React.FC = () => {
           {renderLanguageButton()}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label={t('common.menu')}
+            aria-expanded={mobileMenuOpen}
             className="p-1 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

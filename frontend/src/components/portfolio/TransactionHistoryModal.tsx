@@ -10,9 +10,10 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Modal } from '../common/Modal.tsx';
+import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
-import { useAppDispatch } from '../../store/store.ts';
-import { deleteTransaction } from '../../store/thunks/portfolio.thunk.ts';
+import { getApiErrorMessage } from '../../api/baseApi.ts';
+import { useDeleteTransactionMutation } from '../../api/portfolioApi.ts';
 import { formatUtcDate } from '../../utils/domain/dates.ts';
 import type { TransactionResponse, TransactionType } from '../../types/portfolio.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
@@ -62,10 +63,11 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
   onEditTransaction,
 }) => {
   const { t, i18n } = useTranslation();
-  const dispatch = useAppDispatch();
+  const [deleteTransaction] = useDeleteTransactionMutation();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<HistoryFilterType>('ALL');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const filteredTransactions = useMemo(() => {
@@ -88,15 +90,12 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
   }, [transactions, filterType, searchQuery, instruments]);
 
   const handleDelete = async (txId: string) => {
-    const confirmed = window.confirm(t('transactionHistory.confirmDelete'));
-    if (!confirmed) return;
-
     setDeletingId(txId);
     setDeleteError(null);
     try {
-      await dispatch(deleteTransaction({ portfolioId, transactionId: txId })).unwrap();
+      await deleteTransaction({ portfolioId, transactionId: txId }).unwrap();
     } catch (err: unknown) {
-      setDeleteError(typeof err === 'string' ? err : t('transactionHistory.deleteError'));
+      setDeleteError(getApiErrorMessage(err, t('transactionHistory.deleteError')));
     } finally {
       setDeletingId(null);
     }
@@ -113,6 +112,7 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label={t('transactionHistory.searchPlaceholder')}
             placeholder={t('transactionHistory.searchPlaceholder')}
             className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg pl-9 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
           />
@@ -225,14 +225,16 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
                             }}
                             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
                             title={t('transactionHistory.edit')}
+                            aria-label={t('transactionHistory.edit')}
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
                             disabled={isDeleting}
-                            onClick={() => handleDelete(tx.id)}
+                            onClick={() => setPendingDeleteId(tx.id)}
                             className="p-1 rounded text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition disabled:opacity-50"
                             title={t('transactionHistory.delete')}
+                            aria-label={t('transactionHistory.delete')}
                           >
                             {isDeleting ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -250,6 +252,16 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
           </div>
         )}
       </div>
+      <ConfirmModal
+        isOpen={pendingDeleteId !== null}
+        message={t('transactionHistory.confirmDelete')}
+        onConfirm={() => {
+          const id = pendingDeleteId;
+          setPendingDeleteId(null);
+          if (id) void handleDelete(id);
+        }}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </>
   );
 };

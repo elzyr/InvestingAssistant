@@ -6,7 +6,7 @@ import {
   formatSignedNumberWithSpaces,
   formatSignedPercentPoints,
 } from '../../utils/reportsFormatters.ts';
-import { CONTRIBUTOR_COLORS } from './usePortfolioChart.ts';
+import { CONTRIBUTOR_COLORS } from './portfolioChartSeriesSync.ts';
 
 interface PortfolioChartAttributionProps {
   activePoint: ChartPoint;

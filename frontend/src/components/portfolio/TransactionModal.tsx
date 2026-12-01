@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal.tsx';
+import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { InstrumentPicker } from './InstrumentPicker.tsx';
 import { BondAmountsFields, BondMetadataFields } from './BondTransactionFields.tsx';
@@ -51,6 +52,8 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
   instrument,
 }) => {
   const { t } = useTranslation();
+  const dateId = useId();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const {
     state,
     setField,
@@ -117,11 +120,12 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
           )}
 
           <div>
-            <label className="block text-xs text-zinc-400 mb-1.5 flex justify-between">
+            <label htmlFor={dateId} className="block text-xs text-zinc-400 mb-1.5 flex justify-between">
               <span>{t('transactionModal.date')}</span>
               {!isEdit && <span className="text-[10px] text-zinc-500 font-mono">{t('transactionModal.defaultToday')}</span>}
             </label>
             <input
+              id={dateId}
               type="date"
               max={getTodayLocalDateStr()}
               value={state.transactionDate}
@@ -135,6 +139,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
             <div className={`grid ${isBond ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
               <button
                 type="button"
+                aria-pressed={state.transactionType === 'BUY'}
                 onClick={() => setField('transactionType', 'BUY')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
                   state.transactionType === 'BUY'
@@ -147,6 +152,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
               </button>
               <button
                 type="button"
+                aria-pressed={state.transactionType === 'SELL'}
                 onClick={() => setField('transactionType', 'SELL')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
                   state.transactionType === 'SELL'
@@ -160,7 +166,8 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
               {!isBond && (
                 <button
                   type="button"
-                  onClick={() => setField('transactionType', 'DIVIDEND')}
+                  aria-pressed={state.transactionType === 'DIVIDEND'}
+                onClick={() => setField('transactionType', 'DIVIDEND')}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
                     state.transactionType === 'DIVIDEND'
                       ? 'bg-blue-950/60 border-blue-600 text-blue-300'
@@ -214,7 +221,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
             {isEdit ? (
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={() => setConfirmDeleteOpen(true)}
                 disabled={state.deleting || state.submitting}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 text-xs font-medium text-rose-300 transition disabled:opacity-50"
               >
@@ -244,6 +251,15 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
             </div>
           </div>
         </form>
+        <ConfirmModal
+          isOpen={confirmDeleteOpen}
+          message={t('transactionModal.confirmDelete')}
+          onConfirm={() => {
+            setConfirmDeleteOpen(false);
+            void handleDelete();
+          }}
+          onCancel={() => setConfirmDeleteOpen(false)}
+        />
     </Modal>
   );
 };

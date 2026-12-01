@@ -1,8 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
 import { useActivePortfolioData } from '../hooks/useActivePortfolioData.ts';
-import { clearPortfolioError, clearProjection, setActivePortfolioId } from '../store/slices/portfolio.slice.ts';
-import { fetchPortfolioStats, fetchProjection } from '../store/thunks/portfolio.thunk.ts';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { useDismissibleError } from '../hooks/useDismissibleError.ts';
+import { useLastValueFor } from '../hooks/useLastValueFor.ts';
+import { getApiErrorMessage } from '../api/baseApi.ts';
+import { useGetPortfolioStatsQuery, useGetProjectionQuery } from '../api/portfolioApi.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { CreatePortfolioModal } from '../components/portfolio/CreatePortfolioModal.tsx';
@@ -20,9 +24,9 @@ import {
 import {
   horizonToYears,
   mapProjectionResponseToChartPoints,
-} from '../utils/projectionSimulator.ts';
+} from '../utils/projectionChartMapper.ts';
 import { roundOneDecimal } from '../utils/reportsFormatters.ts';
-import { computeAverageMonthlyDca } from '../utils/portfolioSimulation.ts';
+import { computeAverageMonthlyDca } from '../utils/dcaDefaults.ts';
 import type {
   TaxMode,
   TimeframeOption,
@@ -66,20 +70,17 @@ export const DashboardPage = () => {
   const [nowTimestamp] = useState(() => Date.now());
 
   const {
-    dispatch,
     activePortfolioId,
     portfolios,
     valuation,
     timeline,
     transactions,
     instruments,
-    portfolioStats,
-    portfolioStatsErrors,
-    projection: projectionData,
     baseCurrency,
     loading,
-    cacheRevision,
     error,
+    dismissError,
+    selectPortfolio,
     refreshData,
   } = useActivePortfolioData({ taxMode, timeframe });
 
@@ -87,55 +88,17 @@ export const DashboardPage = () => {
   const [activeFilter, setActiveFilter] = useState<AssetFilterType>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('value');
 
-  const { empiricalRequestKey, equityStatsPayload } = useMemo(() => {
+  const equityStatsArg = useMemo(() => {
     const equities = valuation?.projectionSeed?.equityWeights || [];
-    if (!activePortfolioId || equities.length === 0) {
-      return { empiricalRequestKey: null, equityStatsPayload: [] };
-    }
-    const payload = equities.map((ew) => ({
-      symbol: ew.symbol,
-      weight: 0,
-      value: ew.valueBase,
-    }));
-    const weightsKey = equities
-      .map((ew) => `${ew.symbol}:${Math.round(ew.weightPct * 10)}`)
-      .sort()
-      .join('|');
+    if (!activePortfolioId || equities.length === 0) return skipToken;
     return {
-      empiricalRequestKey: `${activePortfolioId}|${baseCurrency}|${weightsKey}`,
-      equityStatsPayload: payload,
+      portfolioId: activePortfolioId,
+      baseCurrency,
+      holdings: equities.map((ew) => ({ symbol: ew.symbol, weight: 0, value: ew.valueBase })),
     };
   }, [activePortfolioId, baseCurrency, valuation]);
 
-  const empiricalStats = empiricalRequestKey ? (portfolioStats[empiricalRequestKey] ?? null) : null;
-  const empiricalStatsError = empiricalRequestKey
-    ? (portfolioStatsErrors[empiricalRequestKey] ?? null)
-    : null;
-
-  useEffect(() => {
-    if (
-      !empiricalRequestKey ||
-      equityStatsPayload.length === 0 ||
-      empiricalStats ||
-      empiricalStatsError
-    ) {
-      return;
-    }
-    dispatch(
-      fetchPortfolioStats({
-        key: empiricalRequestKey,
-        holdings: equityStatsPayload,
-        baseCurrency,
-      })
-    );
-  }, [
-    dispatch,
-    empiricalRequestKey,
-    equityStatsPayload,
-    baseCurrency,
-    empiricalStats,
-    empiricalStatsError,
-  ]);
+  const empiricalStats = useGetPortfolioStatsQuery(equityStatsArg).currentData ?? null;
 
   const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
 
@@ -171,37 +134,23 @@ export const DashboardPage = () => {
       ? userEtfReturnOverride.value
       : null;
 
-  useEffect(() => {
+  const projectionRequest = useMemo(() => {
     const horizonYears = horizonToYears(projectionHorizon);
-    if (!activePortfolioId || horizonYears <= 0) {
-      dispatch(clearProjection());
-      return;
-    }
-    let activePromise: { abort: () => void } | null = null;
-    const timer = setTimeout(() => {
-      activePromise = dispatch(
-        fetchProjection({
-          portfolioId: activePortfolioId,
-          request: {
-            horizonYears,
-            monthlyDca,
-            dcaEquityShare: Number((1 - dcaBondShare).toFixed(4)),
-            taxMode,
-            realMode: inflationAdjustMode === 'REAL',
-            bondRollover,
-            targetGoal,
-            etfReturnOverridePct: userEtfReturnVal,
-          },
-        })
-      );
-    }, 180);
-
-    return () => {
-      clearTimeout(timer);
-      activePromise?.abort();
+    if (!activePortfolioId || horizonYears <= 0) return null;
+    return {
+      portfolioId: activePortfolioId,
+      request: {
+        horizonYears,
+        monthlyDca,
+        dcaEquityShare: Number((1 - dcaBondShare).toFixed(4)),
+        taxMode,
+        realMode: inflationAdjustMode === 'REAL',
+        bondRollover,
+        targetGoal,
+        etfReturnOverridePct: userEtfReturnVal,
+      },
     };
   }, [
-    dispatch,
     activePortfolioId,
     projectionHorizon,
     monthlyDca,
@@ -211,8 +160,17 @@ export const DashboardPage = () => {
     bondRollover,
     targetGoal,
     userEtfReturnVal,
-    cacheRevision,
   ]);
+  const debouncedProjectionRequest = useDebouncedValue(projectionRequest, 180);
+  const projectionQuery = useGetProjectionQuery(
+    projectionRequest && debouncedProjectionRequest?.portfolioId === projectionRequest.portfolioId
+      ? debouncedProjectionRequest
+      : (projectionRequest ?? skipToken)
+  );
+  const lastProjection = useLastValueFor(activePortfolioId, projectionQuery.currentData);
+  const [projectionError, dismissProjectionError] = useDismissibleError(
+    projectionQuery.isError ? getApiErrorMessage(projectionQuery.error, 'errors.generalError') : null
+  );
 
   const dashboardPositions = useMemo(
     () => formatValuationPositions(valuation, t, i18n.language),
@@ -229,7 +187,8 @@ export const DashboardPage = () => {
     [timeline, t, i18n.language]
   );
 
-  const activeProjection = projectionHorizon === 'OFF' ? null : projectionData;
+  const activeProjection =
+    projectionHorizon === 'OFF' || projectionQuery.isError ? null : (lastProjection ?? null);
 
   const chartData = useMemo(() => {
     if (projectionHorizon === 'OFF' || historicalPoints.length === 0 || !activeProjection) {
@@ -293,7 +252,7 @@ export const DashboardPage = () => {
         loading={loading}
         taxMode={taxMode}
         onTaxModeChange={setTaxMode}
-        onSelectPortfolio={(id) => dispatch(setActivePortfolioId(id))}
+        onSelectPortfolio={selectPortfolio}
         onCreatePortfolio={() => setIsCreatePortfolioOpen(true)}
         onRefresh={refreshData}
         onAddTransaction={() => {
@@ -304,7 +263,13 @@ export const DashboardPage = () => {
         }}
       />
 
-      <ErrorBanner error={error} onDismiss={() => dispatch(clearPortfolioError())} />
+      <ErrorBanner
+        error={error ?? projectionError}
+        onDismiss={() => {
+          dismissError();
+          dismissProjectionError();
+        }}
+      />
 
       {valuation?.positions?.some(
         (p) => p.isPriceUnavailable || p.isPriceStale || p.isCpiUnavailable
@@ -327,30 +292,28 @@ export const DashboardPage = () => {
         onTimeframeChange={setTimeframe}
         metricMode={metricMode}
         onMetricModeChange={setMetricMode}
-        projectionHorizon={projectionHorizon}
-        onProjectionHorizonChange={setProjectionHorizon}
-        monthlyDca={monthlyDca}
-        onMonthlyDcaChange={(val) =>
-          setUserMonthlyDcaOverride({ portfolioId: activePortfolioId, value: val })
-        }
-        dcaBondShare={dcaBondShare}
-        onDcaBondShareChange={(val) =>
-          setUserDcaBondShareOverride({ portfolioId: activePortfolioId, value: val })
-        }
-        etfReturnOverride={userEtfReturnVal}
-        onExpectedEtfReturnChange={(val) =>
-          setUserEtfReturnOverride({ portfolioId: activePortfolioId, value: val })
-        }
-        bondRollover={bondRollover}
-        onBondRolloverChange={setBondRollover}
-        inflationAdjustMode={inflationAdjustMode}
-        onInflationAdjustModeChange={setInflationAdjustMode}
-        targetGoal={targetGoal}
-        onTargetGoalChange={(val) =>
-          setTargetGoalOverride({ portfolioId: activePortfolioId, value: val })
-        }
-        empiricalStats={empiricalStats}
-        proxyWarnings={activeProjection?.proxyWarnings}
+        projection={{
+          horizon: projectionHorizon,
+          onHorizonChange: setProjectionHorizon,
+          monthlyDca,
+          onMonthlyDcaChange: (val) =>
+            setUserMonthlyDcaOverride({ portfolioId: activePortfolioId, value: val }),
+          dcaBondShare,
+          onDcaBondShareChange: (val) =>
+            setUserDcaBondShareOverride({ portfolioId: activePortfolioId, value: val }),
+          etfReturnOverride: userEtfReturnVal,
+          onExpectedEtfReturnChange: (val) =>
+            setUserEtfReturnOverride({ portfolioId: activePortfolioId, value: val }),
+          bondRollover,
+          onBondRolloverChange: setBondRollover,
+          inflationAdjustMode,
+          onInflationAdjustModeChange: setInflationAdjustMode,
+          targetGoal,
+          onTargetGoalChange: (val) =>
+            setTargetGoalOverride({ portfolioId: activePortfolioId, value: val }),
+          empiricalStats,
+          proxyWarnings: activeProjection?.proxyWarnings,
+        }}
       />
 
       <FilterBar

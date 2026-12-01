@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../store/store.ts';
@@ -8,6 +8,7 @@ import { AuthCardLayout } from '../components/auth/AuthCardLayout.tsx';
 
 export const LoginPage = () => {
   const { t } = useTranslation();
+  const formId = useId();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,10 +50,11 @@ export const LoginPage = () => {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+          <label htmlFor={`${formId}-1`} className="block text-xs font-medium text-zinc-300 mb-1.5">
             {t('auth.emailLabel')}
           </label>
           <input
+            id={`${formId}-1`}
             type="email"
             required
             value={email}
@@ -64,11 +66,12 @@ export const LoginPage = () => {
 
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-medium text-zinc-300">
+            <label htmlFor={`${formId}-2`} className="block text-xs font-medium text-zinc-300">
               {t('auth.passwordLabel')}
             </label>
           </div>
           <input
+            id={`${formId}-2`}
             type="password"
             required
             value={password}
