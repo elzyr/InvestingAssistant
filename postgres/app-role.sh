@@ -13,6 +13,7 @@ SELECT format('CREATE ROLE %I', :'app_user')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app_user') \gexec
 ALTER ROLE :"app_user" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_password';
 ALTER DATABASE :"db" OWNER TO :"app_user";
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 SELECT format('ALTER SCHEMA %I OWNER TO %I', nspname, :'app_user')
 FROM pg_namespace WHERE nspname IN ('public', 'market_data') \gexec
 SELECT format('ALTER TABLE %I.%I OWNER TO %I', schemaname, tablename, :'app_user')

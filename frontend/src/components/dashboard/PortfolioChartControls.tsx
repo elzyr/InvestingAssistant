@@ -12,6 +12,8 @@ const PRESET_CAGRS = [
   { value: 12.0, key: 'chart.dynamicCagr' },
 ] as const;
 
+const EMPIRICAL_CAGR = '__EMPIRICAL__';
+
 interface PortfolioChartControlsProps {
   baseCurrency: string;
   monthlyDca: number;
@@ -20,7 +22,7 @@ interface PortfolioChartControlsProps {
   onDcaBondShareChange: (val: number) => void;
   targetGoal: number | null;
   onTargetGoalChange?: (goal: number | null) => void;
-  expectedEtfReturn: number | null;
+  etfReturnOverride: number | null;
   onExpectedEtfReturnChange: (val: number | null) => void;
   bondRollover: boolean;
   onBondRolloverChange: (val: boolean) => void;
@@ -35,7 +37,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
   onDcaBondShareChange,
   targetGoal,
   onTargetGoalChange,
-  expectedEtfReturn,
+  etfReturnOverride,
   onExpectedEtfReturnChange,
   bondRollover,
   onBondRolloverChange,
@@ -70,9 +72,8 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
       ? roundOneDecimal(empiricalStats.weightedReturn * 100)
       : null;
   const showCustomCagr =
-    expectedEtfReturn != null &&
-    expectedEtfReturn !== empiricalRounded &&
-    !PRESET_CAGRS.some((preset) => preset.value === expectedEtfReturn);
+    etfReturnOverride != null &&
+    !PRESET_CAGRS.some((preset) => preset.value === etfReturnOverride);
 
   return (
     <div className="px-4 py-2 bg-[#0e1017] border-b border-zinc-800/80 text-xs font-mono flex flex-wrap items-center justify-between gap-3">
@@ -166,31 +167,35 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
           <span className="text-zinc-400 text-[11px] font-medium select-none">{t('chart.etfCagrLabel')}</span>
           <div className="relative">
             <select
-              value={expectedEtfReturn ?? ''}
+              value={etfReturnOverride ?? (empiricalRounded != null ? EMPIRICAL_CAGR : '')}
               onChange={(e) =>
-                onExpectedEtfReturnChange(e.target.value === '' ? null : Number(e.target.value))
+                onExpectedEtfReturnChange(
+                  e.target.value === '' || e.target.value === EMPIRICAL_CAGR
+                    ? null
+                    : Number(e.target.value)
+                )
               }
               className="bg-zinc-900/90 border border-zinc-700/80 text-emerald-400 font-bold text-xs rounded-md px-2 py-1 pr-6 focus:outline-none focus:border-emerald-500 cursor-pointer appearance-none"
             >
-              {expectedEtfReturn == null && (
+              {etfReturnOverride == null && empiricalRounded == null && (
                 <option value="" className="bg-zinc-900 text-zinc-400">
                   —
                 </option>
               )}
               {empiricalStats && empiricalStats.weightedReturn != null && empiricalRounded != null && (
                 <option
-                  value={empiricalRounded}
+                  value={EMPIRICAL_CAGR}
                   className="bg-zinc-900 text-zinc-200"
                 >
                   {(empiricalStats.weightedReturn * 100).toFixed(1)}% ({t('chart.portfolioCagr')})
                 </option>
               )}
-              {showCustomCagr && expectedEtfReturn != null && (
-                <option value={expectedEtfReturn} className="bg-zinc-900 text-zinc-200">
-                  {expectedEtfReturn.toFixed(1)}% ({t('chart.customCagr')})
+              {showCustomCagr && etfReturnOverride != null && (
+                <option value={etfReturnOverride} className="bg-zinc-900 text-zinc-200">
+                  {etfReturnOverride.toFixed(1)}% ({t('chart.customCagr')})
                 </option>
               )}
-              {PRESET_CAGRS.filter((preset) => preset.value !== empiricalRounded).map((preset) => (
+              {PRESET_CAGRS.map((preset) => (
                 <option key={preset.value} value={preset.value} className="bg-zinc-900 text-zinc-200">
                   {preset.value.toFixed(1)}% ({t(preset.key)})
                 </option>

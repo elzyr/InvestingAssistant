@@ -108,6 +108,8 @@ export interface ProjectionSeedDto {
   startBondValue: number;
   startInvestedCapital: number;
   weightedBondYieldPct: number | null;
+  fixedBondYieldPct: number | null;
+  indexedBondYieldPct: number | null;
   currentCpiPct: number | null;
   belkaTaxRate: number;
   equityWeights: EquityWeightDto[];

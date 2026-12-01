@@ -8,6 +8,7 @@ from typing import Any, Optional
 from urllib.parse import urljoin
 from app.services.cache_service import cache_service
 from app.services.market_history_repo import market_history_repo
+from app.services.market_utils import warsaw_today
 from app.services.yahoo_service import create_retry_session, finite_float
 
 _http_session = create_retry_session(pool_connections=4, pool_maxsize=8)
@@ -119,7 +120,7 @@ def _parse_gus_csv_records(csv_text: str) -> dict[tuple[int, int], dict]:
 
 
 def _expected_latest_cpi_month(today: Optional[datetime.date] = None) -> tuple[int, int]:
-    ref = today or datetime.date.today()
+    ref = today or warsaw_today()
     return (ref.year, ref.month - 1) if ref.month > 1 else (ref.year - 1, 12)
 
 
@@ -156,7 +157,7 @@ class InflationService:
 
             gus_records = list(gus_by_ym.values())
             authoritative_months = set(gus_by_ym.keys())
-            current_year = datetime.date.today().year
+            current_year = warsaw_today().year
             try:
                 hub = _http_session.get(_GUS_HUB_URL, timeout=8)
                 if hub.status_code == 200:
@@ -216,6 +217,12 @@ class InflationService:
         return records
 
     @staticmethod
+    def _monthly_cpi_ttl(records: list[dict]) -> int:
+        rated = [r for r in records if r.get("rate") is not None]
+        latest = max(rated, key=lambda r: (r["year"], r["month"])) if rated else None
+        return 300 if _is_cpi_stale(latest) else 86400
+
+    @staticmethod
     def get_cpi() -> dict:
         cache_ttl = 300
 
@@ -226,7 +233,7 @@ class InflationService:
             latest = max(rate_records, key=lambda r: (r["year"], r["month"])) if rate_records else None
             last_per_year = {r["year"]: r["rate"] for r in rate_records}
 
-            cache_ttl = 86400 if latest else 300
+            cache_ttl = 300 if _is_cpi_stale(latest) else 86400
             return {
                 "currentCpi": latest["rate"] if latest else None,
                 "source": latest["source"] if latest else "NONE",
@@ -246,7 +253,7 @@ class InflationService:
         cached = cache_service.get_or_set(
             _MONTHLY_CACHE_KEY,
             InflationService._load_fresh_cpi_records,
-            ttl=lambda records: 86400 if records else 300,
+            ttl=InflationService._monthly_cpi_ttl,
             validator=lambda c: isinstance(c, list),
         )
 

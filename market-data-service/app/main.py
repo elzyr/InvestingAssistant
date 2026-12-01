@@ -4,6 +4,7 @@ from app.config import settings
 from app.routers.prices_router import router as prices_router
 from app.routers.currencies_router import router as currencies_router
 from app.routers.analytics_router import router as market_router
+from app.services.cache_service import cache_service
 from app.services.market_history_repo import market_history_repo
 
 
@@ -14,6 +15,7 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         market_history_repo.close()
+        cache_service.close()
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)

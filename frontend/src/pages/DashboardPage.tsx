@@ -124,16 +124,6 @@ export const DashboardPage = () => {
     dispatch(fetchPortfolioStats({ key: empiricalRequestKey, holdings: equityStatsPayload }));
   }, [dispatch, empiricalRequestKey, equityStatsPayload, empiricalStats, empiricalStatsError]);
 
-  const defaultExpectedEtfReturn =
-    empiricalStats?.weightedReturn != null
-      ? roundOneDecimal(empiricalStats.weightedReturn * 100)
-      : null;
-
-  const expectedEtfReturn =
-    userEtfReturnOverride && userEtfReturnOverride.portfolioId === activePortfolioId
-      ? userEtfReturnOverride.value
-      : defaultExpectedEtfReturn;
-
   const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
 
   const defaultDca = useMemo(
@@ -334,7 +324,7 @@ export const DashboardPage = () => {
         onDcaBondShareChange={(val) =>
           setUserDcaBondShareOverride({ portfolioId: activePortfolioId, value: val })
         }
-        expectedEtfReturn={expectedEtfReturn}
+        etfReturnOverride={userEtfReturnVal}
         onExpectedEtfReturnChange={(val) =>
           setUserEtfReturnOverride({ portfolioId: activePortfolioId, value: val })
         }

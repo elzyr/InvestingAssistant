@@ -1,6 +1,5 @@
 import atexit
 from contextlib import contextmanager
-import datetime
 import logging
 import os
 import re
@@ -8,8 +7,11 @@ import sqlite3
 import threading
 from typing import Any, Dict, Iterator, List, Optional
 from app.config import settings
+from app.services.market_utils import warsaw_today
 from app.services.yahoo_service import finite_float
 
+_POOL_MAX_CONNECTIONS = 24
+_POOL_ACQUIRE_TIMEOUT_SECONDS = 10
 _SCHEMA_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _MIGRATABLE_REAL_COLUMNS = {
     ("daily_price_history", "close_price"),
@@ -63,6 +65,7 @@ class MarketHistoryRepository:
         self.schema = raw_schema
         self.pool = None
         self._pool_lock = threading.Lock()
+        self._pool_semaphore = threading.BoundedSemaphore(_POOL_MAX_CONNECTIONS)
         self._init_lock = threading.Lock()
         self._initialized = False
 
@@ -154,7 +157,7 @@ class MarketHistoryRepository:
                 from psycopg2 import pool
                 self.pool = pool.ThreadedConnectionPool(
                     1,
-                    24,
+                    _POOL_MAX_CONNECTIONS,
                     dsn=self.database_url,
                     connect_timeout=5,
                     options=f"-c search_path={self.schema},public",
@@ -169,15 +172,8 @@ class MarketHistoryRepository:
             self._ensure_pool()
             with self._pool_lock:
                 origin_pool = self.pool
-                if origin_pool is not None:
-                    conn = origin_pool.getconn()
-                    if _is_conn_closed(conn):
-                        try:
-                            origin_pool.putconn(conn, close=True)
-                        except Exception:
-                            pass
-                        conn = origin_pool.getconn()
-                    return conn, False, origin_pool
+            if origin_pool is not None:
+                return self._acquire_pooled(origin_pool), False, origin_pool
             import psycopg2
             conn = psycopg2.connect(
                 self.database_url,
@@ -192,6 +188,22 @@ class MarketHistoryRepository:
         conn.execute("PRAGMA busy_timeout=5000;")
         return conn, False, None
 
+    def _acquire_pooled(self, origin_pool: Any) -> Any:
+        if not self._pool_semaphore.acquire(timeout=_POOL_ACQUIRE_TIMEOUT_SECONDS):
+            raise RuntimeError("Timed out waiting for a Postgres connection")
+        try:
+            conn = origin_pool.getconn()
+            if _is_conn_closed(conn):
+                try:
+                    origin_pool.putconn(conn, close=True)
+                except Exception:
+                    pass
+                conn = origin_pool.getconn()
+            return conn
+        except BaseException:
+            self._pool_semaphore.release()
+            raise
+
     def _get_connection(self) -> tuple[Any, bool]:
         conn, is_external, _ = self._acquire_connection()
         return conn, is_external
@@ -199,33 +211,40 @@ class MarketHistoryRepository:
     def _release_connection(self, conn: Any, is_external: bool, origin_pool: Any = None) -> None:
         if is_external:
             return
-        if self.is_postgres:
-            with self._pool_lock:
-                target_pool = origin_pool if origin_pool is not None else self.pool
-                if target_pool is not None and target_pool is self.pool:
-                    try:
-                        if _is_conn_closed(conn):
-                            target_pool.putconn(conn, close=True)
-                            return
-                        conn.rollback()
-                        target_pool.putconn(conn)
-                        return
-                    except Exception as e:
-                        logging.warning(f"Failed to return Postgres connection to pool: {e}")
-                        try:
-                            target_pool.putconn(conn, close=True)
-                            return
-                        except Exception:
-                            pass
-            try:
-                conn.close()
-            except Exception as e:
-                logging.warning(f"Failed to close Postgres connection: {e}")
-        else:
+        if not self.is_postgres:
             try:
                 conn.close()
             except Exception as e:
                 logging.warning(f"Failed to close SQLite connection: {e}")
+            return
+        try:
+            self._return_postgres_connection(conn, origin_pool)
+        finally:
+            if origin_pool is not None:
+                self._pool_semaphore.release()
+
+    def _return_postgres_connection(self, conn: Any, origin_pool: Any) -> None:
+        with self._pool_lock:
+            is_current_pool = origin_pool is not None and origin_pool is self.pool
+        if is_current_pool:
+            try:
+                if _is_conn_closed(conn):
+                    origin_pool.putconn(conn, close=True)
+                    return
+                conn.rollback()
+                origin_pool.putconn(conn)
+                return
+            except Exception as e:
+                logging.warning(f"Failed to return Postgres connection to pool: {e}")
+                try:
+                    origin_pool.putconn(conn, close=True)
+                    return
+                except Exception:
+                    pass
+        try:
+            conn.close()
+        except Exception as e:
+            logging.warning(f"Failed to close Postgres connection: {e}")
 
     def init_db(self) -> None:
         self._configure_postgres_dsn()
@@ -309,7 +328,7 @@ class MarketHistoryRepository:
         if not symbol or not records:
             return []
 
-        today_str = datetime.date.today().isoformat()
+        today_str = warsaw_today().isoformat()
         valid_rows: List[tuple] = []
         for r in records:
             if not isinstance(r, dict):
@@ -334,12 +353,22 @@ class MarketHistoryRepository:
                 ))
         return valid_rows
 
+    def _execute_upsert(self, cursor: Any, template: str, rows: List[tuple]) -> None:
+        if self.is_postgres:
+            from psycopg2.extras import execute_values
+            # A multi-row upsert cannot touch the same primary key twice
+            unique_rows = list({row[:2]: row for row in rows}.values())
+            execute_values(cursor, template.format(values="%s"), unique_rows, page_size=500)
+        else:
+            placeholders = "(" + ", ".join("?" * len(rows[0])) + ")"
+            cursor.executemany(template.format(values=placeholders), rows)
+
     def _upsert_eod_rows(self, cursor: Any, valid_rows: List[tuple]) -> None:
-        ph = self._ph
-        cursor.executemany(
-            f"""
+        self._execute_upsert(
+            cursor,
+            """
             INSERT INTO daily_price_history (symbol, date, close_price, currency, volume, adj_close)
-            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph})
+            VALUES {values}
             ON CONFLICT (symbol, date) DO UPDATE SET
                 close_price = EXCLUDED.close_price,
                 currency = EXCLUDED.currency,
@@ -368,6 +397,7 @@ class MarketHistoryRepository:
         records: List[Dict[str, Any]],
         currency: Optional[str] = None,
         preserve_older: bool = False,
+        invalidate_older: bool = False,
     ) -> int:
         valid_rows = self._prepare_eod_rows(symbol, records, currency)
         if not valid_rows:
@@ -379,6 +409,12 @@ class MarketHistoryRepository:
                     f"DELETE FROM daily_price_history WHERE symbol = {self._ph} AND date >= {self._ph}",
                     (symbol, min_date),
                 )
+                if invalidate_older:
+                    # Older adjusted closes use the previous basis and would fake a price jump
+                    cursor.execute(
+                        f"UPDATE daily_price_history SET adj_close = NULL WHERE symbol = {self._ph} AND date < {self._ph}",
+                        (symbol, min_date),
+                    )
             else:
                 cursor.execute(f"DELETE FROM daily_price_history WHERE symbol = {self._ph}", (symbol,))
             self._upsert_eod_rows(cursor, valid_rows)
@@ -461,7 +497,7 @@ class MarketHistoryRepository:
         history_checked_at: Optional[str] = None,
     ) -> None:
         with self._cursor(commit=True) as cursor:
-            updated = last_updated or datetime.date.today().isoformat()
+            updated = last_updated or warsaw_today().isoformat()
             ph = self._ph
             params = (
                 symbol,
@@ -525,7 +561,6 @@ class MarketHistoryRepository:
             return 0
 
         with self._cursor(commit=True) as cursor:
-            ph = self._ph
             where_clause = (
                 ""
                 if allow_overwrite_authoritative
@@ -533,13 +568,13 @@ class MarketHistoryRepository:
             )
             query = f"""
                         INSERT INTO macro_cpi (year, month, rate, rate_mm, source)
-                        VALUES ({ph}, {ph}, {ph}, {ph}, {ph})
+                        VALUES {{values}}
                         ON CONFLICT (year, month) DO UPDATE SET
                             rate = COALESCE(excluded.rate, macro_cpi.rate),
                             rate_mm = COALESCE(excluded.rate_mm, macro_cpi.rate_mm),
                             source = excluded.source{where_clause}
                     """
-            cursor.executemany(query, data)
+            self._execute_upsert(cursor, query, data)
             return len(data)
 
     def get_cpi_records(self, year: Optional[int] = None) -> List[Dict[str, Any]]:

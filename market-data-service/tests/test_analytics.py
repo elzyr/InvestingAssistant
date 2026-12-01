@@ -1,5 +1,6 @@
+import math
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import datetime
 import asyncio
 
@@ -15,7 +16,7 @@ class TestPortfolioStatsSeam(unittest.TestCase):
         )
 
         with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics") as mock_fetch:
-            mock_fetch.side_effect = lambda symbol: {
+            mock_fetch.side_effect = lambda symbol, *_: {
                 "VWCE.DE": {
                     "symbol": "VWCE.DE",
                     "annualReturn": 0.09,
@@ -96,7 +97,7 @@ class TestPortfolioStatsSeam(unittest.TestCase):
         weeks = {f"2024-W{w:02d}": (0.01 if w % 2 == 0 else -0.01) for w in range(1, 53)}
         opp_weeks = {k: -v for k, v in weeks.items()}
         with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics") as mock_fetch:
-            mock_fetch.side_effect = lambda symbol: {
+            mock_fetch.side_effect = lambda symbol, *_: {
                 "H1": {
                     "symbol": "H1",
                     "annualReturn": 0.08,
@@ -226,10 +227,11 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         batch = [
             {"date": yesterday, "close_price": 120.5, "volume": 50000}
         ]
-        repo.save_eod_prices_bulk("VWCE.DE", batch, currency="EUR")
+        with patch("psycopg2.extras.execute_values") as mock_values:
+            repo.save_eod_prices_bulk("VWCE.DE", batch, currency="EUR")
 
-        mock_cursor.executemany.assert_called()
-        query = mock_cursor.executemany.call_args[0][0]
+        mock_values.assert_called_once()
+        query = mock_values.call_args[0][1]
 
         self.assertIn("ON CONFLICT", query.upper())
         self.assertNotIn("INSERT OR REPLACE", query.upper())
@@ -250,6 +252,13 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             self.assertEqual(rate, 4.15)
             mock_get.assert_called_once()
             self.assertIn("api.nbp.pl", mock_get.call_args[0][0])
+
+    def setUp(self):
+        from app.services.cache_service import cache_service
+
+        redis_mock = patch.object(cache_service, "redis_client")
+        redis_mock.start().get.return_value = None
+        self.addCleanup(redis_mock.stop)
 
     def test_single_price_raises_404_on_missing_symbol(self):
         from fastapi import HTTPException
@@ -305,7 +314,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
                 "weeklyReturns": {},
             },
         }
-        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s: mock_data[s]):
+        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s, *_: mock_data[s]):
             res = AnalyticsService.calculate_portfolio_metrics(holdings)
             self.assertEqual(len(res["instruments"]), 2)
             self.assertEqual(res["instruments"][0]["weight"], 0.5)
@@ -403,7 +412,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
                 "weeklyReturns": {},
             },
         }
-        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s: mock_data[s]):
+        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s, *_: mock_data[s]):
             partial = AnalyticsService.calculate_portfolio_metrics([
                 HoldingItem(symbol="A", weight=0.4),
                 HoldingItem(symbol="B", value=3000.0),
@@ -467,7 +476,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             "UNQUOTED": {"symbol": "UNQUOTED", "annualReturn": None, "annualVolatility": None, "ter": None, "currency": "PLN", "weeklyReturns": {}},
             "FLAT": {"symbol": "FLAT", "annualReturn": 0.0, "annualVolatility": 0.0, "ter": None, "currency": "USD", "weeklyReturns": {k: 0.0 for k in w_a}},
         }
-        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s: mock_data[s]):
+        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s, *_: mock_data[s]):
             res = AnalyticsService.calculate_portfolio_metrics([
                 HoldingItem(symbol="A", weight=0.4),
                 HoldingItem(symbol="B", weight=0.4),
@@ -483,7 +492,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             self.assertIsNotNone(res["weightedVolatility"])
 
     def test_explicit_zero_weight_and_short_history_returns_none(self):
-        from app.services.analytics_service import AnalyticsService, _build_weekly_pln_log_returns, _compute_weekly_return_and_volatility
+        from app.services.analytics_service import AnalyticsService, _build_weekly_log_returns, _compute_weekly_return_and_volatility
 
         weights = AnalyticsService._resolve_portfolio_weights([
             {"symbol": "A", "weight": 0.0, "has_weight": True, "value": None},
@@ -491,7 +500,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         ])
         self.assertEqual(weights, [0.0, 1.0])
 
-        short_weekly = _build_weekly_pln_log_returns([
+        short_weekly = _build_weekly_log_returns([
             {"date": "2025-01-03", "closePrice": 100.0},
             {"date": "2025-01-10", "closePrice": 110.0},
         ], "PLN")
@@ -501,7 +510,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
 
     def test_fx_variance_included_in_pln_weekly_series_and_psd_covariance(self):
         import numpy as np
-        from app.services.analytics_service import _build_weekly_pln_log_returns, _compute_portfolio_risk
+        from app.services.analytics_service import _build_weekly_log_returns, _compute_portfolio_risk
 
         start = datetime.date(2024, 1, 5)
         prices = []
@@ -512,7 +521,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             fx_map[d] = 4.0 * (1.0 + (0.03 if w % 2 == 0 else -0.02))
 
         with patch("app.services.analytics_service.YahooService.get_historical_fx_rates", return_value=fx_map):
-            weekly_pln = _build_weekly_pln_log_returns(prices, "USD")
+            weekly_pln = _build_weekly_log_returns(prices, "USD")
         self.assertGreater(len(weekly_pln), 50)
         self.assertGreater(float(np.std(list(weekly_pln.values()), ddof=1)), 0.01)
 
@@ -574,7 +583,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             "seed": 42,
         }
 
-        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s: mock_metrics[s]):
+        with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s, *_: mock_metrics[s]):
             brutto_nom_1 = run_monte_carlo(base_req)
             brutto_nom_2 = run_monte_carlo(base_req)
             netto_nom = run_monte_carlo({**base_req, "taxMode": "NETTO"})
@@ -686,7 +695,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         self.assertGreater(zero_eq_out["summary"]["terminalP50"], 12000.0)
 
         holdings_10 = [
-            {"symbol": f"ETF{i}.DE", "categoryCode": "MSCI_WORLD", "valueBase": 5000.0}
+            {"symbol": f"ETF{i}.DE", "categoryCode": "ETF_WORLD", "valueBase": 5000.0}
             for i in range(10)
         ]
         stream_req = {
@@ -705,7 +714,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         }
         with patch(
             "app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics",
-            side_effect=lambda sym: {**high_vol_metrics, "symbol": sym, "annualVolatility": 0.15},
+            side_effect=lambda sym, *_: {**high_vol_metrics, "symbol": sym, "annualVolatility": 0.15},
         ):
             tracemalloc.start()
             try:
@@ -714,6 +723,121 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             finally:
                 tracemalloc.stop()
         self.assertLess(peak_bytes, 50 * 1024 * 1024)
+
+
+class TestPhase1Regressions(unittest.TestCase):
+    def test_real_mode_has_zero_real_return_when_growth_equals_cpi(self):
+        from app.services.monte_carlo_service import run_monte_carlo
+
+        out = run_monte_carlo({
+            "horizonYears": 3,
+            "startDate": "2026-01-01",
+            "equityHoldings": [],
+            "bondSeed": {"startIndexedValue": 100000.0, "indexedRatePct": 5.0, "avgRemainingMonths": 240},
+            "startInvestedCapital": 100000.0,
+            "monthlyDca": 0.0,
+            "taxMode": "BRUTTO",
+            "realMode": True,
+            "cpiPct": 5.0,
+        })
+
+        for point in out["points"]:
+            self.assertAlmostEqual(point["p50"], 100000.0, places=2)
+            self.assertAlmostEqual(point["invested"], 100000.0, places=2)
+
+    def test_real_mode_deflates_each_contribution_at_its_own_month(self):
+        from app.services.monte_carlo_service import run_monte_carlo
+
+        out = run_monte_carlo({
+            "horizonYears": 1,
+            "equityHoldings": [],
+            "startInvestedCapital": 1000.0,
+            "monthlyDca": 100.0,
+            "realMode": True,
+            "cpiPct": 12.0,
+        })
+
+        expected = 1000.0 + sum(100.0 / 1.12 ** (m / 12.0) for m in range(1, 13))
+        self.assertAlmostEqual(out["summary"]["totalInvested"], expected, places=2)
+
+    def test_monte_carlo_passes_base_currency_to_metrics(self):
+        from app.services.monte_carlo_service import run_monte_carlo
+
+        with patch(
+            "app.services.analytics_service.AnalyticsService.calculate_portfolio_metrics",
+            return_value={"instruments": [], "covarianceMatrix": {}},
+        ) as mock_metrics:
+            run_monte_carlo({
+                "horizonYears": 1,
+                "equityHoldings": [{"symbol": "VWCE.DE", "valueBase": 1000.0}],
+                "baseCurrency": "eur",
+            })
+
+        self.assertEqual(mock_metrics.call_args.kwargs["base_currency"], "EUR")
+
+    def test_weekly_returns_convert_only_when_currency_differs_from_base(self):
+        from app.services.analytics_service import _build_weekly_log_returns
+
+        prices = [
+            {"date": "2026-01-05", "closePrice": 100.0},
+            {"date": "2026-01-12", "closePrice": 110.0},
+        ]
+        with patch(
+            "app.services.yahoo_service.YahooService.get_historical_fx_rates",
+            return_value={"2026-01-05": 1.0, "2026-01-12": 2.0},
+        ) as mock_fx:
+            same = _build_weekly_log_returns(prices, "EUR", "EUR")
+            mock_fx.assert_not_called()
+            converted = _build_weekly_log_returns(prices, "USD", "EUR")
+
+        mock_fx.assert_called_once_with("USD", "EUR", "2026-01-05", "2026-01-12")
+        self.assertAlmostEqual(list(same.values())[0], math.log(1.1))
+        self.assertAlmostEqual(list(converted.values())[0], math.log(2.2))
+
+    def test_request_models_normalize_base_currency(self):
+        from pydantic import ValidationError
+        from app.routers.analytics_router import MonteCarloRequest, PortfolioStatsRequest
+
+        self.assertEqual(PortfolioStatsRequest(holdings=[], baseCurrency=" eur ").baseCurrency, "EUR")
+        self.assertEqual(MonteCarloRequest(horizonYears=1).baseCurrency, "PLN")
+        with self.assertRaises(ValidationError):
+            MonteCarloRequest(horizonYears=1, baseCurrency="EURO")
+
+    def test_replaced_adjusted_history_keeps_older_rows_without_stale_adjustment(self):
+        import sqlite3
+        import pandas as pd
+        from app.services import analytics_service as analytics_mod
+        from app.services.market_history_repo import MarketHistoryRepository
+
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        repo = MarketHistoryRepository(connection=conn, dialect="sqlite")
+        repo.save_eod_prices_bulk("CDR.WA", [
+            {"date": "2015-01-05", "close_price": 10.0},
+            {"date": "2024-06-03", "close_price": 100.0},
+        ], currency="PLN")
+        repo.save_profile_metrics("CDR.WA", ter=None, last_updated="2024-06-03", history_checked_at="2024-06-03")
+
+        yf_hist = pd.DataFrame({
+            "Date": pd.date_range("2024-06-03", periods=2, freq="D"),
+            "Close": [90.0, 91.0],
+            "Volume": [1, 1],
+        })
+        stock = MagicMock()
+        stock.fast_info = {"currency": "PLN"}
+        stock.info = {}
+
+        with patch.object(analytics_mod, "market_history_repo", repo), \
+                patch.object(analytics_mod.yf, "Ticker", return_value=stock), \
+                patch.object(analytics_mod, "download_clean_history", return_value=yf_hist):
+            analytics_mod.AnalyticsService._build_etf_metrics("CDR.WA")
+
+        dates = [row["date"] for row in repo.get_historical_prices("CDR.WA")]
+        self.assertEqual(dates, ["2024-06-03", "2024-06-04"])
+        older = conn.execute(
+            "SELECT close_price, adj_close FROM daily_price_history WHERE date = '2015-01-05'"
+        ).fetchone()
+        self.assertEqual(older, (10.0, None))
 
 
 if __name__ == "__main__":

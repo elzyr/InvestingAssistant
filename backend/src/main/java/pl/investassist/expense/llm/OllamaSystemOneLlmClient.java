@@ -19,9 +19,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import pl.investassist.expense.ExpenseSupport;
@@ -40,6 +43,8 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
   private static final Duration MAX_BATCH_DURATION = Duration.ofSeconds(120);
   private static final int MAX_BATCH_ITEMS = 50;
+  private static final int MAX_CONCURRENT_BATCHES = 2;
+  private static final Duration BATCH_SLOT_TIMEOUT = Duration.ofSeconds(15);
   private static final int MIN_NUM_CTX = 1024;
   private static final int MAX_LEARNED_EXAMPLES = 60;
   private static final int MAX_STATEMENT_MERCHANTS = 40;
@@ -61,19 +66,44 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
   private final HttpClient httpClient;
   private final ObjectMapper objectMapper;
   private final PiiScrubber piiScrubber;
+  private final Semaphore batchSlots = new Semaphore(MAX_CONCURRENT_BATCHES);
+  private final Duration batchSlotTimeout;
 
   public OllamaSystemOneLlmClient(
       @Value("${app.expenses.llm.provider:ollama}") String provider,
       @Value("${app.expenses.llm.model:tev1:4b}") String model,
       @Value("${app.expenses.llm.base-url:http://host.docker.internal:11434}") String baseUrl,
       @Value("${app.expenses.llm.num-ctx:16384}") int numCtx) {
+    this(provider, model, baseUrl, numCtx, new ObjectMapper(), new PiiScrubber(), BATCH_SLOT_TIMEOUT);
+  }
+
+  @Autowired
+  public OllamaSystemOneLlmClient(
+      @Value("${app.expenses.llm.provider:ollama}") String provider,
+      @Value("${app.expenses.llm.model:tev1:4b}") String model,
+      @Value("${app.expenses.llm.base-url:http://host.docker.internal:11434}") String baseUrl,
+      @Value("${app.expenses.llm.num-ctx:16384}") int numCtx,
+      ObjectMapper objectMapper,
+      PiiScrubber piiScrubber) {
+    this(provider, model, baseUrl, numCtx, objectMapper, piiScrubber, BATCH_SLOT_TIMEOUT);
+  }
+
+  OllamaSystemOneLlmClient(
+      String provider,
+      String model,
+      String baseUrl,
+      int numCtx,
+      ObjectMapper objectMapper,
+      PiiScrubber piiScrubber,
+      Duration batchSlotTimeout) {
+    this.batchSlotTimeout = batchSlotTimeout;
     this.provider = provider != null ? provider.trim() : "none";
     this.model = model != null ? model.trim() : "";
     this.baseUrl = baseUrl != null ? baseUrl.trim().replaceAll("/+$", "") : "";
     this.numCtx = Math.max(MIN_NUM_CTX, numCtx);
     this.httpClient = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
-    this.objectMapper = new ObjectMapper();
-    this.piiScrubber = new PiiScrubber();
+    this.objectMapper = objectMapper;
+    this.piiScrubber = piiScrubber;
   }
 
   @Override
@@ -116,7 +146,35 @@ public class OllamaSystemOneLlmClient implements ExpenseLlmPort {
     if (!isEnabled() || items == null || items.isEmpty()) {
       return Map.of();
     }
+    if (!acquireBatchSlot()) {
+      log.warn("Ollama SystemOne is busy, skipping a batch of {} items", items.size());
+      for (LlmClassifyInput item : items) {
+        if (item != null && item.id() != null) {
+          onSkipped.accept(item.id());
+        }
+      }
+      return Map.of();
+    }
+    try {
+      return classifyBatch(items, context, onSkipped);
+    } finally {
+      batchSlots.release();
+    }
+  }
 
+  private boolean acquireBatchSlot() {
+    try {
+      return batchSlots.tryAcquire(batchSlotTimeout.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  private Map<String, LlmCategorySuggestion> classifyBatch(
+      List<LlmClassifyInput> items,
+      LlmClassificationContext context,
+      Consumer<String> onSkipped) {
     LlmClassificationContext safeContext = context != null
         ? context
         : new LlmClassificationContext(null, List.of(), List.of());

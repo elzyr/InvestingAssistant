@@ -14,7 +14,8 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
   totalValue,
   currency = 'PLN',
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (!breakdown || breakdown.length === 0 || totalValue <= 0) {
@@ -51,7 +52,7 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
           <div className="text-right font-mono">
             <span className="text-[11px] text-zinc-500 block">{t('reports.total')}</span>
             <span className="text-sm font-bold text-white tabular-nums">
-              {formatCurrency(totalValue, false, currency)}
+              {formatCurrency(totalValue, false, currency, locale)}
             </span>
           </div>
         </div>
@@ -72,7 +73,7 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
                   className={`h-full rounded-sm transition-all duration-200 cursor-pointer ${
                     isHovered ? 'brightness-125 scale-y-110 shadow-lg' : 'hover:brightness-110'
                   }`}
-                  title={`${item.category}: ${formatPercent(item.pct)} (${formatCurrency(item.currentValue, false, currency)})`}
+                  title={`${item.category}: ${formatPercent(item.pct, false, 2, locale)} (${formatCurrency(item.currentValue, false, currency, locale)})`}
                 />
               );
             })}
@@ -83,7 +84,7 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
               <>
                 <span className="text-zinc-300 font-medium">{activeItem.category}</span>
                 <span className="text-sky-400 font-bold">
-                  {formatPercent(activeItem.pct)} &bull; {formatCurrency(activeItem.currentValue, false, currency)}
+                  {formatPercent(activeItem.pct, false, 2, locale)} &bull; {formatCurrency(activeItem.currentValue, false, currency, locale)}
                 </span>
               </>
             ) : (
@@ -121,9 +122,9 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5 font-mono tabular-nums shrink-0">
-                  <span className="text-zinc-400">{formatCurrency(item.currentValue, false, currency)}</span>
+                  <span className="text-zinc-400">{formatCurrency(item.currentValue, false, currency, locale)}</span>
                   <span className="text-zinc-100 font-bold w-12 text-right">
-                    {formatPercent(item.pct)}
+                    {formatPercent(item.pct, false, 2, locale)}
                   </span>
                 </div>
               </div>

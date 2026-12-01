@@ -92,48 +92,36 @@ def _build_db_price_fallback(symbol: str) -> Optional[dict]:
         return None
 
 
-def _fetch_uncached_price(
-    symbol: str,
-    raise_404: bool = False,
-    write_cache: bool = False,
-) -> tuple[Optional[dict], Optional[dict]]:
-    cache_key = f"price:{symbol}"
+def _fetch_single_price(symbol: str, raise_404: bool = False) -> Optional[dict]:
+    symbol = symbol.upper()
     cache_ttl = 0
-    build_result: Dict[str, Optional[dict]] = {"payload": None, "cache_value": None}
+    fallback: Optional[dict] = None
 
     def _build() -> Optional[dict]:
-        nonlocal cache_ttl
+        nonlocal cache_ttl, fallback
         try:
             result = YahooService.get_current_price(symbol)
-            build_result["payload"] = {"symbol": symbol, **result, "source": "yahoo_finance", "isUnavailable": False}
-            if write_cache:
-                cache_ttl = 300
-                return result
-            build_result["cache_value"] = result
-            return None
+            cache_ttl = 300
+            return result
         except Exception as e:
-            if isinstance(e, HTTPException) and e.status_code == 404:
-                if raise_404:
-                    raise e
-                return None
-            logging.error(f"Error fetching price for {symbol}: {e}")
-            build_result["payload"] = _build_db_price_fallback(symbol)
+            not_found = isinstance(e, HTTPException) and e.status_code == 404
+            if not not_found:
+                logging.error(f"Error fetching price for {symbol}: {e}")
+            fallback = _build_db_price_fallback(symbol)
+            if fallback is None and not_found and raise_404:
+                raise
             return None
 
-    cached_data, hit = cache_service.get_or_set_with_hit(
-        cache_key,
+    data, hit = cache_service.get_or_set_with_hit(
+        f"price:{symbol}",
         _build,
         ttl=lambda _: cache_ttl,
         validator=lambda c: isinstance(c, dict),
     )
-    if hit:
-        return {"symbol": symbol, **cached_data, "source": "cache", "isUnavailable": False}, None
-    return build_result["payload"], build_result["cache_value"]
-
-
-def _fetch_single_price(symbol: str, raise_404: bool = False) -> Optional[dict]:
-    payload, _ = _fetch_uncached_price(symbol.upper(), raise_404=raise_404, write_cache=True)
-    return payload
+    if data is None:
+        return fallback
+    source = "cache" if hit else "yahoo_finance"
+    return {"symbol": symbol, **data, "source": source, "isUnavailable": False}
 
 
 def _format_db_history(
@@ -235,23 +223,13 @@ def get_batch_prices(req: BatchPricesRequest):
             misses.append(sym)
 
     if misses:
-        to_cache: Dict[str, Any] = {}
         fetched = run_batch(
             misses,
-            lambda sym: _fetch_uncached_price(sym),
+            _fetch_single_price,
             error_label="Batch price fetch",
         )
         for sym in misses:
-            item = fetched.get(sym)
-            if item and item[0] is not None:
-                results[sym] = item[0]
-            else:
-                results[sym] = _unavailable_quote(sym)
-            if item and item[1] is not None:
-                to_cache[key_by_symbol[sym]] = item[1]
-
-        if to_cache:
-            cache_service.mset_pipeline(to_cache, expire=300)
+            results[sym] = fetched.get(sym) or _unavailable_quote(sym)
 
     return results
 
@@ -311,8 +289,9 @@ def _fetch_symbol_history(
 
             return result
         except Exception as e:
-            if isinstance(e, HTTPException) and e.status_code in (400, 404, 503):
-                raise e
+            status = e.status_code if isinstance(e, HTTPException) else None
+            if status == 400:
+                raise
             logging.error(f"Error fetching history: {e}")
             if interval == "1d":
                 try:
@@ -326,6 +305,8 @@ def _fetch_symbol_history(
                     raise
                 except Exception as db_err:
                     logging.warning(f"DB history fallback failed for {symbol}: {db_err}")
+            if status in (404, 503):
+                raise e
             raise HTTPException(status_code=503, detail="Service Unavailable: market data provider failure")
 
     cached_data, hit = cache_service.get_or_set_with_hit(

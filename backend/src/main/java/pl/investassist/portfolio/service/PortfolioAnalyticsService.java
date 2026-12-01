@@ -1,5 +1,6 @@
 package pl.investassist.portfolio.service;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -58,15 +59,17 @@ public class PortfolioAnalyticsService {
     private final MarketDataPort marketDataPort;
     private final Clock clock;
     private final TransactionTemplate readOnlyTxTemplate;
+    private final ObjectProvider<PortfolioAnalyticsService> selfProvider;
 
     @Autowired
     public PortfolioAnalyticsService(
             TransactionRepository transactionRepository,
             InstrumentRepository instrumentRepository,
             MarketDataPort marketDataPort,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ObjectProvider<PortfolioAnalyticsService> selfProvider) {
         this(transactionRepository, instrumentRepository, marketDataPort,
-                Clock.system(ZoneId.of("Europe/Warsaw")), transactionManager);
+                Clock.system(ZoneId.of("Europe/Warsaw")), transactionManager, selfProvider);
     }
 
     PortfolioAnalyticsService(
@@ -75,6 +78,17 @@ public class PortfolioAnalyticsService {
             MarketDataPort marketDataPort,
             Clock clock,
             PlatformTransactionManager transactionManager) {
+        this(transactionRepository, instrumentRepository, marketDataPort, clock, transactionManager, null);
+    }
+
+    PortfolioAnalyticsService(
+            TransactionRepository transactionRepository,
+            InstrumentRepository instrumentRepository,
+            MarketDataPort marketDataPort,
+            Clock clock,
+            PlatformTransactionManager transactionManager,
+            ObjectProvider<PortfolioAnalyticsService> selfProvider) {
+        this.selfProvider = selfProvider;
         this.transactionRepository = transactionRepository;
         this.instrumentRepository = instrumentRepository;
         this.marketDataPort = marketDataPort;
@@ -171,7 +185,8 @@ public class PortfolioAnalyticsService {
         TaxMode resolvedTaxMode = request.effectiveTaxMode();
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
-        PortfolioValuationResponse valuation = computeValuation(portfolio, resolvedTaxMode, now);
+        PortfolioAnalyticsService self = selfProvider != null ? selfProvider.getIfAvailable(() -> this) : this;
+        PortfolioValuationResponse valuation = self.getValuation(portfolio, resolvedTaxMode);
         PortfolioValuationResponse.ProjectionSeedDto seed = valuation.projectionSeed();
 
         List<MarketDataPort.MonteCarloEquityHolding> equityHoldings = seed == null || seed.equityWeights() == null
@@ -207,7 +222,8 @@ public class PortfolioAnalyticsService {
                 cpiPct,
                 request.targetGoal(),
                 request.etfReturnOverridePct(),
-                42);
+                42,
+                portfolio.getBaseCurrency() != null ? portfolio.getBaseCurrency().name() : "PLN");
         ProjectionResponse projection = marketDataPort.runMonteCarlo(mcReq);
         return projection != null && valuation.isDegraded() ? projection.asDegraded() : projection;
     }

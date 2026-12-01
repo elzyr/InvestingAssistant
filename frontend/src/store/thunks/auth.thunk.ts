@@ -44,7 +44,7 @@ export const checkAuthThunk = createAsyncThunk<
 >('auth/checkAuth', async (_, { rejectWithValue }) => {
   const startEpoch = getAuthEpoch();
   try {
-    const authData = await refreshAuthResponse();
+    const authData = await refreshAuthResponse({ retryOn401: false });
     if (getAuthEpoch() !== startEpoch) {
       return rejectWithValue(null);
     }

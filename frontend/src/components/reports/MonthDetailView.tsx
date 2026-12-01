@@ -58,7 +58,8 @@ const MonthSummaryCard: React.FC<MonthSummaryCardProps> = ({
 export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
   record,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
   if (record.status === 'FUTURE') {
     return (
       <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-12 text-center">
@@ -81,33 +82,33 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
         <MonthSummaryCard
           label={t('reports.valuation')}
           icon={<Wallet className="w-4 h-4 text-emerald-400" />}
-          value={formatCurrency(record.portfolioValue, false, currency)}
+          value={formatCurrency(record.portfolioValue, false, currency, locale)}
           subLabel={t('reports.invested')}
-          subValue={formatCurrency(record.investedTotal, false, currency)}
+          subValue={formatCurrency(record.investedTotal, false, currency, locale)}
         />
         <MonthSummaryCard
           label={t('reports.netProfitBelka')}
           icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
-          value={formatCurrency(record.profitNet, true, currency)}
+          value={formatCurrency(record.profitNet, true, currency, locale)}
           valueClassName={getValueColorClass(record.profitNet)}
           subLabel={t('reports.gross')}
-          subValue={formatCurrency(record.profitGross, true, currency)}
+          subValue={formatCurrency(record.profitGross, true, currency, locale)}
         />
         <MonthSummaryCard
           label={t('reports.netReturnRate')}
           icon={<Percent className="w-4 h-4 text-cyan-400" />}
-          value={formatPercent(record.returnNetPct, true)}
+          value={formatPercent(record.returnNetPct, true, 2, locale)}
           valueClassName={getValueColorClass(record.returnNetPct)}
           subLabel={t('reports.gross')}
-          subValue={formatPercent(record.returnGrossPct, true)}
+          subValue={formatPercent(record.returnGrossPct, true, 2, locale)}
         />
         <MonthSummaryCard
           label={t('reports.momProfit')}
           icon={<TrendingUp className="w-4 h-4 text-amber-400" />}
-          value={formatCurrency(record.profitNetMom, true, currency)}
+          value={formatCurrency(record.profitNetMom, true, currency, locale)}
           valueClassName={getValueColorClass(record.profitNetMom)}
           subLabel={t('reports.momChange')}
-          subValue={formatPercent(record.returnNetMomPct, true)}
+          subValue={formatPercent(record.returnNetMomPct, true, 2, locale)}
           subValueClassName={getValueColorClass(record.returnNetMomPct)}
         />
       </div>
@@ -154,38 +155,38 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatCurrency(item.invested, false, currency)}
+                      {formatCurrency(item.invested, false, currency, locale)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                      {formatCurrency(item.currentValue, false, currency)}
+                      {formatCurrency(item.currentValue, false, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                         item.profitGross
                       )}`}
                     >
-                      {formatCurrency(item.profitGross, true, currency)}
+                      {formatCurrency(item.profitGross, true, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                         item.profitNet
                       )}`}
                     >
-                      {formatCurrency(item.profitNet, true, currency)}
+                      {formatCurrency(item.profitNet, true, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                         item.returnGrossPct
                       )}`}
                     >
-                      {formatPercent(item.returnGrossPct, true)}
+                      {formatPercent(item.returnGrossPct, true, 2, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                         item.returnNetPct
                       )}`}
                     >
-                      {formatPercent(item.returnNetPct, true)}
+                      {formatPercent(item.returnNetPct, true, 2, locale)}
                     </td>
                   </tr>
                 ))}
@@ -197,38 +198,38 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
                     {t('reports.total')}
                   </td>
                   <td className="py-3 px-3 text-right text-zinc-300 tabular-nums whitespace-nowrap">
-                    {formatCurrency(record.investedTotal, false, currency)}
+                    {formatCurrency(record.investedTotal, false, currency, locale)}
                   </td>
                   <td className="py-3 px-3 text-right text-zinc-100 text-xs sm:text-sm tabular-nums whitespace-nowrap">
-                    {formatCurrency(record.portfolioValue, false, currency)}
+                    {formatCurrency(record.portfolioValue, false, currency, locale)}
                   </td>
                   <td
                     className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                       record.profitGross
                     )}`}
                   >
-                    {formatCurrency(record.profitGross, true, currency)}
+                    {formatCurrency(record.profitGross, true, currency, locale)}
                   </td>
                   <td
                     className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
                       record.profitNet
                     )}`}
                   >
-                    {formatCurrency(record.profitNet, true, currency)}
+                    {formatCurrency(record.profitNet, true, currency, locale)}
                   </td>
                   <td
                     className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                       record.returnGrossPct
                     )}`}
                   >
-                    {formatPercent(record.returnGrossPct, true)}
+                    {formatPercent(record.returnGrossPct, true, 2, locale)}
                   </td>
                   <td
                     className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
                       record.returnNetPct
                     )}`}
                   >
-                    {formatPercent(record.returnNetPct, true)}
+                    {formatPercent(record.returnNetPct, true, 2, locale)}
                   </td>
                 </tr>
               </tfoot>
@@ -292,34 +293,34 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatPercent(pos.sharePct, false)}
+                      {formatPercent(pos.sharePct, false, 2, locale)}
                     </td>
                     <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatCurrency(pos.invested, false, currency)}
+                      {formatCurrency(pos.invested, false, currency, locale)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                      {formatCurrency(pos.currentValue, false, currency)}
+                      {formatCurrency(pos.currentValue, false, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                         pos.profitNetMom
                       )}`}
                     >
-                      {formatCurrency(pos.profitNetMom, true, currency)}
+                      {formatCurrency(pos.profitNetMom, true, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                         pos.profitNet
                       )}`}
                     >
-                      {formatCurrency(pos.profitNet, true, currency)}
+                      {formatCurrency(pos.profitNet, true, currency, locale)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                         pos.returnNetPct
                       )}`}
                     >
-                      {formatPercent(pos.returnNetPct, true)}
+                      {formatPercent(pos.returnNetPct, true, 2, locale)}
                     </td>
                   </tr>
                 ))}

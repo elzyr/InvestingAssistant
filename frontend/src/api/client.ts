@@ -45,8 +45,11 @@ export function extractApiErrorMessage(
   fallback: string,
   preferFallbackOnTransport = false
 ): string {
-  if (axios.isAxiosError<{ message?: string }>(error)) {
-    const serverMessage = error.response?.data?.message;
+  if (axios.isAxiosError<{ message?: string; detail?: unknown }>(error)) {
+    const data = error.response?.data;
+    // FastAPI reports errors in `detail`, which is a list for validation failures
+    const serverMessage =
+      data?.message || (typeof data?.detail === 'string' ? data.detail : undefined);
     if (serverMessage) return serverMessage;
     if (!preferFallbackOnTransport && error.message) return error.message;
   }
@@ -65,6 +68,7 @@ apiClient.interceptors.request.use(
 );
 
 let refreshPromise: Promise<AuthResponse> | null = null;
+let refreshPromiseEpoch: number | null = null;
 const REFRESH_RETRY_DELAY_MS = 500;
 
 const postRefresh = () =>
@@ -74,12 +78,15 @@ const postRefresh = () =>
     { withCredentials: true, timeout: 15000 }
   );
 
-export const refreshAuthResponse = (): Promise<AuthResponse> => {
-  if (!refreshPromise) {
+export const refreshAuthResponse = (
+  options: { retryOn401?: boolean } = {}
+): Promise<AuthResponse> => {
+  // A refresh started before login or logout belongs to the previous session
+  if (!refreshPromise || refreshPromiseEpoch !== authEpoch) {
     const requestEpoch = authEpoch;
-    refreshPromise = postRefresh()
+    const pending: Promise<AuthResponse> = postRefresh()
       .catch(async (err) => {
-        if (!axios.isAxiosError(err) || err.response?.status !== 401) throw err;
+        if (!options.retryOn401 || !axios.isAxiosError(err) || err.response?.status !== 401) throw err;
         // Another tab may have just rotated the cookie; retry once with the new one
         await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
         return postRefresh();
@@ -98,8 +105,13 @@ export const refreshAuthResponse = (): Promise<AuthResponse> => {
         return Promise.reject(err);
       })
       .finally(() => {
-        refreshPromise = null;
+        if (refreshPromise === pending) {
+          refreshPromise = null;
+          refreshPromiseEpoch = null;
+        }
       });
+    refreshPromise = pending;
+    refreshPromiseEpoch = requestEpoch;
   }
   return refreshPromise;
 };
@@ -117,7 +129,11 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const authData = await refreshAuthResponse();
+        const epochBeforeRefresh = authEpoch;
+        const authData = await refreshAuthResponse({ retryOn401: true });
+        if (authEpoch !== epochBeforeRefresh) {
+          return Promise.reject(error);
+        }
         originalRequest.headers.Authorization = `Bearer ${authData.accessToken}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
