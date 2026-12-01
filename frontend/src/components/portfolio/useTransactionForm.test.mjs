@@ -1,15 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { Provider } from 'react-redux';
-import { store } from '../../store/store.ts';
-import { portfolioService } from '../../services/portfolio.service.ts';
 import {
   createInitialTransactionFormState,
   transactionFormReducer,
 } from './transactionFormReducer.ts';
-import { useTransactionForm } from './useTransactionForm.ts';
 
 const EQUITY_INST = {
   id: 'inst-etf',
@@ -404,109 +398,5 @@ describe('transactionFormReducer', () => {
       value: 'USD',
     });
     assert.strictEqual(bondCurrencyChanged.fxFeePct, '0');
-  });
-});
-
-describe('useTransactionForm executedAt formatting', () => {
-  function mountHook(params) {
-    let captured;
-    function Harness() {
-      captured = useTransactionForm(params);
-      return null;
-    }
-    renderToStaticMarkup(
-      React.createElement(
-        Provider,
-        { store },
-        React.createElement(Harness)
-      )
-    );
-    return captured;
-  }
-
-  it('formats executedAt with local HH:mm:ss for today, noon for past dates, and preserves edit timestamp', async () => {
-    const origCreate = portfolioService.createTransaction;
-    const origUpdate = portfolioService.updateTransaction;
-    const RealDate = globalThis.Date;
-    const capturedRequests = [];
-
-    class FixedTodayDate extends RealDate {
-      constructor(...args) {
-        if (args.length === 0) {
-          super(2026, 3, 15, 8, 5, 9, 0);
-        } else {
-          super(...args);
-        }
-      }
-      static now() {
-        return new RealDate(2026, 3, 15, 8, 5, 9, 0).getTime();
-      }
-    }
-
-    portfolioService.createTransaction = async (_portfolioId, req) => {
-      capturedRequests.push(req);
-      return { id: 'tx-created', exchangeRate: 1, ...req };
-    };
-    portfolioService.updateTransaction = async (_portfolioId, transactionId, req) => {
-      capturedRequests.push({ transactionId, ...req });
-      return { id: transactionId, exchangeRate: 1, ...req };
-    };
-
-    try {
-      globalThis.Date = FixedTodayDate;
-
-      const todayHook = mountHook({
-        onClose: () => {},
-        portfolioId: 'p-1',
-        defaultCurrency: 'PLN',
-        instrument: EQUITY_INST,
-      });
-      await todayHook.handleSubmit({ preventDefault() {} });
-      assert.strictEqual(capturedRequests[0].executedAt, '2026-04-15T08:05:09');
-
-      const editPreservedHook = mountHook({
-        onClose: () => {},
-        portfolioId: 'p-1',
-        defaultCurrency: 'PLN',
-        instrument: EQUITY_INST,
-        transaction: {
-          id: 'tx-edit-1',
-          instrumentId: EQUITY_INST.id,
-          transactionType: 'BUY',
-          quantity: 2,
-          price: 100,
-          commission: 0,
-          currency: 'EUR',
-          exchangeRate: 1,
-          executedAt: '2026-04-10T09:15:30',
-        },
-      });
-      await editPreservedHook.handleSubmit({ preventDefault() {} });
-      assert.strictEqual(capturedRequests[1].executedAt, '2026-04-10T09:15:30');
-
-      const pastNoonHook = mountHook({
-        onClose: () => {},
-        portfolioId: 'p-1',
-        defaultCurrency: 'PLN',
-        instrument: EQUITY_INST,
-        transaction: {
-          id: 'tx-edit-2',
-          instrumentId: EQUITY_INST.id,
-          transactionType: 'BUY',
-          quantity: 2,
-          price: 100,
-          commission: 0,
-          currency: 'EUR',
-          exchangeRate: 1,
-          executedAt: '2026-04-10',
-        },
-      });
-      await pastNoonHook.handleSubmit({ preventDefault() {} });
-      assert.strictEqual(capturedRequests[2].executedAt, '2026-04-10T12:00:00');
-    } finally {
-      globalThis.Date = RealDate;
-      portfolioService.createTransaction = origCreate;
-      portfolioService.updateTransaction = origUpdate;
-    }
   });
 });

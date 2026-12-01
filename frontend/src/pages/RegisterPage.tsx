@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../store/store.ts';
@@ -9,6 +9,7 @@ import { AuthCardLayout } from '../components/auth/AuthCardLayout.tsx';
 
 export const RegisterPage = () => {
   const { t } = useTranslation();
+  const formId = useId();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -58,10 +59,11 @@ export const RegisterPage = () => {
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label htmlFor={`${formId}-1`} className="block text-xs font-medium text-zinc-300 mb-1.5">
               {t('auth.firstNameLabel')}
             </label>
             <input
+              id={`${formId}-1`}
               type="text"
               required
               name="firstName"
@@ -73,10 +75,11 @@ export const RegisterPage = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label htmlFor={`${formId}-2`} className="block text-xs font-medium text-zinc-300 mb-1.5">
               {t('auth.lastNameLabel')}
             </label>
             <input
+              id={`${formId}-2`}
               type="text"
               required
               name="lastName"
@@ -89,10 +92,11 @@ export const RegisterPage = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+          <label htmlFor={`${formId}-3`} className="block text-xs font-medium text-zinc-300 mb-1.5">
             {t('auth.emailLabel')}
           </label>
           <input
+            id={`${formId}-3`}
             type="email"
             required
             name="email"
@@ -104,10 +108,11 @@ export const RegisterPage = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+          <label htmlFor={`${formId}-4`} className="block text-xs font-medium text-zinc-300 mb-1.5">
             {t('auth.passwordLabel')}
           </label>
           <input
+            id={`${formId}-4`}
             type="password"
             required
             name="password"
@@ -119,10 +124,11 @@ export const RegisterPage = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+          <label htmlFor={`${formId}-5`} className="block text-xs font-medium text-zinc-300 mb-1.5">
             {t('auth.baseCurrencyLabel')}
           </label>
           <select
+            id={`${formId}-5`}
             name="baseCurrency"
             value={formData.baseCurrency}
             onChange={handleChange}

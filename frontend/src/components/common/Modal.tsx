@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 
@@ -21,6 +22,9 @@ const DEFAULT_HEADER_CLASSES =
   'px-5 py-4 border-b border-zinc-800 flex items-center justify-between shrink-0';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const openModalStack: symbol[] = [];
+let bodyOverflowBeforeModals = '';
 
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
@@ -46,9 +50,11 @@ export const Modal: React.FC<ModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    const modalId = Symbol('modal');
+    if (openModalStack.length === 0) bodyOverflowBeforeModals = document.body.style.overflow;
+    openModalStack.push(modalId);
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const panel = panelRef.current;
@@ -57,6 +63,7 @@ export const Modal: React.FC<ModalProps> = ({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (openModalStack.at(-1) !== modalId) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
@@ -87,14 +94,16 @@ export const Modal: React.FC<ModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      const idx = openModalStack.indexOf(modalId);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      if (openModalStack.length === 0) document.body.style.overflow = bodyOverflowBeforeModals;
       previousFocus?.focus?.();
     };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
       onClick={(e) => {
@@ -131,6 +140,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

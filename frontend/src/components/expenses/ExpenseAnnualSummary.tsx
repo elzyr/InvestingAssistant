@@ -114,7 +114,12 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                       className="opacity-45 hover:opacity-70 transition text-zinc-500 cursor-pointer"
                     >
                       <td className="py-2.5 px-3 font-sans font-medium text-zinc-400 whitespace-nowrap">
-                        {cell.monthName}
+                        <button
+                          type="button"
+                          className="cursor-pointer hover:text-zinc-200 focus-visible:outline-1 focus-visible:outline-emerald-500"
+                        >
+                          {cell.monthName}
+                        </button>
                       </td>
                       <td className="py-2.5 px-3 font-sans whitespace-nowrap">
                         <span className="inline-flex items-center text-[10px] text-zinc-500 bg-zinc-800/30 px-2 py-0.5 rounded">
@@ -141,7 +146,7 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                   <tr
                     key={cell.monthKey}
                     onClick={() => onSelectMonth(cell.monthIndex)}
-                    className={`cursor-pointer transition-colors ${
+                    className={`transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-zinc-800/60 hover:bg-zinc-800/80'
                         : 'hover:bg-zinc-800/30'
@@ -154,7 +159,13 @@ export const ExpenseAnnualSummary: React.FC<ExpenseAnnualSummaryProps> = ({
                             pt.netCashflow >= 0 ? 'bg-emerald-400' : 'bg-rose-400'
                           }`}
                         />
-                        <span>{cell.monthName}</span>
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          className="cursor-pointer hover:text-white focus-visible:outline-1 focus-visible:outline-emerald-500"
+                        >
+                          {cell.monthName}
+                        </button>
                       </div>
                     </td>
                     <td className="py-2.5 px-3 font-sans whitespace-nowrap">

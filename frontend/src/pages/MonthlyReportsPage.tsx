@@ -4,8 +4,8 @@ import type { ReportViewMode } from '../types/reports.types.ts';
 import { formatAnnualReportSummary } from '../utils/valuationFormatters.ts';
 import { formatPercent, sanitizeNearZero } from '../utils/reportsFormatters.ts';
 import { useActivePortfolioData } from '../hooks/useActivePortfolioData.ts';
-import { clearPortfolioError, setActivePortfolioId } from '../store/slices/portfolio.slice.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
+import { MonthRibbon } from '../components/common/MonthRibbon.tsx';
 import { PortfolioSelector } from '../components/common/PortfolioSelector.tsx';
 import { AnnualSummaryTable } from '../components/reports/AnnualSummaryTable.tsx';
 import { MonthDetailView } from '../components/reports/MonthDetailView.tsx';
@@ -32,7 +32,6 @@ export const MonthlyReportsPage: React.FC = () => {
   const selectedYear = yearSelection ? yearSelection.year : fallbackCurrentYear;
 
   const {
-    dispatch,
     activePortfolio,
     activePortfolioId,
     portfolios,
@@ -40,6 +39,8 @@ export const MonthlyReportsPage: React.FC = () => {
     baseCurrency,
     loading,
     error,
+    dismissError,
+    selectPortfolio,
     refreshData,
   } = useActivePortfolioData({
     reportYear: selectedYear,
@@ -119,7 +120,7 @@ export const MonthlyReportsPage: React.FC = () => {
               portfolios={portfolios}
               activePortfolioId={activePortfolioId}
               onSelectPortfolio={(id) => {
-                dispatch(setActivePortfolioId(id));
+                selectPortfolio(id);
                 setUserSelectedMonthIndex(null);
               }}
               ariaLabel={t('reports.selectPortfolioAria')}
@@ -179,7 +180,7 @@ export const MonthlyReportsPage: React.FC = () => {
         </div>
       </div>
 
-      <ErrorBanner error={error} onDismiss={() => dispatch(clearPortfolioError())} />
+      <ErrorBanner error={error} onDismiss={dismissError} />
 
       {loading && !report ? (
         <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center">
@@ -200,53 +201,19 @@ export const MonthlyReportsPage: React.FC = () => {
         </div>
       ) : (
         <>
-                    <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-2.5 sm:p-3 overflow-x-auto">
-            <div className="flex items-center gap-1.5 min-w-[640px]">
-              {summary.records.map((r) => {
-                const isRecorded = r.status === 'RECORDED';
-                const isCurrentSelected =
-                  viewMode === 'MONTH_DETAIL' && selectedMonthIndex === r.monthIndex;
+          <MonthRibbon
+            items={summary.records.map((r) => ({
+              id: r.monthIndex,
+              shortName: r.shortName,
+              hasData: r.status === 'RECORDED',
+              positive: sanitizeNearZero(r.returnNetPct, 0.05) >= 0,
+              label: formatPercent(r.returnNetPct, true, 1),
+            }))}
+            selectedId={viewMode === 'MONTH_DETAIL' ? selectedMonthIndex : null}
+            onSelect={(id) => handleSelectMonth(Number(id))}
+          />
 
-                return (
-                  <button
-                    key={r.monthIndex}
-                    onClick={() => {
-                      setUserSelectedMonthIndex(r.monthIndex);
-                      setViewMode('MONTH_DETAIL');
-                    }}
-                    className={`flex-1 py-2 px-2 rounded-lg text-xs font-mono transition flex flex-col items-center justify-center gap-1 relative ${
-                      isCurrentSelected
-                        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold shadow-sm'
-                        : isRecorded
-                        ? 'bg-zinc-800/40 hover:bg-zinc-800/80 text-zinc-300 hover:text-zinc-100 border border-zinc-800/60'
-                        : 'bg-zinc-900/30 text-zinc-600 hover:text-zinc-400 border border-zinc-800/30 cursor-pointer'
-                    }`}
-                  >
-                    <span className="font-sans font-semibold tracking-wide text-[11px]">
-                      {r.shortName}
-                    </span>
-
-                                        <div className="flex items-center gap-1">
-                      {isRecorded ? (
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            sanitizeNearZero(r.returnNetPct, 0.05) >= 0 ? 'bg-emerald-400' : 'bg-rose-400'
-                          }`}
-                        />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-700" />
-                      )}
-                      <span className="text-[10px] text-zinc-500 font-sans">
-                        {isRecorded ? formatPercent(r.returnNetPct, true, 1) : '—'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-                    {viewMode === 'ANNUAL' ? (
+          {viewMode === 'ANNUAL' ? (
             <div className="space-y-6">
                             <MonthlyProfitBarChart
                 records={summary.records}

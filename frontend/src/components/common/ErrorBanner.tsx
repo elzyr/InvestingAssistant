@@ -2,6 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, X } from 'lucide-react';
 
+const I18N_ERROR_KEY = /^(?:[a-z]+\.)?errors\.\w+$/;
+
 interface ErrorBannerProps {
   error: string | null;
   onDismiss?: () => void;
@@ -16,8 +18,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   const { t } = useTranslation();
   if (!error) return null;
 
-  const displayError =
-    error.startsWith('errors.') || error.startsWith('auth.errors.') ? t(error) : error;
+  const displayError = I18N_ERROR_KEY.test(error) ? t(error) : error;
 
   if (!onDismiss) {
     return (
