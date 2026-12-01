@@ -31,6 +31,7 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
   selectedMonthIndex,
 }) => {
   const { t, i18n } = useTranslation();
+  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const seriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const [hoveredRecord, setHoveredRecord] = useState<MonthlyReportRecord | null>(null);
@@ -190,10 +191,10 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
                 hoveredRecord.profitNetMom >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
-              {formatCurrency(hoveredRecord.profitNetMom, true, hoveredRecord.baseCurrency)}
+              {formatCurrency(hoveredRecord.profitNetMom, true, hoveredRecord.baseCurrency, locale)}
             </span>
             <span className="text-zinc-400">
-              ({formatPercent(hoveredRecord.returnNetMomPct, true)})
+              ({formatPercent(hoveredRecord.returnNetMomPct, true, 2, locale)})
             </span>
           </div>
         )}

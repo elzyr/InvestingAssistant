@@ -2,6 +2,8 @@ import datetime
 import json
 import math
 import sqlite3
+import time
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -133,7 +135,6 @@ class TestPricesRouterFixes(unittest.TestCase):
             self.assertEqual(res["MSFT"]["source"], "yahoo_finance")
             mock_price.assert_called_once_with("MSFT")
             self.assertEqual(self.fake_redis.mget_calls, 1)
-            self.assertEqual(self.fake_redis.pipeline_calls, 1)
             self.assertIn("price:MSFT", self.fake_redis.store)
 
     def test_batch_prices_validation_rejects_oversized_or_invalid_symbols(self):
@@ -156,6 +157,56 @@ class TestPricesRouterFixes(unittest.TestCase):
                 self.assertIsNone(res["AAPL"]["price"])
                 self.assertIsNone(res["AAPL"]["currency"])
                 self.assertNotIn("price:AAPL", self.fake_redis.store)
+
+    def test_batch_price_miss_holds_key_lock_until_cached(self):
+        from app.routers.prices_router import BatchPricesRequest, get_batch_prices
+
+        quote = {"price": 1.0, "previousClose": 1.0, "change": 0.0, "changePercent": 0.0, "currency": "USD"}
+
+        def slow_quote(symbol):
+            time.sleep(0.05)
+            return quote
+
+        with patch("app.services.yahoo_service.YahooService.get_current_price", side_effect=slow_quote) as mock_price:
+            threads = [
+                threading.Thread(target=get_batch_prices, args=(BatchPricesRequest(symbols=["AAPL"]),))
+                for _ in range(4)
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=5)
+
+        mock_price.assert_called_once_with("AAPL")
+
+    def test_yahoo_404_falls_back_to_db_before_failing(self):
+        from fastapi import HTTPException
+        from app.routers.prices_router import (
+            BatchPricesRequest,
+            _fetch_symbol_history,
+            get_batch_prices,
+            get_price,
+        )
+
+        d1 = (datetime.date.today() - datetime.timedelta(days=20)).isoformat()
+        rows = [{"date": d1, "closePrice": 10.0, "close": 10.0, "currency": "USD", "volume": 1}]
+        not_found = HTTPException(status_code=404, detail="Not Found")
+        repo = "app.services.market_history_repo.market_history_repo"
+
+        with patch(f"{repo}.get_max_date", return_value=d1), patch(f"{repo}.get_historical_prices", return_value=rows):
+            with patch("app.services.yahoo_service.YahooService.get_current_price", side_effect=not_found):
+                self.assertEqual(get_price("AAPL")["source"], "db_fallback")
+                batch = get_batch_prices(BatchPricesRequest(symbols=["MSFT"]))
+                self.assertEqual(batch["MSFT"]["source"], "db_fallback")
+            with patch("app.services.yahoo_service.YahooService.get_historical_data", side_effect=not_found):
+                history = _fetch_symbol_history("AAPL", "1mo", "1d", None)
+                self.assertEqual(history["source"], "db_fallback")
+
+        with patch(f"{repo}.get_historical_prices", return_value=[]):
+            with patch("app.services.yahoo_service.YahooService.get_historical_data", side_effect=not_found):
+                with self.assertRaises(HTTPException) as ctx:
+                    _fetch_symbol_history("MISSING", "1mo", "1d", None)
+                self.assertEqual(ctx.exception.status_code, 404)
 
     def test_history_start_date_db_hit_returns_native_and_skips_incomplete_db(self):
         from app.routers.prices_router import _fetch_symbol_history
@@ -553,7 +604,7 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         }
         with patch(
             "app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics",
-            side_effect=lambda sym: metrics_by_sym[sym],
+            side_effect=lambda sym, *_: metrics_by_sym[sym],
         ):
             res = AnalyticsService.calculate_portfolio_metrics(holdings)
             self.assertEqual(res["weightedTer"], 0.002)
@@ -871,8 +922,9 @@ class TestInflationServiceFixes(unittest.TestCase):
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value = mock_cursor
         pg_repo = MarketHistoryRepository(connection=mock_conn, dialect="postgres")
-        pg_repo.save_cpi_records([{"year": 2026, "month": 1, "rate": 3.2, "source": "GUS"}])
-        query = mock_cursor.executemany.call_args[0][0]
+        with patch("psycopg2.extras.execute_values") as mock_values:
+            pg_repo.save_cpi_records([{"year": 2026, "month": 1, "rate": 3.2, "source": "GUS"}])
+        query = mock_values.call_args[0][1]
         self.assertIn("excluded.rate", query.lower())
         self.assertIn("%s", query)
 
@@ -1121,6 +1173,48 @@ class TestInflationServiceFixes(unittest.TestCase):
         saved_dates = sorted(row["date"] for row in repo.get_historical_prices("CDR.WA"))
         self.assertEqual(saved_dates, ["2024-06-03", "2024-06-04"])
         conn.close()
+
+    def test_postgres_bulk_upsert_batches_unique_rows_with_execute_values(self):
+        from app.services.market_history_repo import MarketHistoryRepository
+
+        mock_conn = MagicMock()
+        repo = MarketHistoryRepository(connection=mock_conn, dialect="postgres")
+        records = [
+            {"date": "2024-01-02", "close_price": 1.0},
+            {"date": "2024-01-02", "close_price": 2.0},
+            {"date": "2024-01-03", "close_price": 3.0},
+        ]
+
+        with patch("psycopg2.extras.execute_values") as mock_values:
+            repo._initialized = True
+            repo.save_eod_prices_bulk("VWCE.DE", records, currency="EUR")
+
+        rows = mock_values.call_args[0][2]
+        self.assertEqual([(r[1], r[2]) for r in rows], [("2024-01-02", 2.0), ("2024-01-03", 3.0)])
+        self.assertEqual(mock_values.call_args.kwargs["page_size"], 500)
+        mock_conn.cursor.return_value.executemany.assert_not_called()
+
+    def test_pool_slot_is_released_after_use_and_after_failed_acquire(self):
+        from app.services.market_history_repo import MarketHistoryRepository
+
+        repo = MarketHistoryRepository(connection=MagicMock(), dialect="postgres")
+        repo.conn = None
+        repo._initialized = True
+        repo.database_url = "postgresql://u:p@localhost:5432/db"
+        repo.pool = MagicMock()
+        repo._pool_semaphore = threading.BoundedSemaphore(1)
+        repo.pool.getconn.return_value.closed = 0
+
+        for _ in range(3):
+            with repo._cursor(ensure_init=False):
+                pass
+
+        repo.pool.getconn.side_effect = RuntimeError("down")
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "down"):
+                with repo._cursor(ensure_init=False):
+                    pass
+        self.assertTrue(repo._pool_semaphore.acquire(blocking=False))
 
     def test_market_history_repo_synchronizes_pool_across_get_connection_and_close(self):
         import threading

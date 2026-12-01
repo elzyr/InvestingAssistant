@@ -1,5 +1,7 @@
 {
   "common": {
+    "unexpectedError": "Something went wrong.",
+    "reload": "Reload page",
     "save": "Save",
     "cancel": "Cancel",
     "loading": "Loading...",

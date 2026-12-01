@@ -32,27 +32,28 @@ def _parse_date(raw_date: Any) -> Optional[datetime.date]:
         return None
 
 
-def _build_weekly_pln_log_returns(
+def _build_weekly_log_returns(
     valid_prices: List[Dict[str, Any]],
     currency: Optional[str],
+    base_currency: str = "PLN",
 ) -> Dict[str, float]:
     if len(valid_prices) < 2:
         return {}
 
     fx_dates: List[str] = []
     fx_rates: List[float] = []
-    if currency and currency != "PLN":
+    if currency and currency != base_currency:
         start_d = str(valid_prices[0]["date"])[:10]
         end_d = str(valid_prices[-1]["date"])[:10]
         try:
-            fx_map = YahooService.get_historical_fx_rates(currency, "PLN", start_d, end_d)
+            fx_map = YahooService.get_historical_fx_rates(currency, base_currency, start_d, end_d)
             for d_str, raw_rate in sorted(fx_map.items()):
                 rate = finite_float(raw_rate, positive_only=True)
                 if rate is not None:
                     fx_dates.append(str(d_str)[:10])
                     fx_rates.append(rate)
         except Exception as e:
-            logging.warning(f"Failed FX history for {currency}->PLN ({start_d}..{end_d}): {e}")
+            logging.warning(f"Failed FX history for {currency}->{base_currency} ({start_d}..{end_d}): {e}")
             return {}
         if not fx_dates:
             return {}
@@ -65,7 +66,7 @@ def _build_weekly_pln_log_returns(
         close = finite_float(p.get("adjClose") or p.get("closePrice"), positive_only=True)
         if dt is None or close is None:
             continue
-        if currency and currency != "PLN":
+        if currency and currency != base_currency:
             fx = resolve_fx_on_or_before(fx_dates, fx_rates, d_str)
             if fx is None:
                 continue
@@ -262,7 +263,7 @@ class AnalyticsService:
         return {"ter": ter}
 
     @staticmethod
-    def _build_etf_metrics(sym: str) -> tuple[Dict[str, Any], int]:
+    def _build_etf_metrics(sym: str, base_currency: str = "PLN") -> tuple[Dict[str, Any], int]:
         today = warsaw_today()
         today_str = today.isoformat()
         yesterday_str = (today - datetime.timedelta(days=1)).isoformat()
@@ -326,7 +327,7 @@ class AnalyticsService:
                         )
                     ]
                     if replace_history:
-                        market_history_repo.replace_symbol_prices(sym, records, currency)
+                        market_history_repo.replace_symbol_prices(sym, records, currency, preserve_older=True)
                     elif fetch_full_history:
                         market_history_repo.replace_symbol_prices(sym, records, currency, preserve_older=True)
                     else:
@@ -366,7 +367,7 @@ class AnalyticsService:
             else (prices[-1].get("currency") if prices else None)
         ) or infer_base_currency(sym)
 
-        weekly_returns = _build_weekly_pln_log_returns(valid_prices, currency)
+        weekly_returns = _build_weekly_log_returns(valid_prices, currency, base_currency)
         annual_return, annual_volatility = _compute_weekly_return_and_volatility(weekly_returns)
         result = {
             "symbol": sym,
@@ -374,18 +375,19 @@ class AnalyticsService:
             "annualVolatility": annual_volatility,
             "ter": profile.get("ter"),
             "currency": currency,
+            "weeklyReturns": weekly_returns,
         }
         ttl = ANALYTICS_CACHE_TTL_SECONDS if valid_prices else 300
         return result, ttl
 
     @staticmethod
-    def fetch_etf_market_metrics(symbol: str) -> Dict[str, Any]:
+    def fetch_etf_market_metrics(symbol: str, base_currency: str = "PLN") -> Dict[str, Any]:
         sym = symbol.upper()
-        cache_key = f"analytics:etf:{sym}"
+        cache_key = f"analytics:etf:{sym}:{base_currency}"
         ttl_holder = [300]
 
         def _build() -> Dict[str, Any]:
-            result, ttl = AnalyticsService._build_etf_metrics(sym)
+            result, ttl = AnalyticsService._build_etf_metrics(sym, base_currency)
             ttl_holder[0] = ttl
             return result
 
@@ -397,7 +399,7 @@ class AnalyticsService:
         )
 
     @staticmethod
-    def _load_weekly_returns(sym: str, metric: Dict[str, Any]) -> Dict[str, float]:
+    def _load_weekly_returns(sym: str, metric: Dict[str, Any], base_currency: str = "PLN") -> Dict[str, float]:
         if isinstance(metric.get("weeklyReturns"), dict):
             return metric["weeklyReturns"]
         prices = market_history_repo.get_historical_prices(sym)
@@ -408,7 +410,7 @@ class AnalyticsService:
         if not valid_prices:
             return {}
         currency = metric.get("currency") or valid_prices[-1].get("currency") or infer_base_currency(sym)
-        return _build_weekly_pln_log_returns(valid_prices, currency)
+        return _build_weekly_log_returns(valid_prices, currency, base_currency)
 
     @staticmethod
     def _resolve_portfolio_weights(items: List[Dict[str, Any]]) -> List[float]:
@@ -450,7 +452,7 @@ class AnalyticsService:
         )
 
     @staticmethod
-    def calculate_portfolio_metrics(holdings: List[Any]) -> Dict[str, Any]:
+    def calculate_portfolio_metrics(holdings: List[Any], base_currency: str = "PLN") -> Dict[str, Any]:
         if not holdings:
             return {
                 "weightedReturn": None,
@@ -488,7 +490,7 @@ class AnalyticsService:
         unique_symbols = [it["symbol"] for it in items]
         metrics_by_symbol = run_batch(
             unique_symbols,
-            AnalyticsService.fetch_etf_market_metrics,
+            lambda sym: AnalyticsService.fetch_etf_market_metrics(sym, base_currency),
             error_label="Analytics fetch",
             reraise=True,
         )
@@ -501,7 +503,7 @@ class AnalyticsService:
             w = calc_weights[i]
             normalized_weights.append(w)
             m = metrics_by_symbol[sym]
-            weekly_returns_series.append(AnalyticsService._load_weekly_returns(sym, m))
+            weekly_returns_series.append(AnalyticsService._load_weekly_returns(sym, m, base_currency))
             instruments_metrics.append({
                 "symbol": sym,
                 "weight": round(w, 4),

@@ -15,7 +15,7 @@ import pl.investassist.expense.enums.FlowKind;
 public record CommitTransactionItem(
     @NotNull LocalDate txDate,
     LocalDate bookingDate,
-    @NotBlank String rawDescription,
+    @NotBlank @Size(max = 2000) String rawDescription,
     @NotBlank @Size(max = 160) String merchantKey,
     @NotBlank @Size(max = 160) String merchantDisplay,
     @Size(max = 160) String phraseKey,

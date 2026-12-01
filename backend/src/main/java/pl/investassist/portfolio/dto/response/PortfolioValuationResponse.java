@@ -18,7 +18,8 @@ public record PortfolioValuationResponse(
 
     public boolean isDegraded() {
         return positions != null
-                && positions.stream().anyMatch(p -> p.isPriceUnavailable() || p.isPriceStale());
+                && positions.stream().anyMatch(
+                        p -> p.isPriceUnavailable() || p.isPriceStale() || p.isCpiUnavailable());
     }
 
     public record ValuationSummaryDto(

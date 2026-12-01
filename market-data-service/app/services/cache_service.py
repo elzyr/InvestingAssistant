@@ -91,9 +91,13 @@ class CacheService:
             for k in keys:
                 self._memory_cache.pop(k, None)
 
+    def close(self) -> None:
+        _redis_pool.disconnect()
+
     def get(self, key: str):
         try:
             data = self.redis_client.get(key)
+            self._mem_delete(key)
             if data is not None:
                 return json.loads(data)
             return None
@@ -107,6 +111,7 @@ class CacheService:
             return {}
         try:
             raw_values = self.redis_client.mget(key_list)
+            self._mem_delete(*key_list)
             results: Dict[str, Any] = {}
             for key, raw in zip(key_list, raw_values):
                 if raw is not None:

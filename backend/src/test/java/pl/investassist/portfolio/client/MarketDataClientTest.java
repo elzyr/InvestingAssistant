@@ -154,6 +154,18 @@ class MarketDataClientTest {
   }
 
   @Test
+  void getBatchQuotes_retriesOnceOnGatewayError() {
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+            .withStatus(org.springframework.http.HttpStatus.BAD_GATEWAY));
+    server.expect(requestTo("http://localhost/api/prices/batch"))
+        .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+    assertThat(client.getBatchQuotes(List.of("AAPL"))).isEmpty();
+    server.verify();
+  }
+
+  @Test
   void runMonteCarlo_capsHoldingsAndKeepsTotalEquityValue() {
     server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
         .andExpect(jsonPath("$.equityHoldings.length()").value(50))
