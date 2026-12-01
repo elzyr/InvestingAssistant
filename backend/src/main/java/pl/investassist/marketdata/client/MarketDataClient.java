@@ -175,7 +175,7 @@ public class MarketDataClient implements MarketDataPort {
   @Override
   public MarketQuoteResponse getQuote(String symbol) {
     try {
-      MarketQuoteResponse quote = withRetry(() -> longTimeoutRestClient.get()
+      MarketQuoteResponse quote = withRetry(() -> restClient.get()
           .uri("/api/prices/{symbol}", symbol)
           .retrieve()
           .body(MarketQuoteResponse.class));
@@ -207,6 +207,13 @@ public class MarketDataClient implements MarketDataPort {
       return stats;
     } catch (MarketDataUnavailableException e) {
       throw e;
+    } catch (HttpClientErrorException.BadRequest e) {
+      throw rejected("Portfolio statistics", e);
+    } catch (HttpClientErrorException e) {
+      if (e.getStatusCode().value() == 422) {
+        throw rejected("Portfolio statistics", e);
+      }
+      throw unavailable("Portfolio statistics", e);
     } catch (Exception e) {
       throw unavailable("Portfolio statistics", e);
     }
@@ -234,6 +241,11 @@ public class MarketDataClient implements MarketDataPort {
   private static MarketDataUnavailableException unavailable(String context, Exception cause) {
     log.warn("{} failed: {}", context, cause.getMessage());
     return new MarketDataUnavailableException(UNAVAILABLE_KEY, cause);
+  }
+
+  private static IllegalArgumentException rejected(String context, Exception cause) {
+    log.warn("{} rejected: {}", context, cause.getMessage());
+    return new IllegalArgumentException("error.bad_request", cause);
   }
 
   private static <T> T withRetry(Supplier<T> request) {

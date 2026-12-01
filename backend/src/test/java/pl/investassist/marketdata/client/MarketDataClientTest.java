@@ -157,6 +157,25 @@ class MarketDataClientTest {
   }
 
   @Test
+  void getPortfolioStats_separatesRejectedRequestsFromOutages() {
+    for (int status : new int[] {400, 422, 500}) {
+      server.expect(requestTo("http://localhost/api/market/analytics/portfolio-stats"))
+          .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+              .withRawStatus(status));
+    }
+    var request = new pl.investassist.marketdata.dto.PortfolioStatsRequestDto(List.of(), "PLN");
+
+    for (int i = 0; i < 2; i++) {
+      assertThatThrownBy(() -> client.getPortfolioStats(request))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("error.bad_request");
+    }
+    assertThatThrownBy(() -> client.getPortfolioStats(request))
+        .isInstanceOf(MarketDataUnavailableException.class);
+    server.verify();
+  }
+
+  @Test
   void getQuote_mapsUnknownSymbolToNotFound() {
     server.expect(requestTo("http://localhost/api/prices/NOPE"))
         .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
