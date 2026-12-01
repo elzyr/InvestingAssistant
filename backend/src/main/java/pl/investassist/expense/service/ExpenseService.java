@@ -780,15 +780,13 @@ public class ExpenseService {
         }
       }
     }
-    if (latestById.isEmpty()) {
-      return candidates;
-    }
     List<ExpenseTransaction> filtered = new ArrayList<>(candidates.size());
     for (ExpenseTransaction candidate : candidates) {
       ExpenseTransaction latest = candidate.getId() != null ? latestById.get(candidate.getId()) : null;
-      // A row edited meanwhile would fail the whole batch on its version check
-      if (latest != null
-          && ((!includeManualOverrides
+      // A row deleted or edited meanwhile would fail the write on its version check
+      if (candidate.getId() != null
+          && (latest == null
+              || (!includeManualOverrides
                   && latest.getClassificationSource() == ClassificationSource.USER_OVERRIDE)
               || !Objects.equals(latest.getVersion(), candidate.getVersion()))) {
         continue;

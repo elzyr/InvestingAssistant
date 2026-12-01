@@ -977,6 +977,7 @@ class ExpenseServiceTest {
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId)).thenReturn(List.of(
         outdatedZalando, manualZalando, excludedTx, unchangedBiedronka, unknownStudio,
         outOfDateRange, afterToDateRange, otherStatement));
+    stubLatestRows();
 
     ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(
         userId,
@@ -1034,6 +1035,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(manualOrlen, unknownTx, manualUnknown));
+    stubLatestRows();
 
     ReclassifyExpensesResponse overrideRes = expenseService.reclassifyTransactions(
         userId, new ReclassifyExpensesRequest(null, null, null, true));
@@ -1054,6 +1056,7 @@ class ExpenseServiceTest {
     assertThat(savedCaptor.getValue()).containsExactly(manualOrlen);
 
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId)).thenReturn(List.of());
+    stubLatestRows();
     ReclassifyExpensesResponse emptyRes = expenseService.reclassifyTransactions(userId, null);
     assertThat(emptyRes.processedCount()).isZero();
     assertThat(emptyRes.updatedCount()).isZero();
@@ -1081,6 +1084,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(priorLlmWhenDisabled));
+    stubLatestRows();
 
     ReclassifyExpensesResponse disabledRes = expenseService.reclassifyTransactions(userId, null);
 
@@ -1105,6 +1109,7 @@ class ExpenseServiceTest {
 
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(priorLlmNoSuggestion));
+    stubLatestRows();
 
     ReclassifyExpensesResponse noSuggestionRes = expenseService.reclassifyTransactions(userId, null);
 
@@ -1144,6 +1149,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(applied, appliedUnknown));
+    stubLatestRows();
 
     ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(userId, null);
 
@@ -1174,6 +1180,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(manualOrlen, manualUnknown));
+    stubLatestRows();
 
     ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(
         userId, new ReclassifyExpensesRequest(null, null, null, true));
@@ -1212,6 +1219,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(manualUnknown));
+    stubLatestRows();
 
     ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(
         userId, new ReclassifyExpensesRequest(null, null, null, true));
@@ -1257,6 +1265,7 @@ class ExpenseServiceTest {
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of(empikRule));
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
         .thenReturn(List.of(empikTx, selfTransfer));
+    stubLatestRows();
 
     ReclassifyExpensesResponse response = expenseService.reclassifyTransactions(userId, null);
 
@@ -1347,6 +1356,7 @@ class ExpenseServiceTest {
     llmPort.suggestions = suggestions;
     when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
     when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId)).thenReturn(rows);
+    stubLatestRows();
     when(transactionRepository.save(rows.get(0)))
         .thenThrow(new org.springframework.dao.OptimisticLockingFailureException("stale"));
 
@@ -1356,6 +1366,42 @@ class ExpenseServiceTest {
     assertThat(res.updatedCount()).isEqualTo(1);
     verify(transactionRepository).save(rows.get(1));
     verify(txManager).rollback(any());
+  }
+
+  @Test
+  void reclassifyTransactions_skipsRowsDeletedDuringLlmCall() {
+    stubUserPln();
+    llmPort.enabled = true;
+    UUID txId = UUID.randomUUID();
+    ExpenseTransaction deleted = entityTx(
+        txId, userId, LocalDate.of(2026, 10, 9), "unknown_studio", "Unknown Studio", "unknown studio",
+        "-120.00", FlowKind.EXPENSE, ExpenseCategory.OTHER_EXPENSE);
+    deleted.setRawDescription("STUDIO FRYZJERSKIE XYZ");
+    deleted.setClassificationSource(ClassificationSource.FALLBACK);
+    when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+    when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId))
+        .thenReturn(List.of(deleted));
+    when(transactionRepository.findAllById(anyCollection())).thenReturn(List.of());
+    llmPort.suggestions = Map.of(
+        txId.toString(),
+        new LlmCategorySuggestion(ExpenseCategory.BEAUTY_CARE, FlowKind.EXPENSE, "Studio XYZ", new BigDecimal("0.91")));
+
+    ReclassifyExpensesResponse res = expenseService.reclassifyTransactions(
+        userId, new ReclassifyExpensesRequest(null, null, null, false));
+
+    assertThat(res.updatedCount()).isZero();
+    verify(transactionRepository, never()).saveAll(any());
+  }
+
+  // The rows still exist unchanged when they are re-read before saving
+  private void stubLatestRows() {
+    // doAnswer, because when() would run an earlier answer and stub the wrong method
+    org.mockito.Mockito.lenient().doAnswer(inv -> {
+      java.util.Collection<UUID> ids = inv.getArgument(0);
+      return transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId).stream()
+          .filter(tx -> ids.contains(tx.getId()))
+          .toList();
+    }).when(transactionRepository).findAllById(anyCollection());
   }
 
   @Test
