@@ -803,7 +803,7 @@ class TestPhase1Regressions(unittest.TestCase):
         with self.assertRaises(ValidationError):
             MonteCarloRequest(horizonYears=1, baseCurrency="EURO")
 
-    def test_replaced_adjusted_history_preserves_older_rows(self):
+    def test_replaced_adjusted_history_keeps_older_rows_without_stale_adjustment(self):
         import sqlite3
         import pandas as pd
         from app.services import analytics_service as analytics_mod
@@ -833,7 +833,11 @@ class TestPhase1Regressions(unittest.TestCase):
             analytics_mod.AnalyticsService._build_etf_metrics("CDR.WA")
 
         dates = [row["date"] for row in repo.get_historical_prices("CDR.WA")]
-        self.assertEqual(dates, ["2015-01-05", "2024-06-03", "2024-06-04"])
+        self.assertEqual(dates, ["2024-06-03", "2024-06-04"])
+        older = conn.execute(
+            "SELECT close_price, adj_close FROM daily_price_history WHERE date = '2015-01-05'"
+        ).fetchone()
+        self.assertEqual(older, (10.0, None))
 
 
 if __name__ == "__main__":

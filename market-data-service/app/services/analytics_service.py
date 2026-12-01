@@ -327,7 +327,9 @@ class AnalyticsService:
                         )
                     ]
                     if replace_history:
-                        market_history_repo.replace_symbol_prices(sym, records, currency, preserve_older=True)
+                        market_history_repo.replace_symbol_prices(
+                            sym, records, currency, preserve_older=True, invalidate_older=True
+                        )
                     elif fetch_full_history:
                         market_history_repo.replace_symbol_prices(sym, records, currency, preserve_older=True)
                     else:
