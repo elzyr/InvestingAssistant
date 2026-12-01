@@ -61,6 +61,9 @@ export const authSlice = createSlice({
                     state.user = null;
                 }
             })
+            .addCase(logoutThunk.pending, (state) => {
+                clearAuthSession(state);
+            })
             .addCase(logoutThunk.fulfilled, (state) => {
                 clearAuthSession(state);
             })

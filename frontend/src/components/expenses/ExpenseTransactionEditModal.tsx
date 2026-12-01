@@ -13,6 +13,8 @@ import {
   resolveCategoryFlowKind,
   shouldAutoRememberRule,
 } from '../../utils/expenseFormatters.ts';
+import { getApiErrorMessage } from '../../api/baseApi.ts';
+import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { Modal } from '../common/Modal.tsx';
 
 interface ExpenseTransactionEditModalProps {
@@ -37,17 +39,21 @@ const EditForm: React.FC<EditFormProps> = ({ transaction, onClose, onSave }) => 
   const selectable = getSelectableCategoriesForAmount(transaction.amount);
 
   const [category, setCategory] = useState<ExpenseCategory>(
-    selectable.includes(transaction.category) ? transaction.category : 'OTHER_EXPENSE'
+    selectable.includes(transaction.category)
+      ? transaction.category
+      : (selectable[0] ?? 'OTHER_EXPENSE')
   );
   const [excluded, setExcluded] = useState(transaction.excluded);
   const [note, setNote] = useState(transaction.userNote ?? '');
   const [rememberRule, setRememberRule] = useState(false);
   const [applyMatching, setApplyMatching] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       const flowKind =
         category === transaction.category &&
@@ -63,6 +69,8 @@ const EditForm: React.FC<EditFormProps> = ({ transaction, onClose, onSave }) => 
         applyToMatching: applyMatching,
       });
       onClose();
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'expenses.errors.updateFailed'));
     } finally {
       setSaving(false);
     }
@@ -70,6 +78,7 @@ const EditForm: React.FC<EditFormProps> = ({ transaction, onClose, onSave }) => 
 
   return (
     <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
+      <ErrorBanner error={error} />
       <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-400 break-words">
         {transaction.rawDescription}
       </div>

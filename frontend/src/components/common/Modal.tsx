@@ -24,6 +24,7 @@ const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const openModalStack: symbol[] = [];
+let bodyOverflowBeforeModals = '';
 
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
@@ -50,10 +51,10 @@ export const Modal: React.FC<ModalProps> = ({
     if (!isOpen) return;
 
     const modalId = Symbol('modal');
+    if (openModalStack.length === 0) bodyOverflowBeforeModals = document.body.style.overflow;
     openModalStack.push(modalId);
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const panel = panelRef.current;
@@ -93,8 +94,9 @@ export const Modal: React.FC<ModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      openModalStack.splice(openModalStack.indexOf(modalId), 1);
-      document.body.style.overflow = previousOverflow;
+      const idx = openModalStack.indexOf(modalId);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      if (openModalStack.length === 0) document.body.style.overflow = bodyOverflowBeforeModals;
       previousFocus?.focus?.();
     };
   }, [isOpen]);

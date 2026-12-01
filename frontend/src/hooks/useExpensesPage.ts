@@ -37,9 +37,12 @@ const EMPTY_STATEMENTS: StatementSummaryResponse[] = [];
 const EMPTY_RULES: MerchantRuleResponse[] = [];
 const EXPENSE_TAGS = ['ExpenseStatus', 'ExpenseStatements', 'ExpenseRules', 'ExpenseAnalytics'] as const;
 
-function firstQueryError(queries: { isError: boolean; error?: unknown }[]): string | null {
+function firstQueryError(queries: { isError: boolean; error?: unknown }[]) {
   const failed = queries.find((q) => q.isError);
-  return failed ? getApiErrorMessage(failed.error, 'expenses.errors.loadFailed') : null;
+  return {
+    message: failed ? getApiErrorMessage(failed.error, 'expenses.errors.loadFailed') : null,
+    occurrence: failed?.error,
+  };
 }
 
 export function useExpensesPage() {
@@ -119,9 +122,8 @@ export function useExpensesPage() {
   );
   const analytics = analyticsQuery.data ?? null;
 
-  const [queryError, dismissQueryError] = useDismissibleError(
-    firstQueryError([statusQuery, statementsQuery, rulesQuery, trendQuery, analyticsQuery])
-  );
+  const queryFailure = firstQueryError([statusQuery, statementsQuery, rulesQuery, trendQuery, analyticsQuery]);
+  const [queryError, dismissQueryError] = useDismissibleError(queryFailure.message, queryFailure.occurrence);
   const error = actionError ?? queryError;
   const dismissError = useCallback(() => {
     setActionError(null);
@@ -194,12 +196,7 @@ export function useExpensesPage() {
     transactionId: string,
     payload: UpdateExpenseTransactionRequest
   ) => {
-    try {
-      await updateTransaction({ transactionId, payload }).unwrap();
-    } catch (err) {
-      setActionError(getApiErrorMessage(err, 'expenses.errors.updateFailed'));
-      throw err;
-    }
+    await updateTransaction({ transactionId, payload }).unwrap();
   };
 
   const removeStatement = async (id: string) => {

@@ -17,13 +17,6 @@ export const instrumentService = {
     return response.data;
   },
 
-  async getInstrumentsByIds(ids: string[]): Promise<InstrumentResponse[]> {
-    const response = await apiClient.get<InstrumentResponse[]>('/api/instruments', {
-      params: { ids: ids.join(',') },
-    });
-    return response.data;
-  },
-
   async discoverInstruments(
     search?: string,
     type?: InstrumentType,

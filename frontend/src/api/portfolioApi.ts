@@ -1,5 +1,4 @@
-import { baseApi, getApiErrorMessage } from './baseApi.ts';
-import { instrumentService } from '../services/instrument.service.ts';
+import { baseApi, type ApiError } from './baseApi.ts';
 import type {
   CreatePortfolioRequest,
   CreateTransactionRequest,
@@ -61,16 +60,21 @@ export const portfolioApi = baseApi.injectEndpoints({
       providesTags: (_r, _e, portfolioId) => [{ type: 'Transactions', id: portfolioId }],
     }),
     getInstrumentsByIds: build.query<InstrumentResponse[], string[]>({
-      queryFn: async (ids) => {
-        try {
-          const batches: Promise<InstrumentResponse[]>[] = [];
-          for (let i = 0; i < ids.length; i += INSTRUMENT_ID_BATCH) {
-            batches.push(instrumentService.getInstrumentsByIds(ids.slice(i, i + INSTRUMENT_ID_BATCH)));
-          }
-          return { data: (await Promise.all(batches)).flat() };
-        } catch (error: unknown) {
-          return { error: { message: getApiErrorMessage(error, 'errors.generalError') } };
+      queryFn: async (ids, _api, _extra, baseQuery) => {
+        const batches = [];
+        for (let i = 0; i < ids.length; i += INSTRUMENT_ID_BATCH) {
+          batches.push(
+            baseQuery({
+              url: '/api/instruments',
+              params: { ids: ids.slice(i, i + INSTRUMENT_ID_BATCH).join(',') },
+              errorKey: 'errors.generalError',
+            })
+          );
         }
+        const results = await Promise.all(batches);
+        const failed = results.find((r) => r.error);
+        if (failed?.error) return { error: failed.error as ApiError };
+        return { data: results.flatMap((r) => r.data as InstrumentResponse[]) };
       },
       providesTags: ['Instruments'],
     }),
@@ -95,11 +99,14 @@ export const portfolioApi = baseApi.injectEndpoints({
         data: { holdings, baseCurrency },
         errorKey: 'errors.generalError',
       }),
-      serializeQueryArgs: ({ queryArgs: { portfolioId, baseCurrency, holdings } }) =>
-        `${portfolioId}|${baseCurrency}|${holdings
-          .map((h) => `${h.symbol}:${Math.round(h.value ?? 0)}`)
+      serializeQueryArgs: ({ endpointName, queryArgs: { portfolioId, baseCurrency, holdings } }) => {
+        const total = holdings.reduce((sum, h) => sum + (h.value ?? 0), 0) || 1;
+        const weights = holdings
+          .map((h) => `${h.symbol}:${Math.round(((h.value ?? 0) / total) * 1000)}`)
           .sort()
-          .join('|')}`,
+          .join('|');
+        return `${endpointName}|${portfolioId}|${baseCurrency}|${weights}`;
+      },
       providesTags: (_r, _e, { portfolioId }) => [{ type: 'PortfolioStats', id: portfolioId }],
     }),
     getProjection: build.query<

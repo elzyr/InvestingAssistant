@@ -36,6 +36,29 @@ describe('Modal', () => {
     expect(last).toHaveFocus()
   })
 
+  it('keeps the page scroll locked until the last stacked modal closes', () => {
+    document.body.style.overflow = 'auto'
+    const tree = (outerOpen: boolean, innerOpen: boolean) => (
+      <>
+        <Modal isOpen={outerOpen} onClose={() => {}} title="Outer">
+          <p>outer</p>
+        </Modal>
+        <Modal isOpen={innerOpen} onClose={() => {}} title="Inner">
+          <p>inner</p>
+        </Modal>
+      </>
+    )
+    const { rerender } = render(tree(true, false))
+    rerender(tree(true, true))
+
+    rerender(tree(false, true))
+    expect(document.body.style.overflow).toBe('hidden')
+
+    rerender(tree(false, false))
+    expect(document.body.style.overflow).toBe('auto')
+    document.body.style.overflow = ''
+  })
+
   it('renders nothing when closed', () => {
     render(
       <Modal isOpen={false} onClose={() => {}} title="Hidden">
