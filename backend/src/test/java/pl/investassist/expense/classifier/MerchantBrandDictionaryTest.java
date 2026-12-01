@@ -41,6 +41,8 @@ class MerchantBrandDictionaryTest {
     assertRejected(json("[" + valid.replace("GROCERIES", "UNKNOWN") + "]"));
     assertRejected(json("[" + valid.replace("\"A\"", "\"\"") + "]"));
     assertRejected(json("[" + valid.replace("[\"a\"]", "[]") + "]"));
+    assertRejected(json("[" + valid.replace("[\"a\"]", "[\"Abc\"]") + "]"));
+    assertRejected(json("[" + valid.replace("[\"a\"]", "[\"żabka\"]") + "]"));
   }
 
   private static InputStream json(String content) {

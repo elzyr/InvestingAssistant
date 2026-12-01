@@ -1,6 +1,5 @@
 package pl.investassist.expense.parser;
 
-import static pl.investassist.expense.parser.PdfLayoutStatementParser.parseText;
 import static pl.investassist.expense.parser.StatementMetadataExtractor.buildParsedStatement;
 import static pl.investassist.expense.parser.StatementMetadataExtractor.detectProfile;
 import static pl.investassist.expense.parser.StatementMetadataExtractor.extractCsvMetadata;
@@ -30,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import pl.investassist.expense.enums.BankProfile;
@@ -43,17 +43,17 @@ final class CsvStatementParser {
 
   private CsvStatementParser() {}
 
-  static ParsedStatement parseCsv(byte[] csvBytes, BankProfile profileHint) {
+  static Optional<ParsedStatement> parseCsv(byte[] csvBytes, BankProfile profileHint) {
     if (csvBytes == null || csvBytes.length == 0) {
-      return new ParsedStatement(
-          resolveHintOrGeneric(profileHint), "PLN", null, null, null, null, List.of(), List.of());
+      return Optional.of(new ParsedStatement(
+          resolveHintOrGeneric(profileHint), "PLN", null, null, null, null, List.of(), List.of()));
     }
     String text = decodeCsvBytes(csvBytes);
     String[] rawLines = text.split("\\r?\\n", -1);
 
     HeaderInfo headerInfo = findCsvHeader(rawLines);
     if (headerInfo == null) {
-      return parseText(text, profileHint);
+      return Optional.empty();
     }
     Metadata meta = extractCsvMetadata(rawLines, headerInfo.lineIndex);
 
@@ -79,7 +79,8 @@ final class CsvStatementParser {
           headerInfo, dataRows, meta.currency(), rows, runningBalances, warnings);
     }
 
-    return buildParsedStatement(profile, meta, rows, runningBalances, allHaveRunningBalance, warnings);
+    return Optional.of(
+        buildParsedStatement(profile, meta, rows, runningBalances, allHaveRunningBalance, warnings));
   }
 
   private static boolean hasRevolutSchema(Map<String, Integer> colIdx) {
@@ -324,7 +325,7 @@ final class CsvStatementParser {
     return out.toString();
   }
 
-  private static String decodeCsvBytes(byte[] bytes) {
+  static String decodeCsvBytes(byte[] bytes) {
     int offset = 0;
     if (bytes.length >= 3
         && (bytes[0] & 0xFF) == 0xEF
