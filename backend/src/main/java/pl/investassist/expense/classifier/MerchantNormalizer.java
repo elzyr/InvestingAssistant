@@ -353,8 +353,8 @@ public class MerchantNormalizer {
     for (CanonicalBrand brand : brands) {
       if (brand == null || isBlank(brand.key) || isBlank(brand.display) || brand.category == null
           || brand.patterns == null || brand.patterns.isEmpty()
-          || brand.patterns.stream().anyMatch(MerchantNormalizer::isBlank)) {
-        throw new IllegalStateException("Incomplete brand entry: " + brand);
+          || brand.patterns.stream().anyMatch(p -> isBlank(p) || !p.equals(ExpenseSupport.toAsciiLower(p)))) {
+        throw new IllegalStateException("Invalid brand entry: " + brand);
       }
       if (!keys.add(brand.key)) {
         throw new IllegalStateException("Duplicate brand key: " + brand.key);

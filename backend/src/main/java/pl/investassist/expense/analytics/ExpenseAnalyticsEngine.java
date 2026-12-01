@@ -1,7 +1,10 @@
 package pl.investassist.expense.analytics;
 
+import static pl.investassist.expense.analytics.AnalyticsSupport.isFixedCategory;
+import static pl.investassist.expense.analytics.AnalyticsSupport.pct;
+import static pl.investassist.expense.analytics.AnalyticsSupport.safeLower;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -20,8 +23,6 @@ import pl.investassist.expense.enums.ExpenseCategory;
 
 @Component
 public class ExpenseAnalyticsEngine {
-
-  static final BigDecimal HUNDRED = new BigDecimal("100");
 
   public ExpenseAnalyticsResult analyze(
       List<AnalyticsTransaction> periodTransactions,
@@ -230,20 +231,5 @@ public class ExpenseAnalyticsEngine {
     }
     long months = ChronoUnit.MONTHS.between(YearMonth.from(start), YearMonth.from(end)) + 1;
     return (int) Math.max(1L, months);
-  }
-
-  static BigDecimal pct(BigDecimal part, BigDecimal whole) {
-    return part.multiply(HUNDRED).divide(whole, 2, RoundingMode.HALF_UP);
-  }
-
-  static boolean isFixedCategory(ExpenseCategory category) {
-    return category == ExpenseCategory.HOUSING
-        || category == ExpenseCategory.UTILITIES
-        || category == ExpenseCategory.TELECOM
-        || category == ExpenseCategory.SUBSCRIPTIONS;
-  }
-
-  static String safeLower(String s) {
-    return s != null ? s.trim().toLowerCase(Locale.ROOT) : "";
   }
 }

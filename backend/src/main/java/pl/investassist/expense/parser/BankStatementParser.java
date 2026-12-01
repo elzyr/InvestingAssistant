@@ -9,7 +9,9 @@ import pl.investassist.expense.enums.BankProfile;
 public class BankStatementParser {
 
   public ParsedStatement parseCsv(byte[] csvBytes, BankProfile profileHint) {
-    return CsvStatementParser.parseCsv(csvBytes, profileHint);
+    return CsvStatementParser.parseCsv(csvBytes, profileHint).orElseGet(
+        () -> PdfLayoutStatementParser.parseText(
+            CsvStatementParser.decodeCsvBytes(csvBytes), profileHint));
   }
 
   public ParsedStatement parseText(String extractedText, BankProfile profileHint) {

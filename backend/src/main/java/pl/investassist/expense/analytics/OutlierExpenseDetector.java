@@ -1,7 +1,7 @@
 package pl.investassist.expense.analytics;
 
-import static pl.investassist.expense.analytics.ExpenseAnalyticsEngine.isFixedCategory;
-import static pl.investassist.expense.analytics.ExpenseAnalyticsEngine.safeLower;
+import static pl.investassist.expense.analytics.AnalyticsSupport.isFixedCategory;
+import static pl.investassist.expense.analytics.AnalyticsSupport.safeLower;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
