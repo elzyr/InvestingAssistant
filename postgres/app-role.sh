@@ -35,7 +35,7 @@ SELECT format('ALTER SEQUENCE %I.%I OWNER TO %I', schemaname, sequencename,
 FROM pg_sequences WHERE schemaname IN ('public', 'market_data') \gexec
 REVOKE ALL ON SCHEMA public FROM PUBLIC, :"market_user";
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM :"market_user";
-REVOKE ALL ON SCHEMA market_data FROM :"app_user";
+REVOKE ALL ON SCHEMA market_data FROM PUBLIC, :"app_user";
 REVOKE ALL ON ALL TABLES IN SCHEMA market_data FROM :"app_user";
 -- Flyway V2 looks up a table in this schema
 GRANT USAGE ON SCHEMA market_data TO :"app_user";

@@ -11,6 +11,10 @@ _MIGRATABLE_REAL_COLUMNS = {
 }
 
 
+def _table_prefix(schema: str, is_postgres: bool) -> str:
+    return f"{schema}." if is_postgres else ""
+
+
 def _add_column(cursor: Any, schema: str, is_postgres: bool, table: str, column: str, column_type: str) -> None:
     if is_postgres:
         cursor.execute(f"ALTER TABLE {schema}.{table} ADD COLUMN IF NOT EXISTS {column} {column_type};")
@@ -23,8 +27,9 @@ def _add_column(cursor: Any, schema: str, is_postgres: bool, table: str, column:
 def _create_base_tables(cursor: Any, schema: str, is_postgres: bool) -> None:
     vol_type = "BIGINT" if is_postgres else "INTEGER"
     float_type = "DOUBLE PRECISION" if is_postgres else "REAL"
+    prefix = _table_prefix(schema, is_postgres)
     cursor.execute(f"""
-        CREATE TABLE IF NOT EXISTS daily_price_history (
+        CREATE TABLE IF NOT EXISTS {prefix}daily_price_history (
             symbol TEXT,
             date TEXT,
             close_price {float_type},
@@ -35,7 +40,7 @@ def _create_base_tables(cursor: Any, schema: str, is_postgres: bool) -> None:
         );
     """)
     cursor.execute(f"""
-        CREATE TABLE IF NOT EXISTS etf_profile_metrics (
+        CREATE TABLE IF NOT EXISTS {prefix}etf_profile_metrics (
             symbol TEXT PRIMARY KEY,
             ter {float_type},
             trailing_pe {float_type},
@@ -46,7 +51,7 @@ def _create_base_tables(cursor: Any, schema: str, is_postgres: bool) -> None:
         );
     """)
     cursor.execute(f"""
-        CREATE TABLE IF NOT EXISTS macro_cpi (
+        CREATE TABLE IF NOT EXISTS {prefix}macro_cpi (
             year INTEGER,
             month INTEGER,
             rate {float_type},
@@ -89,10 +94,11 @@ def apply_migrations(cursor: Any, schema: str, is_postgres: bool) -> None:
         cursor.execute("SELECT 1 FROM pg_namespace WHERE nspname = %s", (schema,))
         if not cursor.fetchone():
             cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {schema};")
+    versions_table = f"{_table_prefix(schema, is_postgres)}schema_migrations"
     cursor.execute(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+        f"CREATE TABLE IF NOT EXISTS {versions_table} (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
     )
-    cursor.execute("SELECT version FROM schema_migrations")
+    cursor.execute(f"SELECT version FROM {versions_table}")
     applied = {row[0] for row in cursor.fetchall() or ()}
     placeholder = "%s" if is_postgres else "?"
     for version, migrate in MIGRATIONS:
@@ -101,6 +107,6 @@ def apply_migrations(cursor: Any, schema: str, is_postgres: bool) -> None:
         migrate(cursor, schema, is_postgres)
         applied_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         cursor.execute(
-            f"INSERT INTO schema_migrations (version, applied_at) VALUES ({placeholder}, {placeholder})",
+            f"INSERT INTO {versions_table} (version, applied_at) VALUES ({placeholder}, {placeholder})",
             (version, applied_at),
         )

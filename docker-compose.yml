@@ -166,6 +166,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      market-data-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q -T 2 http://127.0.0.1:8080/ || exit 1"]
       interval: 15s
