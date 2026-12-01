@@ -55,10 +55,13 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
   const defaultPortfolioName = t('common.defaultPortfolioName');
   const canCreateDefault = createDefault.isUninitialized;
   useEffect(() => {
-    if (!portfoliosQuery.isSuccess || portfolios.length > 0 || !canCreateDefault) return;
+    if (!portfoliosQuery.isSuccess || portfoliosQuery.isFetching || portfolios.length > 0 || !canCreateDefault) {
+      return;
+    }
     void createPortfolio({ name: defaultPortfolioName, baseCurrency: userBaseCurrency });
   }, [
     portfoliosQuery.isSuccess,
+    portfoliosQuery.isFetching,
     portfolios.length,
     canCreateDefault,
     createPortfolio,
