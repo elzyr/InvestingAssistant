@@ -1318,6 +1318,66 @@ class ExpenseServiceTest {
   }
 
   @Test
+  void reclassifyTransactions_skipsOnlyTheRowThatFailsItsVersionCheck() {
+    stubUserPln();
+    llmPort.enabled = true;
+    org.springframework.transaction.PlatformTransactionManager txManager =
+        org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+    when(txManager.getTransaction(any()))
+        .thenAnswer(inv -> new org.springframework.transaction.support.SimpleTransactionStatus());
+    ExpenseService transactional = new ExpenseService(
+        userRepository, statementRepository, transactionRepository, ruleRepository,
+        new StatementIngestionService(), new TransactionFingerprinter(),
+        new ExpenseClassifier(new MerchantNormalizer(), new PiiScrubber(), llmPort),
+        new ExpenseAnalyticsEngine(), llmPort, marketDataPort, txManager);
+
+    List<ExpenseTransaction> rows = new java.util.ArrayList<>();
+    Map<String, LlmCategorySuggestion> suggestions = new java.util.HashMap<>();
+    for (String name : List.of("alpha", "beta")) {
+      UUID id = UUID.randomUUID();
+      ExpenseTransaction tx = entityTx(
+          id, userId, LocalDate.of(2026, 10, 9), "unknown_" + name, name, name + " studio",
+          "-120.00", FlowKind.EXPENSE, ExpenseCategory.OTHER_EXPENSE);
+      tx.setRawDescription("STUDIO " + name.toUpperCase() + " XYZ");
+      tx.setClassificationSource(ClassificationSource.FALLBACK);
+      rows.add(tx);
+      suggestions.put(id.toString(), new LlmCategorySuggestion(
+          ExpenseCategory.BEAUTY_CARE, FlowKind.EXPENSE, name, new BigDecimal("0.91")));
+    }
+    llmPort.suggestions = suggestions;
+    when(ruleRepository.findAllByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+    when(transactionRepository.findAllByUserIdOrderByTxDateDescCreatedAtDesc(userId)).thenReturn(rows);
+    when(transactionRepository.save(rows.get(0)))
+        .thenThrow(new org.springframework.dao.OptimisticLockingFailureException("stale"));
+
+    ReclassifyExpensesResponse res = transactional.reclassifyTransactions(
+        userId, new ReclassifyExpensesRequest(null, null, null, false));
+
+    assertThat(res.updatedCount()).isEqualTo(1);
+    verify(transactionRepository).save(rows.get(1));
+    verify(txManager).rollback(any());
+  }
+
+  @Test
+  void commitStatementRequest_limitsTransactionCountAndDescriptionLength() {
+    CommitTransactionItem tooLong = new CommitTransactionItem(
+        LocalDate.of(2026, 10, 8), null, "x".repeat(2001), "shop", "Shop", null,
+        new BigDecimal("-1.00"), "PLN", new BigDecimal("-1.00"), "PLN", BigDecimal.ONE, false,
+        FlowKind.EXPENSE, ExpenseCategory.GROCERIES, ClassificationSource.RULE_ENGINE, BigDecimal.ONE,
+        "fp", false, false, null);
+    CommitStatementRequest request = new CommitStatementRequest(
+        "a.csv", "hash", StatementFormat.CSV, BankProfile.GENERIC, null, "PLN",
+        null, null, null, null, null, null, ReconciliationStatus.UNAVAILABLE, null,
+        java.util.Collections.nCopies(5001, tooLong));
+
+    try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+      assertThat(factory.getValidator().validate(request))
+          .extracting(violation -> violation.getPropertyPath().toString())
+          .contains("transactions", "transactions[0].rawDescription");
+    }
+  }
+
+  @Test
   void commitStatement_rejectsMismatchedBaseAmountOrNonPositiveFxRateAndIsIdempotentOnDuplicate() {
     org.mockito.Mockito.lenient().when(statementRepository.save(any(ExpenseStatement.class))).thenAnswer(inv -> {
       ExpenseStatement st = inv.getArgument(0);

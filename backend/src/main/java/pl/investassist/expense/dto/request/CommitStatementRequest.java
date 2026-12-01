@@ -26,4 +26,4 @@ public record CommitStatementRequest(
     BigDecimal calculatedOutflows,
     @NotNull ReconciliationStatus reconciliationStatus,
     BigDecimal reconciliationDelta,
-    @NotNull List<@Valid CommitTransactionItem> transactions) {}
+    @NotNull @Size(max = 5000) List<@Valid CommitTransactionItem> transactions) {}

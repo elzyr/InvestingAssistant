@@ -38,7 +38,10 @@ public class CacheConfig implements CachingConfigurer {
     BasicPolymorphicTypeValidator ptv =
         BasicPolymorphicTypeValidator.builder()
             .allowIfSubType("pl.investassist.")
-            .allowIfSubType("java.")
+            .allowIfSubType("java.util.")
+            .allowIfSubType("java.math.")
+            .allowIfSubType("java.time.")
+            .allowIfSubType("java.lang.")
             .build();
     return GenericJacksonJsonRedisSerializer.builder()
         .enableSpringCacheNullValueSupport()

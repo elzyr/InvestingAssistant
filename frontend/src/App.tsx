@@ -6,6 +6,7 @@ import { checkAuthThunk } from './store/thunks/auth.thunk.ts';
 
 import { ProtectedRoute } from './routes/ProtectedRoute.tsx';
 import { AppLayout } from './components/layout/AppLayout.tsx';
+import { ErrorBoundary } from './components/common/ErrorBoundary.tsx';
 
 const LoginPage = lazy(() => import('./pages/LoginPage.tsx').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage.tsx').then((m) => ({ default: m.RegisterPage })));
@@ -22,22 +23,24 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">{i18n.t('common.loading')}</div>}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+      <ErrorBoundary>
+        <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">{i18n.t('common.loading')}</div>}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
 
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/reports" element={<MonthlyReportsPage />} />
-              <Route path="/expenses" element={<ExpensesPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/reports" element={<MonthlyReportsPage />} />
+                <Route path="/expenses" element={<ExpensesPage />} />
+              </Route>
             </Route>
-          </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

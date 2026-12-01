@@ -129,11 +129,6 @@ export const DashboardPage = () => {
       ? roundOneDecimal(empiricalStats.weightedReturn * 100)
       : null;
 
-  const expectedEtfReturn =
-    userEtfReturnOverride && userEtfReturnOverride.portfolioId === activePortfolioId
-      ? userEtfReturnOverride.value
-      : defaultExpectedEtfReturn;
-
   const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
 
   const defaultDca = useMemo(
@@ -167,6 +162,8 @@ export const DashboardPage = () => {
     userEtfReturnOverride && userEtfReturnOverride.portfolioId === activePortfolioId
       ? userEtfReturnOverride.value
       : null;
+
+  const expectedEtfReturn = userEtfReturnVal ?? defaultExpectedEtfReturn;
 
   useEffect(() => {
     const horizonYears = horizonToYears(projectionHorizon);

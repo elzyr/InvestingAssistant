@@ -6,6 +6,7 @@ export interface HoldingItem {
 
 export interface PortfolioStatsRequest {
   holdings: HoldingItem[];
+  baseCurrency?: string;
 }
 
 export interface InstrumentMetric {

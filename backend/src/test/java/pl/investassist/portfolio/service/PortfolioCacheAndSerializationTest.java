@@ -144,16 +144,18 @@ class PortfolioCacheAndSerializationTest {
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(valueOps.increment(expectedKey)).thenReturn(1L, 3L).thenThrow(new RuntimeException("Redis timeout"));
+        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
+                .thenReturn(1L, 3L)
+                .thenThrow(new RuntimeException("Redis timeout"));
         when(valueOps.get(expectedKey)).thenReturn("3");
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
         service.evictPortfolio(portfolioId);
-        verify(redisTemplate, times(1)).expire(expectedKey, java.time.Duration.ofHours(24));
+        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("1"), eq("86400"));
         assertThat(service.isCacheEnabled(portfolioId)).isTrue();
 
         service.evictPortfolio(portfolioId);
-        verify(redisTemplate, times(2)).expire(expectedKey, java.time.Duration.ofHours(24));
+        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("2"), eq("86400"));
         assertThat(service.versionOf(portfolioId)).isEqualTo("3");
 
         service.evictPortfolio(portfolioId);
@@ -169,7 +171,8 @@ class PortfolioCacheAndSerializationTest {
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(valueOps.increment(expectedKey)).thenReturn(5L);
+        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
+                .thenReturn(5L);
         when(valueOps.get(expectedKey)).thenReturn("1");
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
@@ -186,10 +189,8 @@ class PortfolioCacheAndSerializationTest {
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(valueOps.increment(expectedKey))
-                .thenThrow(new RuntimeException("Redis connection lost"))
-                .thenReturn(1L);
         when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
+                .thenThrow(new RuntimeException("Redis connection lost"))
                 .thenReturn(2L);
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
@@ -197,8 +198,7 @@ class PortfolioCacheAndSerializationTest {
         assertThat(service.versionOf(portfolioId)).isEqualTo("1");
 
         service.evictPortfolio(portfolioId);
-        verify(valueOps, org.mockito.Mockito.never()).set(any(), any(), any(java.time.Duration.class));
-        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any());
+        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("2"), eq("86400"));
         when(valueOps.get(expectedKey)).thenReturn("2");
         assertThat(service.versionOf(portfolioId)).isEqualTo("2");
     }
@@ -631,25 +631,43 @@ class PortfolioCacheAndSerializationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void evictPortfolio_recoversStaleRedisVersionAtomicallyViaLuaScript() {
-        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+    void projectionReadsValuationThroughProxyAndSendsPortfolioBaseCurrency() {
+        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
+        org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable(any())).thenReturn(proxy);
+        Portfolio portfolio = samplePortfolio(UUID.randomUUID());
+        portfolio.setBaseCurrency(Currency.EUR);
+        when(proxy.getValuation(portfolio, TaxMode.NETTO)).thenReturn(
+                new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
+                        portfolio.getId(), "EUR", TaxMode.NETTO, null, List.of(), null));
+        PortfolioAnalyticsService service = new PortfolioAnalyticsService(
+                mock(TransactionRepository.class), mock(InstrumentRepository.class), marketDataPort,
+                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class), provider);
 
-        UUID portfolioId = UUID.randomUUID();
-        String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(valueOps.increment(expectedKey))
-                .thenThrow(new RuntimeException("Redis connection lost"))
-                .thenReturn(1L);
-        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), any(List.class), any(), any()))
-                .thenReturn(2L);
+        service.getProjection(portfolio, mock(pl.investassist.portfolio.dto.request.ProjectionRequest.class,
+                invocation -> switch (invocation.getMethod().getName()) {
+                    case "effectiveTaxMode" -> TaxMode.NETTO;
+                    default -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
+                }));
 
-        PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
-        service.evictPortfolio(portfolioId);
-        service.evictPortfolio(portfolioId);
+        ArgumentCaptor<MarketDataPort.MonteCarloRequest> request =
+                ArgumentCaptor.forClass(MarketDataPort.MonteCarloRequest.class);
+        verify(marketDataPort).runMonteCarlo(request.capture());
+        assertThat(request.getValue().baseCurrency()).isEqualTo("EUR");
+        verify(proxy).getValuation(portfolio, TaxMode.NETTO);
+    }
 
-        verify(valueOps, org.mockito.Mockito.never()).set(any(), any(), any(java.time.Duration.class));
-        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any());
+    @Test
+    void valuationWithUnavailableCpiIsDegraded() {
+        var position = mock(
+                pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto.class);
+        when(position.isCpiUnavailable()).thenReturn(true);
+
+        assertThat(new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
+                UUID.randomUUID(), "PLN", TaxMode.NETTO, null, List.of(position), null).isDegraded()).isTrue();
     }
 
     @Configuration
