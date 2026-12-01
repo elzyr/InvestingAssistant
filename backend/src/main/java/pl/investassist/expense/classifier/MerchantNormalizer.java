@@ -1,15 +1,21 @@
 package pl.investassist.expense.classifier;
 
-import java.util.LinkedHashMap;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import pl.investassist.expense.ExpenseSupport;
 import pl.investassist.expense.enums.ExpenseCategory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class MerchantNormalizer {
@@ -104,7 +110,13 @@ public class MerchantNormalizer {
   private static final Set<String> GATEWAY_KEYS = Set.of(
       "payu", "przelewy24", "tpay", "autopay", "paypal", "blik", "apple", "stripe", "klarna");
 
-  private static final List<CanonicalBrand> CANONICAL_BRANDS = buildCanonicalBrands();
+  private static final String BRANDS_RESOURCE = "/expense/merchant-brands.json";
+
+  private static final List<CanonicalBrand> CANONICAL_BRANDS =
+      readBrands(MerchantNormalizer.class.getResourceAsStream(BRANDS_RESOURCE));
+
+  private static final Map<String, ExpenseCategory> CATEGORY_BY_BRAND_KEY = CANONICAL_BRANDS.stream()
+      .collect(Collectors.toUnmodifiableMap(CanonicalBrand::key, CanonicalBrand::category));
 
   public static boolean isGatewayKey(String key) {
     return key != null && GATEWAY_KEYS.contains(key.trim().toLowerCase(Locale.ROOT));
@@ -187,12 +199,7 @@ public class MerchantNormalizer {
     if (merchantKey == null || merchantKey.isBlank()) {
       return null;
     }
-    for (CanonicalBrand brand : CANONICAL_BRANDS) {
-      if (brand.key.equals(merchantKey)) {
-        return brand.category;
-      }
-    }
-    return null;
+    return CATEGORY_BY_BRAND_KEY.get(merchantKey);
   }
 
   private static String stripNoise(String asciiLower) {
@@ -329,278 +336,39 @@ public class MerchantNormalizer {
     return false;
   }
 
-  private static List<CanonicalBrand> buildCanonicalBrands() {
-    Map<String, CanonicalBrand> brands = new LinkedHashMap<>();
-    add(brands, "biedronka", "Biedronka", ExpenseCategory.GROCERIES,
-        "biedronka", "jmp", "jeronimo martins");
-    add(brands, "lidl", "Lidl", ExpenseCategory.GROCERIES, "lidl");
-    add(brands, "zabka", "Żabka", ExpenseCategory.GROCERIES, "zabka");
-    add(brands, "dino", "Dino", ExpenseCategory.GROCERIES, "dino market", "dino polska", "dino");
-    add(brands, "kaufland", "Kaufland", ExpenseCategory.GROCERIES, "kaufland");
-    add(brands, "auchan", "Auchan", ExpenseCategory.GROCERIES, "auchan");
-    add(brands, "carrefour", "Carrefour", ExpenseCategory.GROCERIES, "carrefour");
-    add(brands, "netto", "Netto", ExpenseCategory.GROCERIES, "netto");
-    add(brands, "stokrotka", "Stokrotka", ExpenseCategory.GROCERIES, "stokrotka");
-    add(brands, "lewiatan", "Lewiatan", ExpenseCategory.GROCERIES, "lewiatan");
-    add(brands, "intermarche", "Intermarché", ExpenseCategory.GROCERIES, "intermarche");
-    add(brands, "polomarket", "POLOmarket", ExpenseCategory.GROCERIES, "polomarket");
-    add(brands, "aldi", "Aldi", ExpenseCategory.GROCERIES, "aldi");
-    add(brands, "delikatesy_centrum", "Delikatesy Centrum", ExpenseCategory.GROCERIES, "delikatesy centrum");
-    add(brands, "frisco", "Frisco", ExpenseCategory.GROCERIES, "frisco");
-    add(brands, "leclerc", "E.Leclerc", ExpenseCategory.GROCERIES, "e.leclerc", "leclerc");
-    add(brands, "makro", "Makro", ExpenseCategory.GROCERIES, "makro");
-    add(brands, "selgros", "Selgros", ExpenseCategory.GROCERIES, "selgros");
-    add(brands, "spolem", "Społem", ExpenseCategory.GROCERIES, "spolem");
-    add(brands, "spar", "Spar", ExpenseCategory.GROCERIES, "spar");
-    add(brands, "dealz", "Dealz", ExpenseCategory.GROCERIES, "dealz");
-    add(brands, "groszek", "Groszek", ExpenseCategory.GROCERIES, "groszek");
-    add(brands, "putka", "Piekarnia Putka", ExpenseCategory.GROCERIES, "putka");
-    add(brands, "grzybki", "Piekarnia Grzybki", ExpenseCategory.GROCERIES, "piekarnia grzybki");
-    add(brands, "rewe", "REWE", ExpenseCategory.GROCERIES, "rewe");
-    add(brands, "edeka", "EDEKA", ExpenseCategory.GROCERIES, "edeka");
-    add(brands, "tesco", "Tesco", ExpenseCategory.GROCERIES, "tesco");
-
-    add(brands, "mcdonalds", "McDonald's", ExpenseCategory.DINING, "mcdonald", "mcdonalds");
-    add(brands, "kfc", "KFC", ExpenseCategory.DINING, "kfc", "amrest kfc");
-    add(brands, "burger_king", "Burger King", ExpenseCategory.DINING, "burger king");
-    add(brands, "subway", "Subway", ExpenseCategory.DINING, "subway");
-    add(brands, "pizza_hut", "Pizza Hut", ExpenseCategory.DINING, "pizza hut");
-    add(brands, "dominos", "Domino's Pizza", ExpenseCategory.DINING, "domino s", "dominos");
-    add(brands, "starbucks", "Starbucks", ExpenseCategory.DINING, "starbucks");
-    add(brands, "costa_coffee", "Costa Coffee", ExpenseCategory.DINING, "costa coffee");
-    add(brands, "green_caffe_nero", "Green Caffè Nero", ExpenseCategory.DINING, "green caffe nero", "caffe nero");
-    add(brands, "etno_cafe", "Etno Cafe", ExpenseCategory.DINING, "etno cafe");
-    add(brands, "max_burgers", "Max Burgers", ExpenseCategory.DINING, "max burgers");
-    add(brands, "pasibus", "Pasibus", ExpenseCategory.DINING, "pasibus");
-    add(brands, "north_fish", "North Fish", ExpenseCategory.DINING, "north fish");
-    add(brands, "sphinx", "Sphinx", ExpenseCategory.DINING, "sphinx");
-    add(brands, "da_grasso", "Da Grasso", ExpenseCategory.DINING, "da grasso");
-    add(brands, "wolt", "Wolt", ExpenseCategory.DINING, "wolt");
-    add(brands, "glovo", "Glovo", ExpenseCategory.DINING, "glovo");
-    add(brands, "uber_eats", "Uber Eats", ExpenseCategory.DINING, "uber eats", "ubereats");
-    add(brands, "pyszne", "Pyszne.pl", ExpenseCategory.DINING, "pyszne");
-    add(brands, "bolt_food", "Bolt Food", ExpenseCategory.DINING, "bolt food");
-
-    add(brands, "tauron", "Tauron", ExpenseCategory.UTILITIES, "tauron");
-    add(brands, "pge", "PGE", ExpenseCategory.UTILITIES, "pge obrot", "pge dystrybucja", "pge");
-    add(brands, "enea", "Enea", ExpenseCategory.UTILITIES, "enea");
-    add(brands, "energa", "Energa", ExpenseCategory.UTILITIES, "energa");
-    add(brands, "eon", "E.ON", ExpenseCategory.UTILITIES, "e.on", "eon polska", "innogy");
-    add(brands, "pgnig", "PGNiG", ExpenseCategory.UTILITIES, "pgnig", "orlen gaz");
-    add(brands, "veolia", "Veolia", ExpenseCategory.UTILITIES, "veolia");
-    add(brands, "mpwik", "MPWiK", ExpenseCategory.UTILITIES, "mpwik");
-
-    add(brands, "orange", "Orange", ExpenseCategory.TELECOM, "orange polska", "orange");
-    add(brands, "play", "Play", ExpenseCategory.TELECOM, "p4 sp", "play polska");
-    add(brands, "plus", "Plus", ExpenseCategory.TELECOM, "polkomtel");
-    add(brands, "tmobile", "T-Mobile", ExpenseCategory.TELECOM, "t-mobile", "tmobile");
-    add(brands, "vectra", "Vectra", ExpenseCategory.TELECOM, "vectra");
-    add(brands, "upc", "UPC", ExpenseCategory.TELECOM, "upc polska");
-    add(brands, "netia", "Netia", ExpenseCategory.TELECOM, "netia");
-    add(brands, "inea", "Inea", ExpenseCategory.TELECOM, "inea");
-    add(brands, "toya", "Toya", ExpenseCategory.TELECOM, "toya");
-
-    add(brands, "ikea", "IKEA", ExpenseCategory.HOME_GARDEN, "ikea");
-    add(brands, "castorama", "Castorama", ExpenseCategory.HOME_GARDEN, "castorama");
-    add(brands, "leroy_merlin", "Leroy Merlin", ExpenseCategory.HOME_GARDEN, "leroy merlin");
-    add(brands, "obi", "OBI", ExpenseCategory.HOME_GARDEN, "obi market", "obi");
-    add(brands, "bricomarche", "Bricomarché", ExpenseCategory.HOME_GARDEN, "bricomarche");
-    add(brands, "jysk", "JYSK", ExpenseCategory.HOME_GARDEN, "jysk");
-    add(brands, "agata_meble", "Agata Meble", ExpenseCategory.HOME_GARDEN, "agata meble");
-    add(brands, "homla", "Homla", ExpenseCategory.HOME_GARDEN, "homla");
-    add(brands, "pepco", "Pepco", ExpenseCategory.HOME_GARDEN, "pepco");
-    add(brands, "action", "Action", ExpenseCategory.HOME_GARDEN, "action poland", "action");
-
-    add(brands, "orlen", "Orlen", ExpenseCategory.FUEL, "pkn orlen", "orlen");
-    add(brands, "bp", "BP", ExpenseCategory.FUEL, "bp stacja", "bp europa", "stacja bp", "bp polska");
-    add(brands, "shell", "Shell", ExpenseCategory.FUEL, "shell");
-    add(brands, "circle_k", "Circle K", ExpenseCategory.FUEL, "circle k");
-    add(brands, "moya", "MOYA", ExpenseCategory.FUEL, "moya stacja", "moya");
-    add(brands, "amic", "AMIC Energy", ExpenseCategory.FUEL, "amic energy", "amic");
-    add(brands, "mol", "MOL", ExpenseCategory.FUEL, "mol polska", "lotos");
-
-    add(brands, "uber", "Uber", ExpenseCategory.TRANSPORT, "uber trip", "uber bv", "uber");
-    add(brands, "bolt", "Bolt", ExpenseCategory.TRANSPORT, "bolt.eu", "bolt operations", "bolt");
-    add(brands, "freenow", "FREE NOW", ExpenseCategory.TRANSPORT, "freenow", "free now");
-    add(brands, "itaxi", "iTaxi", ExpenseCategory.TRANSPORT, "itaxi");
-    add(brands, "pkp", "PKP Intercity", ExpenseCategory.TRANSPORT, "pkp intercity", "pkp");
-    add(brands, "koleje_mazowieckie", "Koleje Mazowieckie", ExpenseCategory.TRANSPORT, "koleje mazowieckie");
-    add(brands, "polregio", "Polregio", ExpenseCategory.TRANSPORT, "polregio");
-    add(brands, "jakdojade", "Jakdojade", ExpenseCategory.TRANSPORT, "jakdojade");
-    add(brands, "skycash", "SkyCash", ExpenseCategory.TRANSPORT, "skycash");
-    add(brands, "mobilet", "moBILET", ExpenseCategory.TRANSPORT, "mobilet");
-    add(brands, "koleo", "Koleo", ExpenseCategory.TRANSPORT, "koleo");
-    add(brands, "flixbus", "FlixBus", ExpenseCategory.TRANSPORT, "flixbus");
-    add(brands, "ztm", "ZTM", ExpenseCategory.TRANSPORT, "ztm warszawa", "ztm");
-    add(brands, "mpk", "MPK", ExpenseCategory.TRANSPORT, "mpk");
-    add(brands, "traficar", "Traficar", ExpenseCategory.TRANSPORT, "traficar");
-    add(brands, "panek", "Panek", ExpenseCategory.TRANSPORT, "panek");
-    add(brands, "lime", "Lime", ExpenseCategory.TRANSPORT, "lime scooter", "lime");
-
-    add(brands, "etoll", "e-TOLL", ExpenseCategory.CAR_MAINTENANCE, "e-toll", "etoll");
-
-    add(brands, "doz", "Apteka DOZ", ExpenseCategory.HEALTH, "doz apteka", "doz.pl", "doz");
-    add(brands, "gemini_apteka", "Apteka Gemini", ExpenseCategory.HEALTH, "apteka gemini", "gemini apteka");
-    add(brands, "superpharm", "Super-Pharm", ExpenseCategory.HEALTH, "super-pharm", "superpharm");
-    add(brands, "ziko", "Ziko Apteka", ExpenseCategory.HEALTH, "ziko");
-    add(brands, "drmax", "Dr.Max", ExpenseCategory.HEALTH, "dr.max", "drmax");
-    add(brands, "luxmed", "LUX MED", ExpenseCategory.HEALTH, "luxmed", "lux med");
-    add(brands, "medicover", "Medicover", ExpenseCategory.HEALTH, "medicover");
-    add(brands, "enelmed", "Enel-Med", ExpenseCategory.HEALTH, "enel-med", "enelmed");
-    add(brands, "znanylekarz", "ZnanyLekarz", ExpenseCategory.HEALTH, "znanylekarz", "znany lekarz");
-    add(brands, "diagnostyka", "Diagnostyka", ExpenseCategory.HEALTH, "diagnostyka");
-    add(brands, "alab", "ALAB Laboratoria", ExpenseCategory.HEALTH, "alab");
-    add(brands, "synevo", "Synevo", ExpenseCategory.HEALTH, "synevo");
-    add(brands, "vision_express", "Vision Express", ExpenseCategory.HEALTH, "vision express");
-    add(brands, "fielmann", "Fielmann", ExpenseCategory.HEALTH, "fielmann");
-
-    add(brands, "rossmann", "Rossmann", ExpenseCategory.BEAUTY_CARE, "rossmann");
-    add(brands, "sephora", "Sephora", ExpenseCategory.BEAUTY_CARE, "sephora");
-    add(brands, "douglas", "Douglas", ExpenseCategory.BEAUTY_CARE, "douglas");
-    add(brands, "notino", "Notino", ExpenseCategory.BEAUTY_CARE, "notino");
-    add(brands, "hebe", "Hebe", ExpenseCategory.BEAUTY_CARE, "hebe");
-
-    add(brands, "netflix", "Netflix", ExpenseCategory.SUBSCRIPTIONS, "netflix");
-    add(brands, "spotify", "Spotify", ExpenseCategory.SUBSCRIPTIONS, "spotify");
-    add(brands, "youtube", "YouTube Premium", ExpenseCategory.SUBSCRIPTIONS, "youtube", "google youtube");
-    add(brands, "hbo_max", "Max (HBO)", ExpenseCategory.SUBSCRIPTIONS, "hbo max", "hbomax", "max.com");
-    add(brands, "disney_plus", "Disney+", ExpenseCategory.SUBSCRIPTIONS, "disney+", "disney plus");
-    add(brands, "amazon_prime", "Amazon Prime", ExpenseCategory.SUBSCRIPTIONS, "amazon prime", "prime video");
-    add(brands, "icloud", "Apple iCloud", ExpenseCategory.SUBSCRIPTIONS, "icloud", "apple one", "apple tv");
-    add(brands, "canal_plus", "CANAL+", ExpenseCategory.SUBSCRIPTIONS, "canal+", "canal plus");
-    add(brands, "player", "Player.pl", ExpenseCategory.SUBSCRIPTIONS, "player.pl");
-    add(brands, "legimi", "Legimi", ExpenseCategory.SUBSCRIPTIONS, "legimi");
-    add(brands, "audioteka", "Audioteka", ExpenseCategory.SUBSCRIPTIONS, "audioteka");
-    add(brands, "storytel", "Storytel", ExpenseCategory.SUBSCRIPTIONS, "storytel");
-    add(brands, "openai", "OpenAI / ChatGPT", ExpenseCategory.SUBSCRIPTIONS, "openai", "chatgpt");
-    add(brands, "anthropic", "Claude (Anthropic)", ExpenseCategory.SUBSCRIPTIONS, "anthropic", "claude.ai");
-    add(brands, "github", "GitHub", ExpenseCategory.SUBSCRIPTIONS, "github");
-    add(brands, "jetbrains", "JetBrains", ExpenseCategory.SUBSCRIPTIONS, "jetbrains");
-    add(brands, "microsoft_365", "Microsoft 365", ExpenseCategory.SUBSCRIPTIONS, "microsoft 365", "msft");
-    add(brands, "adobe", "Adobe", ExpenseCategory.SUBSCRIPTIONS, "adobe");
-    add(brands, "notion", "Notion", ExpenseCategory.SUBSCRIPTIONS, "notion");
-    add(brands, "figma", "Figma", ExpenseCategory.SUBSCRIPTIONS, "figma");
-    add(brands, "dropbox", "Dropbox", ExpenseCategory.SUBSCRIPTIONS, "dropbox");
-    add(brands, "google_one", "Google One", ExpenseCategory.SUBSCRIPTIONS, "google one", "google storage");
-    add(brands, "nordvpn", "NordVPN", ExpenseCategory.SUBSCRIPTIONS, "nordvpn");
-    add(brands, "proton", "Proton", ExpenseCategory.SUBSCRIPTIONS, "proton ag", "protonmail");
-
-    add(brands, "media_expert", "Media Expert", ExpenseCategory.ELECTRONICS, "media expert", "terg");
-    add(brands, "rtv_euro_agd", "RTV Euro AGD", ExpenseCategory.ELECTRONICS, "rtv euro agd", "euro-net");
-    add(brands, "media_markt", "MediaMarkt", ExpenseCategory.ELECTRONICS, "media markt", "mediamarkt");
-    add(brands, "xkom", "x-kom", ExpenseCategory.ELECTRONICS, "x-kom", "xkom");
-    add(brands, "morele", "Morele.net", ExpenseCategory.ELECTRONICS, "morele");
-    add(brands, "komputronik", "Komputronik", ExpenseCategory.ELECTRONICS, "komputronik");
-
-    add(brands, "multisport", "MultiSport", ExpenseCategory.FITNESS_SPORT, "multisport", "benefit systems");
-    add(brands, "zdrofit", "Zdrofit", ExpenseCategory.FITNESS_SPORT, "zdrofit");
-    add(brands, "cityfit", "CityFit", ExpenseCategory.FITNESS_SPORT, "cityfit");
-    add(brands, "well_fitness", "Well Fitness", ExpenseCategory.FITNESS_SPORT, "well fitness");
-    add(brands, "decathlon", "Decathlon", ExpenseCategory.FITNESS_SPORT, "decathlon");
-    add(brands, "martes", "Martes Sport", ExpenseCategory.FITNESS_SPORT, "martes sport");
-    add(brands, "4f", "4F", ExpenseCategory.FITNESS_SPORT, "otcf 4f", "4f sklep");
-
-    add(brands, "zalando", "Zalando", ExpenseCategory.CLOTHING, "zalando");
-    add(brands, "shein", "SHEIN", ExpenseCategory.CLOTHING, "shein");
-    add(brands, "vinted", "Vinted", ExpenseCategory.CLOTHING, "vinted");
-    add(brands, "nike", "Nike", ExpenseCategory.CLOTHING, "nike");
-    add(brands, "adidas", "Adidas", ExpenseCategory.CLOTHING, "adidas");
-    add(brands, "zara", "Zara", ExpenseCategory.CLOTHING, "zara");
-    add(brands, "hm", "H&M", ExpenseCategory.CLOTHING, "h&m", "hennes mauritz");
-    add(brands, "reserved", "Reserved", ExpenseCategory.CLOTHING, "reserved", "lpp reserved");
-    add(brands, "sinsay", "Sinsay", ExpenseCategory.CLOTHING, "sinsay");
-    add(brands, "cropp", "Cropp", ExpenseCategory.CLOTHING, "cropp");
-    add(brands, "house", "House", ExpenseCategory.CLOTHING, "lpp house");
-    add(brands, "mohito", "Mohito", ExpenseCategory.CLOTHING, "mohito");
-    add(brands, "ccc", "CCC", ExpenseCategory.CLOTHING, "ccc obuwie", "ccc");
-    add(brands, "eobuwie", "eobuwie", ExpenseCategory.CLOTHING, "eobuwie");
-    add(brands, "halfprice", "HalfPrice", ExpenseCategory.CLOTHING, "halfprice");
-    add(brands, "tkmaxx", "TK Maxx", ExpenseCategory.CLOTHING, "tk maxx", "tkmaxx");
-    add(brands, "modivo", "Modivo", ExpenseCategory.CLOTHING, "modivo");
-    add(brands, "answear", "Answear", ExpenseCategory.CLOTHING, "answear");
-
-    add(brands, "allegro", "Allegro", ExpenseCategory.SHOPPING, "allegro");
-    add(brands, "amazon", "Amazon", ExpenseCategory.SHOPPING, "amazon", "amzn");
-    add(brands, "temu", "Temu", ExpenseCategory.SHOPPING, "temu");
-    add(brands, "aliexpress", "AliExpress", ExpenseCategory.SHOPPING, "aliexpress");
-    add(brands, "olx", "OLX", ExpenseCategory.SHOPPING, "olx");
-    add(brands, "empik", "Empik", ExpenseCategory.SHOPPING, "empik");
-    add(brands, "smyk", "Smyk", ExpenseCategory.SHOPPING, "smyk");
-
-    add(brands, "helios", "Helios", ExpenseCategory.ENTERTAINMENT, "kino helios", "helios");
-    add(brands, "cinema_city", "Cinema City", ExpenseCategory.ENTERTAINMENT, "cinema city");
-    add(brands, "multikino", "Multikino", ExpenseCategory.ENTERTAINMENT, "multikino");
-    add(brands, "eventim", "Eventim", ExpenseCategory.ENTERTAINMENT, "eventim");
-    add(brands, "ebilet", "eBilet", ExpenseCategory.ENTERTAINMENT, "ebilet");
-    add(brands, "going", "Going", ExpenseCategory.ENTERTAINMENT, "goingapp");
-    add(brands, "ticketmaster", "Ticketmaster", ExpenseCategory.ENTERTAINMENT, "ticketmaster");
-    add(brands, "steam", "Steam", ExpenseCategory.ENTERTAINMENT, "steampowered", "steam games", "steam");
-    add(brands, "playstation", "PlayStation", ExpenseCategory.ENTERTAINMENT, "playstation", "sony interactive");
-    add(brands, "xbox", "Xbox", ExpenseCategory.ENTERTAINMENT, "xbox");
-    add(brands, "nintendo", "Nintendo", ExpenseCategory.ENTERTAINMENT, "nintendo");
-    add(brands, "gog", "GOG.com", ExpenseCategory.ENTERTAINMENT, "gog.com");
-    add(brands, "epic_games", "Epic Games", ExpenseCategory.ENTERTAINMENT, "epic games");
-
-    add(brands, "zooplus", "Zooplus", ExpenseCategory.PETS, "zooplus");
-    add(brands, "maxi_zoo", "Maxi Zoo", ExpenseCategory.PETS, "maxi zoo");
-
-    add(brands, "booking", "Booking.com", ExpenseCategory.TRAVEL, "booking.com", "booking");
-    add(brands, "airbnb", "Airbnb", ExpenseCategory.TRAVEL, "airbnb");
-    add(brands, "ryanair", "Ryanair", ExpenseCategory.TRAVEL, "ryanair");
-    add(brands, "wizzair", "Wizz Air", ExpenseCategory.TRAVEL, "wizz air", "wizzair");
-    add(brands, "lot", "LOT Polish Airlines", ExpenseCategory.TRAVEL, "pll lot", "lot polish");
-    add(brands, "lufthansa", "Lufthansa", ExpenseCategory.TRAVEL, "lufthansa");
-    add(brands, "easyjet", "easyJet", ExpenseCategory.TRAVEL, "easyjet");
-    add(brands, "klm", "KLM", ExpenseCategory.TRAVEL, "klm");
-    add(brands, "wakacje_pl", "Wakacje.pl", ExpenseCategory.TRAVEL, "wakacje.pl");
-    add(brands, "itaka", "Itaka", ExpenseCategory.TRAVEL, "itaka");
-    add(brands, "tui", "TUI", ExpenseCategory.TRAVEL, "tui poland");
-
-    add(brands, "udemy", "Udemy", ExpenseCategory.EDUCATION, "udemy");
-    add(brands, "coursera", "Coursera", ExpenseCategory.EDUCATION, "coursera");
-    add(brands, "duolingo", "Duolingo", ExpenseCategory.EDUCATION, "duolingo");
-    add(brands, "preply", "Preply", ExpenseCategory.EDUCATION, "preply");
-    add(brands, "helion", "Helion", ExpenseCategory.EDUCATION, "helion");
-    add(brands, "bonito", "Bonito", ExpenseCategory.EDUCATION, "bonito");
-    add(brands, "taniaksiazka", "TaniaKsiazka", ExpenseCategory.EDUCATION, "taniaksiazka");
-    add(brands, "swiat_ksiazki", "Świat Książki", ExpenseCategory.EDUCATION, "swiat ksiazki");
-
-    add(brands, "inpost", "InPost", ExpenseCategory.SERVICES_FEES, "inpost");
-    add(brands, "dpd", "DPD", ExpenseCategory.SERVICES_FEES, "dpd polska", "dpd");
-    add(brands, "dhl", "DHL", ExpenseCategory.SERVICES_FEES, "dhl");
-    add(brands, "poczta_polska", "Poczta Polska", ExpenseCategory.SERVICES_FEES, "poczta polska");
-    add(brands, "pzu", "PZU", ExpenseCategory.SERVICES_FEES, "pzu");
-    add(brands, "warta", "Warta", ExpenseCategory.SERVICES_FEES, "tuir warta", "warta");
-    add(brands, "allianz", "Allianz", ExpenseCategory.SERVICES_FEES, "allianz");
-    add(brands, "link4", "Link4", ExpenseCategory.SERVICES_FEES, "link4");
-    add(brands, "ergo_hestia", "ERGO Hestia", ExpenseCategory.SERVICES_FEES, "ergo hestia");
-    add(brands, "generali", "Generali", ExpenseCategory.SERVICES_FEES, "generali");
-
-    add(brands, "xtb", "XTB", ExpenseCategory.INVESTMENTS_SAVINGS, "xtb");
-    add(brands, "bossa", "DM BOŚ (bossa.pl)", ExpenseCategory.INVESTMENTS_SAVINGS, "bossa", "dm bos");
-    add(brands, "degiro", "DEGIRO", ExpenseCategory.INVESTMENTS_SAVINGS, "degiro");
-    add(brands, "ibkr", "Interactive Brokers", ExpenseCategory.INVESTMENTS_SAVINGS, "interactive brokers", "ibkr");
-    add(brands, "trading212", "Trading 212", ExpenseCategory.INVESTMENTS_SAVINGS, "trading 212", "trading212");
-    add(brands, "finax", "Finax", ExpenseCategory.INVESTMENTS_SAVINGS, "finax");
-    add(brands, "portu", "Portu", ExpenseCategory.INVESTMENTS_SAVINGS, "portu.pl", "portu pl");
-    add(brands, "inpzu", "inPZU", ExpenseCategory.INVESTMENTS_SAVINGS, "inpzu");
-    add(brands, "obligacje", "Obligacje Skarbowe", ExpenseCategory.INVESTMENTS_SAVINGS,
-        "obligacjeskarbowe", "obligacje skarbowe", "bm pko");
-
-    return List.copyOf(brands.values());
+  static List<CanonicalBrand> readBrands(InputStream input) {
+    if (input == null) {
+      throw new IllegalStateException("Missing " + BRANDS_RESOURCE);
+    }
+    List<CanonicalBrand> brands;
+    try (input) {
+      brands = new ObjectMapper().readValue(input, new TypeReference<List<CanonicalBrand>>() {});
+    } catch (IOException | JacksonException e) {
+      throw new IllegalStateException("Cannot read " + BRANDS_RESOURCE, e);
+    }
+    if (brands == null || brands.isEmpty()) {
+      throw new IllegalStateException("No brands in " + BRANDS_RESOURCE);
+    }
+    Set<String> keys = new HashSet<>();
+    for (CanonicalBrand brand : brands) {
+      if (brand == null || isBlank(brand.key) || isBlank(brand.display) || brand.category == null
+          || brand.patterns == null || brand.patterns.isEmpty()
+          || brand.patterns.stream().anyMatch(p -> isBlank(p) || !p.equals(ExpenseSupport.toAsciiLower(p)))) {
+        throw new IllegalStateException("Invalid brand entry: " + brand);
+      }
+      if (!keys.add(brand.key)) {
+        throw new IllegalStateException("Duplicate brand key: " + brand.key);
+      }
+    }
+    return List.copyOf(brands);
   }
 
-  private static void add(
-      Map<String, CanonicalBrand> map,
-      String key,
-      String display,
-      ExpenseCategory category,
-      String... patterns) {
-    map.put(key, new CanonicalBrand(key, display, category, List.of(patterns)));
+  private static boolean isBlank(String value) {
+    return value == null || value.isBlank();
   }
 
   private record GatewayRule(String key, String display, Pattern pattern) {}
 
-  private record CanonicalBrand(
+  record CanonicalBrand(
       String key, String display, ExpenseCategory category, List<String> patterns) {}
 }

@@ -56,20 +56,33 @@ import pl.investassist.expense.enums.ReconciliationStatus;
 import pl.investassist.expense.enums.RuleMatchType;
 import pl.investassist.expense.enums.StatementFormat;
 import pl.investassist.expense.parser.ReconciliationResult;
-import pl.investassist.expense.service.ExpenseService;
+import pl.investassist.expense.service.ExpenseAnalyticsService;
+import pl.investassist.expense.service.ExpenseReclassificationService;
+import pl.investassist.expense.service.ExpenseStatementImportService;
+import pl.investassist.expense.service.ExpenseTransactionService;
 
 @ExtendWith(MockitoExtension.class)
 class ExpenseControllerTest {
 
   @Mock
-  private ExpenseService expenseService;
+  private ExpenseStatementImportService importService;
+  @Mock
+  private ExpenseTransactionService transactionService;
+  @Mock
+  private ExpenseAnalyticsService analyticsService;
+  @Mock
+  private ExpenseReclassificationService reclassificationService;
 
   private MockMvc mockMvc;
   private UUID userId;
 
   @BeforeEach
   void setUp() {
-    ExpenseController target = new ExpenseController(expenseService);
+    ExpenseController target = new ExpenseController(
+        importService,
+        transactionService,
+        analyticsService,
+        reclassificationService);
     LocalValidatorFactoryBean validatorFactory = new LocalValidatorFactoryBean();
     validatorFactory.afterPropertiesSet();
     ProxyFactory proxyFactory = new ProxyFactory(target);
@@ -92,7 +105,7 @@ class ExpenseControllerTest {
         10485760L,
         List.of("PDF", "CSV"),
         List.of("AUTO", "MBANK", "REVOLUT", "WISE", "GENERIC"));
-    when(expenseService.getStatus(userId)).thenReturn(disabledStatus);
+    when(importService.getStatus(userId)).thenReturn(disabledStatus);
 
     mockMvc.perform(get("/api/expenses/status").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
@@ -109,7 +122,7 @@ class ExpenseControllerTest {
         10485760L,
         List.of("PDF", "CSV"),
         List.of("AUTO", "MBANK", "REVOLUT", "WISE", "GENERIC"));
-    when(expenseService.getStatus(userId)).thenReturn(ollamaStatus);
+    when(importService.getStatus(userId)).thenReturn(ollamaStatus);
 
     mockMvc.perform(get("/api/expenses/status").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
@@ -150,7 +163,7 @@ class ExpenseControllerTest {
         0,
         0,
         List.of());
-    when(expenseService.previewStatement(eq(userId), any(), eq(BankProfile.MBANK), eq(true), eq("Main")))
+    when(importService.previewStatement(eq(userId), any(), eq(BankProfile.MBANK), eq(true), eq("Main")))
         .thenReturn(preview);
 
     mockMvc.perform(multipart("/api/expenses/statements/preview")
@@ -164,14 +177,14 @@ class ExpenseControllerTest {
         .andExpect(jsonPath("$.detectedBankProfile").value("MBANK"))
         .andExpect(jsonPath("$.reconciliation.status").value("VERIFIED"));
 
-    when(expenseService.previewStatement(eq(userId), any(), any(), eq(true), any()))
+    when(importService.previewStatement(eq(userId), any(), any(), eq(true), any()))
         .thenThrow(new IllegalArgumentException("error.expense_invalid_pdf"));
     mockMvc.perform(multipart("/api/expenses/statements/preview")
             .file(csvFile)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isBadRequest());
 
-    when(expenseService.previewStatement(eq(userId), any(), any(), eq(true), any()))
+    when(importService.previewStatement(eq(userId), any(), any(), eq(true), any()))
         .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "error.expense_scanned_pdf"));
     mockMvc.perform(multipart("/api/expenses/statements/preview")
             .file(csvFile)
@@ -196,8 +209,8 @@ class ExpenseControllerTest {
         2,
         0,
         Instant.parse("2026-10-31T12:00:00Z"));
-    when(expenseService.commitStatement(eq(userId), any(CommitStatementRequest.class))).thenReturn(summary);
-    when(expenseService.listStatements(userId)).thenReturn(List.of(summary));
+    when(importService.commitStatement(eq(userId), any(CommitStatementRequest.class))).thenReturn(summary);
+    when(importService.listStatements(userId)).thenReturn(List.of(summary));
 
     String commitPayload = """
         {
@@ -257,14 +270,14 @@ class ExpenseControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].fileName").value("mbank.csv"));
 
-    doNothing().when(expenseService).deleteStatement(userId, statementId);
+    doNothing().when(importService).deleteStatement(userId, statementId);
     mockMvc.perform(delete("/api/expenses/statements/{statementId}", statementId)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isNoContent());
 
     UUID otherStatementId = UUID.randomUUID();
     doThrow(new ResourceNotFoundException("error.resource_not_found"))
-        .when(expenseService).deleteStatement(userId, otherStatementId);
+        .when(importService).deleteStatement(userId, otherStatementId);
     mockMvc.perform(delete("/api/expenses/statements/{statementId}", otherStatementId)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isNotFound());
@@ -302,7 +315,7 @@ class ExpenseControllerTest {
         List.of(),
         List.of(),
         List.of());
-    when(expenseService.getAnalytics(
+    when(analyticsService.getAnalytics(
         eq(userId),
         eq(LocalDate.of(2026, 10, 1)),
         eq(LocalDate.of(2026, 10, 31)),
@@ -347,7 +360,7 @@ class ExpenseControllerTest {
         false,
         false,
         "Lessons");
-    when(expenseService.updateTransaction(eq(userId), eq(txId), any(UpdateExpenseTransactionRequest.class)))
+    when(transactionService.updateTransaction(eq(userId), eq(txId), any(UpdateExpenseTransactionRequest.class)))
         .thenReturn(txResp);
 
     mockMvc.perform(patch("/api/expenses/transactions/{transactionId}", txId)
@@ -367,7 +380,7 @@ class ExpenseControllerTest {
         .andExpect(jsonPath("$.classificationSource").value("USER_OVERRIDE"));
 
     UUID otherTxId = UUID.randomUUID();
-    when(expenseService.updateTransaction(eq(userId), eq(otherTxId), any(UpdateExpenseTransactionRequest.class)))
+    when(transactionService.updateTransaction(eq(userId), eq(otherTxId), any(UpdateExpenseTransactionRequest.class)))
         .thenThrow(new ResourceNotFoundException("error.resource_not_found"));
 
     mockMvc.perform(patch("/api/expenses/transactions/{transactionId}", otherTxId)
@@ -386,26 +399,26 @@ class ExpenseControllerTest {
         "USER_OVERRIDE",
         1,
         Instant.parse("2026-10-31T12:00:00Z"));
-    when(expenseService.listRules(userId)).thenReturn(List.of(rule));
+    when(transactionService.listRules(userId)).thenReturn(List.of(rule));
 
     mockMvc.perform(get("/api/expenses/rules").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].matchType").value("PHRASE"))
         .andExpect(jsonPath("$[0].matchKey").value("kurs angielskiego"));
 
-    doNothing().when(expenseService).deleteRule(userId, ruleId);
+    doNothing().when(transactionService).deleteRule(userId, ruleId);
     mockMvc.perform(delete("/api/expenses/rules/{ruleId}", ruleId)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isNoContent());
 
-    verify(expenseService).deleteRule(userId, ruleId);
+    verify(transactionService).deleteRule(userId, ruleId);
   }
 
   @Test
   void reclassify_forwardsFiltersReturnsSummaryAndEnforcesValidationAndOwnership() throws Exception {
     UUID statementId = UUID.randomUUID();
     ReclassifyExpensesResponse summary = new ReclassifyExpensesResponse(12, 5, true, null);
-    when(expenseService.reclassifyTransactions(eq(userId), any()))
+    when(reclassificationService.reclassifyTransactions(eq(userId), any()))
         .thenReturn(summary);
 
     mockMvc.perform(post("/api/expenses/reclassify")
@@ -424,7 +437,7 @@ class ExpenseControllerTest {
         .andExpect(jsonPath("$.updatedCount").value(5))
         .andExpect(jsonPath("$.aiUsed").value(true));
 
-    verify(expenseService).reclassifyTransactions(
+    verify(reclassificationService).reclassifyTransactions(
         userId,
         new ReclassifyExpensesRequest(
             LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), statementId, true));
@@ -438,7 +451,7 @@ class ExpenseControllerTest {
         .andExpect(status().isBadRequest());
 
     UUID foreignStmt = UUID.randomUUID();
-    when(expenseService.reclassifyTransactions(eq(userId), any()))
+    when(reclassificationService.reclassifyTransactions(eq(userId), any()))
         .thenThrow(new ResourceNotFoundException("error.resource_not_found"));
 
     mockMvc.perform(post("/api/expenses/reclassify")

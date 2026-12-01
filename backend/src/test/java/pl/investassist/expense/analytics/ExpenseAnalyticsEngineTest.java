@@ -46,6 +46,27 @@ class ExpenseAnalyticsEngineTest {
   }
 
   @Test
+  void analyze_keepsIdenticalTransactionsWithoutIdSeparate() {
+    LocalDate day = LocalDate.of(2026, 10, 2);
+    AnalyticsTransaction first = new AnalyticsTransaction(
+        null, day, "kawiarnia", "Kawiarnia", new BigDecimal("-100.00"),
+        FlowKind.EXPENSE, ExpenseCategory.DINING, false, false, false);
+    AnalyticsTransaction second = new AnalyticsTransaction(
+        null, day, "kawiarnia", "Kawiarnia", new BigDecimal("-100.00"),
+        FlowKind.EXPENSE, ExpenseCategory.DINING, false, false, false);
+    AnalyticsTransaction refund = new AnalyticsTransaction(
+        null, day.plusDays(1), "kawiarnia", "Kawiarnia", new BigDecimal("100.00"),
+        FlowKind.REFUND, ExpenseCategory.REFUND, false, false, false);
+    List<AnalyticsTransaction> txs = List.of(first, second, refund);
+
+    ExpenseAnalyticsResult result = engine.analyze(
+        txs, txs, "PLN", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));
+
+    assertThat(result.kpis().totalExpenses()).isEqualByComparingTo("100.00");
+    assertThat(result.kpis().totalRefundsNetted()).isEqualByComparingTo("100.00");
+  }
+
+  @Test
   void analyze_doesNotInflateIncomeWithUnmatchedRefundAndRespects30DayWindow() {
     LocalDate start = LocalDate.of(2026, 8, 1);
     LocalDate end = LocalDate.of(2026, 10, 31);
