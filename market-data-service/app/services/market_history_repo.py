@@ -8,21 +8,12 @@ import threading
 from typing import Any, Dict, Iterator, List, Optional
 from app.config import settings
 from app.services.market_utils import warsaw_today
+from app.services.schema_migrations import apply_migrations
 from app.services.yahoo_service import finite_float
 
 _POOL_MAX_CONNECTIONS = 24
 _POOL_ACQUIRE_TIMEOUT_SECONDS = 10
 _SCHEMA_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_MIGRATABLE_REAL_COLUMNS = {
-    ("daily_price_history", "close_price"),
-    ("etf_profile_metrics", "ter"),
-    ("etf_profile_metrics", "trailing_pe"),
-    ("etf_profile_metrics", "dividend_yield"),
-    ("etf_profile_metrics", "beta"),
-    ("macro_cpi", "rate"),
-}
-
-
 def _is_conn_closed(conn: Any) -> bool:
     closed = getattr(conn, "closed", 0)
     return bool(closed) if isinstance(closed, (int, bool)) else False
@@ -66,7 +57,7 @@ class MarketHistoryRepository:
         self.pool = None
         self._pool_lock = threading.Lock()
         self._pool_semaphore = threading.BoundedSemaphore(_POOL_MAX_CONNECTIONS)
-        self._init_lock = threading.Lock()
+        self._init_lock = threading.RLock()
         self._initialized = False
 
         if not lazy_init:
@@ -248,75 +239,13 @@ class MarketHistoryRepository:
 
     def init_db(self) -> None:
         self._configure_postgres_dsn()
-        with self._cursor(commit=True, ensure_init=False) as cursor:
-            vol_type = "BIGINT" if self.is_postgres else "INTEGER"
-            float_type = "DOUBLE PRECISION" if self.is_postgres else "REAL"
+        with self._init_lock, self._cursor(commit=True, ensure_init=False) as cursor:
             if self.is_postgres:
-                cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema};")
                 if self.conn is not None:
                     cursor.execute(f"SET search_path TO {self.schema}, public;")
             else:
                 cursor.execute("PRAGMA journal_mode=WAL;")
-
-            cursor.execute(f"""
-                CREATE TABLE IF NOT EXISTS daily_price_history (
-                    symbol TEXT,
-                    date TEXT,
-                    close_price {float_type},
-                    currency TEXT,
-                    volume {vol_type},
-                    adj_close {float_type},
-                    PRIMARY KEY (symbol, date)
-                );
-            """)
-            cursor.execute(f"""
-                CREATE TABLE IF NOT EXISTS etf_profile_metrics (
-                    symbol TEXT PRIMARY KEY,
-                    ter {float_type},
-                    trailing_pe {float_type},
-                    dividend_yield {float_type},
-                    beta {float_type},
-                    last_updated TEXT,
-                    history_checked_at TEXT
-                );
-            """)
-            cursor.execute(f"""
-                CREATE TABLE IF NOT EXISTS macro_cpi (
-                    year INTEGER,
-                    month INTEGER,
-                    rate {float_type},
-                    rate_mm {float_type},
-                    source TEXT,
-                    PRIMARY KEY (year, month)
-                );
-            """)
-            # Rows without adj_close hold dividend-adjusted closes and are ignored until refetched
-            if self.is_postgres:
-                cursor.execute(f"ALTER TABLE {self.schema}.daily_price_history ADD COLUMN IF NOT EXISTS adj_close {float_type};")
-            else:
-                cursor.execute("PRAGMA table_info(daily_price_history);")
-                if "adj_close" not in {r[1] for r in cursor.fetchall()}:
-                    cursor.execute(f"ALTER TABLE daily_price_history ADD COLUMN adj_close {float_type};")
-            if self.is_postgres:
-                cursor.execute(f"ALTER TABLE {self.schema}.etf_profile_metrics ADD COLUMN IF NOT EXISTS history_checked_at TEXT;")
-                cursor.execute(f"ALTER TABLE {self.schema}.macro_cpi ADD COLUMN IF NOT EXISTS rate_mm {float_type};")
-            else:
-                cursor.execute("PRAGMA table_info(etf_profile_metrics);")
-                if "history_checked_at" not in {r[1] for r in cursor.fetchall()}:
-                    cursor.execute("ALTER TABLE etf_profile_metrics ADD COLUMN history_checked_at TEXT;")
-                cursor.execute("PRAGMA table_info(macro_cpi);")
-                if "rate_mm" not in {r[1] for r in cursor.fetchall()}:
-                    cursor.execute(f"ALTER TABLE macro_cpi ADD COLUMN rate_mm {float_type};")
-            if self.is_postgres:
-                cursor.execute(
-                    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s AND data_type = 'real'",
-                    (self.schema,),
-                )
-                for table_name, column_name in cursor.fetchall() or ():
-                    if (table_name, column_name) in _MIGRATABLE_REAL_COLUMNS:
-                        cursor.execute(
-                            f"ALTER TABLE {self.schema}.{table_name} ALTER COLUMN {column_name} TYPE DOUBLE PRECISION"
-                        )
+            apply_migrations(cursor, self.schema, self.is_postgres)
             self._initialized = True
 
     def _prepare_eod_rows(
