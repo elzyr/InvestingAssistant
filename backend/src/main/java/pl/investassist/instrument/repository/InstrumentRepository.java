@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -40,5 +39,5 @@ public interface InstrumentRepository extends JpaRepository<Instrument, UUID> {
           + "LOWER(i.name) LIKE LOWER(CONCAT('%', :query, '%'))"
           + ") ORDER BY CASE WHEN LOWER(i.symbol) LIKE LOWER(CONCAT(:query, '%')) THEN 0 "
           + "WHEN LOWER(i.name) LIKE LOWER(CONCAT(:query, '%')) THEN 1 ELSE 2 END, i.symbol ASC")
-  Page<Instrument> searchInstruments(@Param("type") InstrumentType type, @Param("query") String query, Pageable pageable);
+  List<Instrument> searchInstruments(@Param("type") InstrumentType type, @Param("query") String query, Pageable pageable);
 }

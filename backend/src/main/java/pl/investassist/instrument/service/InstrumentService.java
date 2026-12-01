@@ -1,20 +1,16 @@
 package pl.investassist.instrument.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,12 +38,6 @@ public class InstrumentService {
   private final MarketDataPort marketDataClient;
   private final TransactionTemplate transactionTemplate;
 
-  public InstrumentService(
-      InstrumentRepository instrumentRepository,
-      MarketDataPort marketDataClient) {
-    this(instrumentRepository, marketDataClient, null);
-  }
-
   @Autowired
   public InstrumentService(
       InstrumentRepository instrumentRepository,
@@ -55,15 +45,14 @@ public class InstrumentService {
       PlatformTransactionManager transactionManager) {
     this.instrumentRepository = instrumentRepository;
     this.marketDataClient = marketDataClient;
-    this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
   }
 
   @Transactional
   public InstrumentResponse createInstrument(CreateInstrumentRequest request) {
     String symbol = request.symbol().trim().toUpperCase(Locale.ROOT);
     if (instrumentRepository.findBySymbolIgnoreCase(symbol).isPresent()) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Instrument with symbol " + symbol + " already exists");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Instrument with symbol " + symbol + " already exists");
     }
     Instrument instrument = request.toEntity();
     instrument.setSymbol(symbol);
@@ -74,25 +63,20 @@ public class InstrumentService {
   @Transactional(readOnly = true)
   public InstrumentResponse getInstrument(UUID uuid) {
     return InstrumentResponse.from(
-        instrumentRepository
-            .findById(uuid)
-            .orElseThrow(
-                () -> new ResourceNotFoundException("Instrument not found with UUID: " + uuid)));
+        instrumentRepository.findById(uuid).orElseThrow(() -> new ResourceNotFoundException("Instrument not found with UUID: " + uuid)));
   }
 
   @Transactional(readOnly = true)
   public List<InstrumentResponse> getInstruments(String search, InstrumentType type, Integer page, Integer size) {
     Pageable pageable = PaginationUtils.toBoundedPageable(page, size);
     String searchQuery = search != null ? search.trim() : "";
-    Page<Instrument> paged = instrumentRepository.searchInstruments(type, searchQuery, pageable);
-    return paged != null ? paged.getContent().stream().map(InstrumentResponse::from).toList() : List.of();
+    return instrumentRepository.searchInstruments(type, searchQuery, pageable).stream().map(InstrumentResponse::from).toList();
   }
 
   @Transactional(readOnly = true)
   public List<InstrumentResponse> getInstrumentsByIds(List<UUID> ids) {
     if (ids.size() > PaginationUtils.MAX_PAGE_SIZE) {
-      throw new IllegalArgumentException(
-          "At most " + PaginationUtils.MAX_PAGE_SIZE + " instrument ids are allowed");
+      throw new IllegalArgumentException("At most " + PaginationUtils.MAX_PAGE_SIZE + " instrument ids are allowed");
     }
     return instrumentRepository.findAllById(ids).stream().map(InstrumentResponse::from).toList();
   }
@@ -102,12 +86,10 @@ public class InstrumentService {
     String searchQuery = search != null ? search.trim() : "";
 
     if (searchQuery.length() < 2) {
-      Page<Instrument> paged = instrumentRepository.searchInstruments(type, searchQuery, pageable);
-      return paged != null ? paged.getContent().stream().map(InstrumentResponse::from).toList() : List.of();
+      return instrumentRepository.searchInstruments(type, searchQuery, pageable).stream().map(InstrumentResponse::from).toList();
     }
 
-    Page<Instrument> dbPage = instrumentRepository.searchInstruments(type, searchQuery, Pageable.unpaged());
-    List<Instrument> dbInstruments = dbPage != null ? new ArrayList<>(dbPage.getContent()) : new ArrayList<>();
+    List<Instrument> dbInstruments = new ArrayList<>(instrumentRepository.searchInstruments(type, searchQuery, Pageable.unpaged()));
     Set<String> existingSymbols = new HashSet<>();
     for (Instrument inst : dbInstruments) {
       if (inst.getSymbol() != null) {
@@ -126,9 +108,7 @@ public class InstrumentService {
       log.warn("External instrument discovery failed for query='{}': {}", searchQuery, e.getMessage());
     }
 
-    List<InstrumentResponse> all = dbInstruments.stream()
-        .map(InstrumentResponse::from)
-        .toList();
+    List<InstrumentResponse> all = dbInstruments.stream().map(InstrumentResponse::from).toList();
 
     if (pageable.isPaged()) {
       int fromIndex = (int) Math.min(pageable.getOffset(), all.size());
@@ -139,23 +119,25 @@ public class InstrumentService {
     return all;
   }
 
-  // Returns null for listings quoted in an unsupported currency
   static InstrumentResponse toInstrumentResponse(MarketDataPort.ExternalInstrument external) {
-    Currency currency = parseCurrency(external.currency(), external.symbol());
-    if (currency == null) {
+    if (external.symbol() == null || external.symbol().isBlank()) {
       return null;
     }
-    InstrumentType parsedType = parseType(external.type(), external.symbol());
-    return new InstrumentResponse(null, external.symbol(), external.name(), parsedType, currency);
+    String symbol = external.symbol().trim().toUpperCase(Locale.ROOT);
+    Currency currency = parseCurrency(external.currency(), symbol);
+    InstrumentType parsedType = parseType(external.type(), symbol);
+    if (currency == null || parsedType == null) {
+      return null;
+    }
+    String name = external.name() != null && !external.name().isBlank() ? external.name() : symbol;
+    AssetCategory category = AssetCategory.guess(symbol, name, parsedType, currency);
+    return new InstrumentResponse(null, symbol, name, parsedType, currency, category);
   }
 
   private static Currency parseCurrency(String rawCurrency, String symbol) {
     String normalized = Currency.normalizeCode(rawCurrency, null);
     if (normalized == null) {
       return null;
-    }
-    if ("GBX".equals(normalized) || "GBp".equals(rawCurrency.trim())) {
-      return Currency.GBP;
     }
     try {
       return Currency.valueOf(normalized);
@@ -167,108 +149,55 @@ public class InstrumentService {
 
   private static InstrumentType parseType(String rawType, String symbol) {
     if (rawType == null || rawType.isBlank()) {
-      return InstrumentType.STOCK;
+      return null;
     }
     try {
-      return InstrumentType.valueOf(rawType.toUpperCase(Locale.ROOT));
+      return InstrumentType.valueOf(rawType.trim().toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
-      log.debug("Unknown instrument type '{}' for symbol {}, defaulting to STOCK", rawType, symbol);
-      return InstrumentType.STOCK;
+      log.warn("Skipping external instrument {} due to unsupported type {}", symbol, rawType);
+      return null;
     }
   }
 
-  public List<Instrument> saveDiscoveredInstruments(
-      List<InstrumentResponse> externalList,
+  private List<Instrument> saveDiscoveredInstruments(
+      List<InstrumentResponse> externalInstruments,
       InstrumentType type,
       Set<String> existingSymbols) {
-    List<Instrument> added = new ArrayList<>();
-    if (externalList == null || externalList.isEmpty()) {
-      return added;
+    if (externalInstruments == null || externalInstruments.isEmpty()) {
+      return List.of();
     }
 
-    Set<String> symbols = externalList.stream()
-        .map(InstrumentResponse::symbol)
-        .filter(s -> s != null && !s.isBlank())
-        .map(s -> s.trim().toUpperCase(Locale.ROOT))
-        .collect(Collectors.toSet());
-    if (symbols.isEmpty()) {
-      return added;
-    }
-
-    List<Instrument> existingInDb = instrumentRepository.findBySymbolInIgnoreCase(symbols);
-    Map<String, Instrument> existingMap = new HashMap<>();
-    if (existingInDb != null) {
-      for (Instrument inst : existingInDb) {
-        if (inst.getSymbol() != null) {
-          existingMap.put(inst.getSymbol().toUpperCase(Locale.ROOT), inst);
-        }
+    List<InstrumentResponse> uniqueInstruments = new ArrayList<>();
+    Set<String> symbols = new LinkedHashSet<>();
+    for (InstrumentResponse instrument : externalInstruments) {
+      if (symbols.add(instrument.symbol())) {
+        uniqueInstruments.add(instrument);
       }
     }
 
-    List<InstrumentResponse> toUpsert = new ArrayList<>();
-    Set<String> pendingSymbols = new LinkedHashSet<>();
-    for (InstrumentResponse ext : externalList) {
-      if (ext.symbol() == null || ext.symbol().isBlank()) {
-        continue;
-      }
-      String symUpper = ext.symbol().trim().toUpperCase(Locale.ROOT);
-      Instrument existing = existingMap.get(symUpper);
-
-      if (existing != null) {
-        addIfMatching(existing, type, existingSymbols, added);
-      } else if (ext.currency() != null && pendingSymbols.add(symUpper)) {
-        toUpsert.add(ext);
-      }
+    List<Instrument> saved = transactionTemplate.execute(status -> saveAndFetch(uniqueInstruments, symbols));
+    if (saved == null) {
+      return List.of();
     }
 
-    if (toUpsert.isEmpty()) {
-      return added;
-    }
-
-    List<Instrument> fetched = transactionTemplate != null
-        ? transactionTemplate.execute(status -> persistAndFetchDiscovered(toUpsert, pendingSymbols))
-        : persistAndFetchDiscovered(toUpsert, pendingSymbols);
-    if (fetched != null) {
-      for (Instrument inst : fetched) {
-        addIfMatching(inst, type, existingSymbols, added);
-      }
-    }
-
-    return added;
+    // The external search already decided relevance, so only the type filter applies
+    return saved.stream()
+        .filter(instrument -> instrument.getSymbol() != null && (type == null || instrument.getType() == type))
+        .filter(instrument -> existingSymbols.add(instrument.getSymbol().toUpperCase(Locale.ROOT)))
+        .toList();
   }
 
-  private List<Instrument> persistAndFetchDiscovered(
-      List<InstrumentResponse> toUpsert, Set<String> pendingSymbols) {
-    for (InstrumentResponse ext : toUpsert) {
-      String symUpper = ext.symbol().trim().toUpperCase(Locale.ROOT);
-      String name = ext.name() != null && !ext.name().isBlank() ? ext.name() : ext.symbol();
-      String instType = (ext.type() != null ? ext.type() : InstrumentType.STOCK).name();
-      AssetCategory category = ext.assetCategory() != null
-          ? ext.assetCategory()
-          : AssetCategory.guess(symUpper, name, ext.type(), ext.currency());
-      String assetCategory = category != null ? category.name() : null;
+  private List<Instrument> saveAndFetch(List<InstrumentResponse> instruments, Set<String> symbols) {
+    for (InstrumentResponse instrument : instruments) {
+      String category = instrument.assetCategory() != null ? instrument.assetCategory().name() : null;
       instrumentRepository.upsertIgnore(
           UUID.randomUUID(),
-          symUpper,
-          name,
-          instType,
-          ext.currency().name(),
-          assetCategory);
+          instrument.symbol(),
+          instrument.name(),
+          instrument.type().name(),
+          instrument.currency().name(),
+          category);
     }
-    return instrumentRepository.findBySymbolInIgnoreCase(pendingSymbols);
-  }
-
-  // The external search already decided relevance, so only the type filter applies
-  private void addIfMatching(
-      Instrument inst,
-      InstrumentType type,
-      Set<String> existingSymbols,
-      List<Instrument> added) {
-    if (inst.getSymbol() == null || (type != null && inst.getType() != type)) {
-      return;
-    }
-    if (existingSymbols.add(inst.getSymbol().toUpperCase(Locale.ROOT))) {
-      added.add(inst);
-    }
+    return instrumentRepository.findBySymbolInIgnoreCase(symbols);
   }
 }
