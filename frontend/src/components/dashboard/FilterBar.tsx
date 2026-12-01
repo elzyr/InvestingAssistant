@@ -36,6 +36,7 @@ export const FilterBar = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
+            aria-label={t('dashboard.searchPlaceholder')}
             placeholder={t('dashboard.searchPlaceholder')}
             className="bg-[#161922] border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-400 focus:outline-none focus:border-emerald-400 w-44 transition"
           />
@@ -48,6 +49,7 @@ export const FilterBar = ({
               <button
                 key={id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => onFilterChange(id)}
                 className={`px-3 py-1.5 rounded-lg border transition cursor-pointer ${
                   isActive
@@ -67,6 +69,7 @@ export const FilterBar = ({
           <select
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as SortOption)}
+            aria-label={t('dashboard.sortAria')}
             className="appearance-none bg-[#161922] border border-zinc-800 hover:border-zinc-700 rounded-lg px-2.5 py-1.5 pr-6 text-xs text-zinc-300 hover:text-white focus:outline-none focus:border-emerald-400 transition cursor-pointer"
           >
             <option value="value" className="bg-zinc-900">{t('dashboard.sortByValue')}</option>

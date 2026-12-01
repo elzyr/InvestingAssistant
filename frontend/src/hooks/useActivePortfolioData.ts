@@ -1,72 +1,27 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../store/store.ts';
+import { setActivePortfolioId } from '../store/slices/portfolio.slice.ts';
+import { getApiErrorMessage } from '../api/baseApi.ts';
+import { useDismissibleError } from './useDismissibleError.ts';
 import {
-  fetchAnnualReport,
-  fetchPortfolios,
-  fetchTimeline,
-  fetchTransactions,
-  fetchValuation,
-  reportKey,
-  timelineKey,
-  valuationKey,
-} from '../store/thunks/portfolio.thunk.ts';
-import type { Currency } from '../types/auth.ts';
+  instrumentIdsOf,
+  useCreatePortfolioMutation,
+  useGetAnnualReportQuery,
+  useGetInstrumentsByIdsQuery,
+  useGetPortfoliosQuery,
+  useGetTimelineQuery,
+  useGetTransactionsQuery,
+  useGetValuationQuery,
+} from '../api/portfolioApi.ts';
 import type { TaxMode, TimeframeOption } from '../types/dashboard.ts';
-import type { TransactionResponse } from '../types/portfolio.ts';
+import type { InstrumentResponse } from '../types/instrument.ts';
+import type { PortfolioResponse, TransactionResponse } from '../types/portfolio.ts';
 
-export interface ActivePortfolioFetchParams {
-  activePortfolioId: string | null;
-  baseCurrency?: Currency;
-  taxMode: TaxMode;
-  timeframe: TimeframeOption;
-  reportYear?: number;
-  skipValuation?: boolean;
-  skipTimeline?: boolean;
-  skipTransactions?: boolean;
-  force?: boolean;
-}
-
-export function dispatchPortfolioDataLoad(
-  dispatch: (action: unknown) => unknown,
-  params: ActivePortfolioFetchParams
-): unknown {
-  const {
-    activePortfolioId,
-    baseCurrency,
-    taxMode,
-    timeframe,
-    reportYear,
-    skipValuation,
-    skipTimeline,
-    skipTransactions,
-    force = false,
-  } = params;
-
-  if (!activePortfolioId) {
-    if (force) {
-      return dispatch(fetchPortfolios(baseCurrency));
-    }
-    return undefined;
-  }
-
-  const forceOpt = force ? { force: true } : {};
-  const promises: Array<unknown> = [];
-  if (!skipTransactions) {
-    promises.push(dispatch(fetchTransactions(force ? { portfolioId: activePortfolioId, force: true } : activePortfolioId)));
-  }
-  if (!skipValuation) {
-    promises.push(dispatch(fetchValuation({ portfolioId: activePortfolioId, taxMode, ...forceOpt })));
-  }
-  if (!skipTimeline) {
-    promises.push(dispatch(fetchTimeline({ portfolioId: activePortfolioId, timeframe, taxMode, ...forceOpt })));
-  }
-  if (reportYear != null) {
-    promises.push(dispatch(fetchAnnualReport({ portfolioId: activePortfolioId, year: reportYear, taxMode, ...forceOpt })));
-  }
-  return Promise.all(promises);
-}
-
+const EMPTY_PORTFOLIOS: PortfolioResponse[] = [];
 const EMPTY_TRANSACTIONS: TransactionResponse[] = [];
+const EMPTY_INSTRUMENTS: Record<string, InstrumentResponse> = {};
 
 export interface ActivePortfolioDataOptions {
   taxMode?: TaxMode;
@@ -78,112 +33,137 @@ export interface ActivePortfolioDataOptions {
 }
 
 export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const taxMode: TaxMode = options?.taxMode ?? 'NETTO';
   const timeframe: TimeframeOption = options?.timeframe ?? 'YTD';
   const reportYear = options?.reportYear;
+  const selectedPortfolioId = useAppSelector((state) => state.portfolio.activePortfolioId);
+  const user = useAppSelector((state) => state.auth.user);
 
-  const {
-    portfolios,
-    portfoliosStatus,
-    activePortfolioId,
-    valuations,
-    timelines,
-    latestTimelineByPortfolio,
-    reports,
-    transactionsByPortfolio,
-    instruments,
-    portfolioStats,
-    portfolioStatsErrors,
-    projection,
-    loading,
-    valuationPendingCount,
-    timelinePendingCount,
-    reportPendingCount,
-    transactionsPendingCount,
-    error,
-    cacheRevision,
-  } = useAppSelector((state) => state.portfolio);
-  const isValuationLoading = valuationPendingCount > 0;
-  const isTimelineLoading = timelinePendingCount > 0;
-  const isReportLoading = reportPendingCount > 0;
-  const isTransactionsLoading = transactionsPendingCount > 0;
-  const { user } = useAppSelector((state) => state.auth);
-
+  const portfoliosQuery = useGetPortfoliosQuery();
+  const portfolios = portfoliosQuery.data ?? EMPTY_PORTFOLIOS;
   const activePortfolio =
-    portfolios.find((p) => p.id === activePortfolioId) || portfolios[0] || null;
-  const baseCurrency = activePortfolio?.baseCurrency || user?.baseCurrency || 'PLN';
-  const transactions = activePortfolioId
-    ? transactionsByPortfolio[activePortfolioId] ?? EMPTY_TRANSACTIONS
-    : EMPTY_TRANSACTIONS;
+    portfolios.find((p) => p.id === selectedPortfolioId) ?? portfolios[0] ?? null;
+  const activePortfolioId = activePortfolio?.id ?? null;
+  const baseCurrency = activePortfolio?.baseCurrency ?? user?.baseCurrency ?? 'PLN';
 
-  const vKey = activePortfolioId ? valuationKey(activePortfolioId, taxMode) : '';
-  const tKey = activePortfolioId ? timelineKey(activePortfolioId, timeframe, taxMode) : '';
-  const rKey =
-    activePortfolioId && reportYear != null ? reportKey(activePortfolioId, reportYear, taxMode) : '';
-
-  const valuation = vKey ? valuations[vKey] ?? null : null;
-  const timeline =
-    (tKey ? timelines[tKey] : undefined) ??
-    (vKey ? latestTimelineByPortfolio[vKey] : undefined) ??
-    null;
-  const report = rKey ? reports[rKey] ?? null : null;
-
+  const [createPortfolio, createDefault] = useCreatePortfolioMutation({
+    fixedCacheKey: 'create-default-portfolio',
+  });
+  const userBaseCurrency = user?.baseCurrency ?? 'PLN';
+  const defaultPortfolioName = t('common.defaultPortfolioName');
+  const canCreateDefault = createDefault.isUninitialized;
   useEffect(() => {
-    if (portfoliosStatus === 'idle' && portfolios.length === 0) {
-      dispatch(fetchPortfolios(user?.baseCurrency));
+    if (!portfoliosQuery.isSuccess || portfoliosQuery.isFetching || portfolios.length > 0 || !canCreateDefault) {
+      return;
     }
-  }, [dispatch, portfoliosStatus, portfolios.length, user?.baseCurrency]);
-
-  useEffect(() => {
-    dispatchPortfolioDataLoad(dispatch, {
-      activePortfolioId,
-      taxMode,
-      timeframe,
-      reportYear,
-      skipValuation: options?.skipValuation,
-      skipTimeline: options?.skipTimeline,
-      skipTransactions: options?.skipTransactions,
-      force: false,
-    });
+    void createPortfolio({ name: defaultPortfolioName, baseCurrency: userBaseCurrency });
   }, [
-    dispatch,
-    activePortfolioId,
-    taxMode,
-    timeframe,
-    reportYear,
-    options?.skipValuation,
-    options?.skipTimeline,
-    options?.skipTransactions,
-    cacheRevision,
+    portfoliosQuery.isSuccess,
+    portfoliosQuery.isFetching,
+    portfolios.length,
+    canCreateDefault,
+    createPortfolio,
+    defaultPortfolioName,
+    userBaseCurrency,
   ]);
 
+  const valuationArg =
+    activePortfolioId && !options?.skipValuation ? { portfolioId: activePortfolioId, taxMode } : skipToken;
+  const timelineArg =
+    activePortfolioId && !options?.skipTimeline
+      ? { portfolioId: activePortfolioId, timeframe, taxMode }
+      : skipToken;
+  const reportArg =
+    activePortfolioId && reportYear != null
+      ? { portfolioId: activePortfolioId, year: reportYear, taxMode }
+      : skipToken;
+  const transactionsArg = activePortfolioId && !options?.skipTransactions ? activePortfolioId : skipToken;
+
+  const valuationQuery = useGetValuationQuery(valuationArg);
+  const timelineQuery = useGetTimelineQuery(timelineArg);
+  const reportQuery = useGetAnnualReportQuery(reportArg);
+  const transactionsQuery = useGetTransactionsQuery(transactionsArg);
+
+  const transactions = transactionsQuery.currentData ?? EMPTY_TRANSACTIONS;
+  const instrumentIds = useMemo(() => instrumentIdsOf(transactions), [transactions]);
+  const instrumentsQuery = useGetInstrumentsByIdsQuery(instrumentIds.length > 0 ? instrumentIds : skipToken);
+  const instruments = useMemo(() => {
+    if (!instrumentsQuery.data) return EMPTY_INSTRUMENTS;
+    return Object.fromEntries(instrumentsQuery.data.map((inst) => [inst.id, inst]));
+  }, [instrumentsQuery.data]);
+
+  const valuation = valuationQuery.currentData ?? null;
+  const staleTimeline = timelineQuery.data;
+  const timeline =
+    timelineQuery.currentData ??
+    (staleTimeline?.portfolioId === activePortfolioId && staleTimeline?.taxMode === taxMode
+      ? staleTimeline
+      : null);
+  const report = reportQuery.currentData ?? null;
+
+  const rawError = [
+    portfoliosQuery,
+    valuationQuery,
+    timelineQuery,
+    reportQuery,
+    transactionsQuery,
+    instrumentsQuery,
+    createDefault,
+  ].find((query) => query.isError)?.error;
+  const [error, dismissError] = useDismissibleError(
+    rawError ? getApiErrorMessage(rawError, 'errors.generalError') : null,
+    rawError
+  );
+
+  const selectPortfolio = useCallback(
+    (id: string) => {
+      dispatch(setActivePortfolioId(id));
+    },
+    [dispatch]
+  );
+
+  const refetchPortfolios = portfoliosQuery.refetch;
+  const refetchValuation = valuationQuery.refetch;
+  const refetchTimeline = timelineQuery.refetch;
+  const refetchReport = reportQuery.refetch;
+  const refetchTransactions = transactionsQuery.refetch;
+  const refetchInstruments = instrumentsQuery.refetch;
+  const resetCreateDefault = createDefault.reset;
+  const hasInstruments = instrumentIds.length > 0;
+  const hasValuation = valuationArg !== skipToken;
+  const hasTimeline = timelineArg !== skipToken;
+  const hasReport = reportArg !== skipToken;
+  const hasTransactions = transactionsArg !== skipToken;
   const refreshData = useCallback(() => {
-    dispatchPortfolioDataLoad(dispatch, {
-      activePortfolioId,
-      baseCurrency: user?.baseCurrency,
-      taxMode,
-      timeframe,
-      reportYear,
-      skipValuation: options?.skipValuation,
-      skipTimeline: options?.skipTimeline,
-      skipTransactions: options?.skipTransactions,
-      force: true,
-    });
+    if (!activePortfolioId) {
+      resetCreateDefault();
+      void refetchPortfolios();
+      return;
+    }
+    if (hasTransactions) void refetchTransactions();
+    if (hasInstruments) void refetchInstruments();
+    if (hasValuation) void refetchValuation();
+    if (hasTimeline) void refetchTimeline();
+    if (hasReport) void refetchReport();
   }, [
-    dispatch,
     activePortfolioId,
-    user?.baseCurrency,
-    taxMode,
-    timeframe,
-    reportYear,
-    options?.skipValuation,
-    options?.skipTimeline,
-    options?.skipTransactions,
+    hasTransactions,
+    hasInstruments,
+    hasValuation,
+    hasTimeline,
+    hasReport,
+    resetCreateDefault,
+    refetchPortfolios,
+    refetchTransactions,
+    refetchInstruments,
+    refetchValuation,
+    refetchTimeline,
+    refetchReport,
   ]);
 
   return {
-    dispatch,
     portfolios,
     activePortfolio,
     activePortfolioId,
@@ -192,17 +172,16 @@ export function useActivePortfolioData(options?: ActivePortfolioDataOptions) {
     report,
     transactions,
     instruments,
-    portfolioStats,
-    portfolioStatsErrors,
-    projection,
     baseCurrency,
-    loading: loading || isValuationLoading || isTimelineLoading || isReportLoading,
-    isValuationLoading,
-    isTimelineLoading,
-    isReportLoading,
-    isTransactionsLoading,
-    cacheRevision,
+    loading:
+      portfoliosQuery.isFetching ||
+      valuationQuery.isFetching ||
+      timelineQuery.isFetching ||
+      reportQuery.isFetching ||
+      createDefault.isLoading,
     error,
+    dismissError,
+    selectPortfolio,
     refreshData,
   };
 }

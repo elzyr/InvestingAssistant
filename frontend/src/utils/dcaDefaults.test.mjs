@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAverageMonthlyDca, computeElapsedMonths } from './portfolioSimulation.ts';
+import { computeAverageMonthlyDca, computeElapsedMonths } from './dcaDefaults.ts';
 
-describe('portfolioSimulation', () => {
+describe('dcaDefaults', () => {
   it('computes elapsed months with minimum 1-month floor and ignores invalid dates', () => {
     const now = Date.UTC(2026, 5, 1);
     assert.strictEqual(computeElapsedMonths([], now), 0);

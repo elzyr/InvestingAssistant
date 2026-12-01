@@ -8,7 +8,6 @@ import {
   type ChartOptions,
   type IChartApi,
   type ISeriesApi,
-  type IPriceLine,
   type MouseEventParams,
   type UTCTimestamp,
   type Time,
@@ -19,21 +18,20 @@ import type {
   ChartMetricMode,
   ProjectionHorizonOption,
 } from '../../types/dashboard.ts';
-import {
-  formatNumberWithSpaces,
-  formatSignedFixedPercent,
-  formatSignedNumberWithSpaces,
-  formatSignedPercentPoints,
-} from '../../utils/reportsFormatters.ts';
 import { getShortMonthName, normalizeChartTime } from '../../utils/domain/dates.ts';
 import { createDarkChartOptions, useLightweightChart } from '../../hooks/useLightweightChart.ts';
-import { unifyProjectionTimeScale } from '../../utils/projectionSimulator.ts';
-
-export const CONTRIBUTOR_COLORS = ['#f59e0b', '#38bdf8', '#a855f7', '#f43f5e', '#14b8a6', '#94a3b8'];
-
-interface ProcessedChartPoint extends ChartPoint {
-  utcTime: UTCTimestamp;
-}
+import { unifyProjectionTimeScale } from '../../utils/projectionChartMapper.ts';
+import {
+  buildAreaSeriesData,
+  buildCostSeriesData,
+  buildProjectionSeriesData,
+  formatChartPrice,
+  splitHistoryAndProjection,
+  syncContributorSeries,
+  syncTargetPriceLine,
+  type ProcessedChartPoint,
+  type TargetPriceLine,
+} from './portfolioChartSeriesSync.ts';
 
 interface UsePortfolioChartParams {
   data: ChartPoint[];
@@ -79,32 +77,6 @@ function findNearestChartPoint(
     }
   }
   return bestPoint;
-}
-
-function formatChartPrice(
-  val: number,
-  metricMode: ChartMetricMode,
-  showAttribution: boolean,
-  baseCurrency: string
-): string {
-  if (metricMode === 'PLN') {
-    return showAttribution
-      ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
-      : `${formatNumberWithSpaces(val)} ${baseCurrency}`;
-  }
-  return formatSignedFixedPercent(val, 2);
-}
-
-function pickProjectionValue(
-  point: ProcessedChartPoint,
-  netValue: number | undefined,
-  returnValue: number | undefined,
-  metricMode: ChartMetricMode,
-  showAttribution: boolean
-): number {
-  if (metricMode !== 'PLN') return returnValue ?? point.returnPct;
-  const val = netValue ?? point.valuation;
-  return showAttribution ? val - point.cost : val;
 }
 
 export function usePortfolioChart({
@@ -196,10 +168,7 @@ export function usePortfolioChart({
   const p90SeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const p10SeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const contributorSeriesRef = useRef<ISeriesApi<'Line'>[]>([]);
-  const targetPriceLineRef = useRef<{
-    series: ISeriesApi<'Area' | 'Line'>;
-    line: IPriceLine;
-  } | null>(null);
+  const targetPriceLineRef = useRef<TargetPriceLine | null>(null);
   const lastFittedChartRef = useRef<IChartApi | null>(null);
   const lastFittedDataRef = useRef<ProcessedChartPoint[] | null>(null);
 
@@ -366,11 +335,7 @@ export function usePortfolioChart({
       return;
     }
 
-    const pastData = processedData.filter((d) => !d.isFuture);
-    const futureData = processedData.filter((d) => d.isFuture);
-    if (latestHistoricalPoint && futureData.length > 0) {
-      futureData.unshift(latestHistoricalPoint);
-    }
+    const { pastData, futureData } = splitHistoryAndProjection(processedData, latestHistoricalPoint);
 
     areaSeries.applyOptions({
       lineColor: showAttribution ? '#10b981' : '#34d399',
@@ -379,67 +344,22 @@ export function usePortfolioChart({
       title: showAttribution ? t('chart.totalProfitSeries') : '',
       priceFormat: {
         type: 'custom',
-        formatter: (val: number) =>
-          formatChartPrice(val, metricMode, showAttribution, baseCurrency),
+        formatter: (val: number) => formatChartPrice(val, metricMode, showAttribution, baseCurrency),
       },
     });
-    areaSeries.setData(
-      pastData.map((d) => ({
-        time: d.utcTime,
-        value: showAttribution
-          ? metricMode === 'PLN'
-            ? d.profit
-            : d.returnPct
-          : metricMode === 'PLN'
-            ? d.valuation
-            : d.returnPct,
-      }))
-    );
+    areaSeries.setData(buildAreaSeriesData(pastData, metricMode, showAttribution));
 
     const showCost = metricMode === 'PLN' && !showAttribution;
     costSeries.applyOptions({ visible: showCost });
-    costSeries.setData(
-      showCost ? processedData.map((d) => ({ time: d.utcTime, value: d.cost })) : []
+    costSeries.setData(buildCostSeriesData(processedData, showCost));
+
+    contributorSeriesRef.current = syncContributorSeries(
+      chart,
+      contributorSeriesRef.current,
+      latestHistoricalPoint,
+      pastData,
+      { showAttribution, metricMode, baseCurrency }
     );
-
-    for (const s of contributorSeriesRef.current) {
-      chart.removeSeries(s);
-    }
-    contributorSeriesRef.current = [];
-
-    if (showAttribution && latestHistoricalPoint?.contributors) {
-      latestHistoricalPoint.contributors.forEach((c, idx) => {
-        const color = CONTRIBUTOR_COLORS[idx % CONTRIBUTOR_COLORS.length];
-        const cSeries = chart.addSeries(LineSeries, {
-          color,
-          lineWidth: 2,
-          lastValueVisible: false,
-          priceLineVisible: false,
-          title: c.label,
-          priceFormat: {
-            type: 'custom',
-            formatter: (val: number) =>
-              metricMode === 'PLN'
-                ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
-                : formatSignedPercentPoints(val, 2),
-          },
-        });
-        cSeries.setData(
-          pastData.map((d) => {
-            const match = d.contributors?.find((item) => item.key === c.key);
-            return {
-              time: d.utcTime,
-              value: match
-                ? metricMode === 'PLN'
-                  ? match.profit
-                  : match.returnContributionPct
-                : 0,
-            };
-          })
-        );
-        contributorSeriesRef.current.push(cSeries);
-      });
-    }
 
     const showProjectionSeries = isProjectionActive && futureData.length > 0;
     medianSeries.applyOptions({
@@ -451,68 +371,20 @@ export function usePortfolioChart({
     p90Series.applyOptions({ visible: showProjectionSeries });
     p10Series.applyOptions({ visible: showProjectionSeries });
 
-    if (showProjectionSeries) {
-      medianSeries.setData(
-        futureData.map((d) => ({
-          time: d.utcTime,
-          value: pickProjectionValue(
-            d,
-            d.valuation,
-            d.returnPct,
-            metricMode,
-            showAttribution
-          ),
-        }))
-      );
-      p90Series.setData(
-        futureData.map((d) => ({
-          time: d.utcTime,
-          value: pickProjectionValue(
-            d,
-            d.netP90,
-            d.returnP90,
-            metricMode,
-            showAttribution
-          ),
-        }))
-      );
-      p10Series.setData(
-        futureData.map((d) => ({
-          time: d.utcTime,
-          value: pickProjectionValue(
-            d,
-            d.netP10,
-            d.returnP10,
-            metricMode,
-            showAttribution
-          ),
-        }))
-      );
-    } else {
-      medianSeries.setData([]);
-      p90Series.setData([]);
-      p10Series.setData([]);
-    }
+    const projection = showProjectionSeries
+      ? buildProjectionSeriesData(futureData, metricMode, showAttribution)
+      : { median: [], p90: [], p10: [] };
+    medianSeries.setData(projection.median);
+    p90Series.setData(projection.p90);
+    p10Series.setData(projection.p10);
 
-    if (targetPriceLineRef.current) {
-      targetPriceLineRef.current.series.removePriceLine(targetPriceLineRef.current.line);
-      targetPriceLineRef.current = null;
-    }
-
-    if (targetGoal && targetGoal > 0 && metricMode === 'PLN' && !showAttribution) {
-      const hostSeries: ISeriesApi<'Area' | 'Line'> = showProjectionSeries
-        ? medianSeries
-        : areaSeries;
-      const line = hostSeries.createPriceLine({
-        price: targetGoal,
-        color: '#c084fc',
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: t('chart.goal'),
-      });
-      targetPriceLineRef.current = { series: hostSeries, line };
-    }
+    targetPriceLineRef.current = syncTargetPriceLine(
+      targetPriceLineRef.current,
+      showProjectionSeries ? medianSeries : areaSeries,
+      targetGoal,
+      metricMode === 'PLN' && !showAttribution,
+      t
+    );
 
     if (lastFittedChartRef.current !== chart || lastFittedDataRef.current !== processedData) {
       chart.timeScale().fitContent();

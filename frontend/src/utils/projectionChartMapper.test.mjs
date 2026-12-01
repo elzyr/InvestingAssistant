@@ -4,7 +4,7 @@ import {
   horizonToYears,
   mapProjectionResponseToChartPoints,
   unifyProjectionTimeScale,
-} from './projectionSimulator.ts';
+} from './projectionChartMapper.ts';
 
 function makeFuturePoints(startMs, months) {
   const startDate = new Date(startMs);
@@ -35,7 +35,7 @@ function makeFuturePoints(startMs, months) {
   );
 }
 
-describe('projectionSimulator', () => {
+describe('projectionChartMapper', () => {
   it('maps horizonToYears and empty/null projection responses cleanly', () => {
     assert.strictEqual(horizonToYears('OFF'), 0);
     assert.strictEqual(horizonToYears('3Y'), 3);
