@@ -23,6 +23,8 @@ _redis_pool = redis.ConnectionPool(
 _redis_client = redis.Redis(connection_pool=_redis_pool)
 
 MAX_CACHE_ENTRIES = 1024
+# Keeps these keys apart from the backend's on the shared Redis
+KEY_PREFIX = "investassist:mds:v1:"
 
 
 class _KeyLock:
@@ -96,7 +98,7 @@ class CacheService:
 
     def get(self, key: str):
         try:
-            data = self.redis_client.get(key)
+            data = self.redis_client.get(KEY_PREFIX + key)
             self._mem_delete(key)
             if data is not None:
                 return json.loads(data)
@@ -110,7 +112,7 @@ class CacheService:
         if not key_list:
             return {}
         try:
-            raw_values = self.redis_client.mget(key_list)
+            raw_values = self.redis_client.mget([KEY_PREFIX + key for key in key_list])
             self._mem_delete(*key_list)
             results: Dict[str, Any] = {}
             for key, raw in zip(key_list, raw_values):
@@ -139,7 +141,7 @@ class CacheService:
             return
         try:
             self.redis_client.set(
-                key,
+                KEY_PREFIX + key,
                 raw_json,
                 ex=expire,
             )
@@ -164,7 +166,7 @@ class CacheService:
         try:
             pipe = self.redis_client.pipeline(transaction=False)
             for key, raw_json in serialized.items():
-                pipe.set(key, raw_json, ex=expire)
+                pipe.set(KEY_PREFIX + key, raw_json, ex=expire)
             pipe.execute()
             self._mem_delete(*serialized.keys())
         except Exception as e:
@@ -176,7 +178,7 @@ class CacheService:
 
     def delete(self, key: str):
         try:
-            self.redis_client.delete(key)
+            self.redis_client.delete(KEY_PREFIX + key)
         except Exception as e:
             logging.warning(f"Redis delete error for {key}: {e}")
         self._mem_delete(key)
