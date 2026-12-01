@@ -1,8 +1,7 @@
-package pl.investassist.portfolio.client;
+package pl.investassist.marketdata.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -20,11 +19,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
-import pl.investassist.common.exception.MarketDataUnavailableException;
-import pl.investassist.instrument.dto.InstrumentResponse;
+import pl.investassist.marketdata.exception.MarketDataUnavailableException;
 import pl.investassist.portfolio.dto.response.ProjectionResponse;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 class MarketDataClientTest {
 
@@ -57,29 +54,7 @@ class MarketDataClientTest {
   }
 
   @Test
-  void searchInstruments_mapsGbxToGbpAndSkipsUnsupportedCurrencies() {
-    server.expect(requestTo("http://localhost/api/prices/search?query=VWRL"))
-        .andExpect(method(HttpMethod.GET))
-        .andRespond(withSuccess(
-            """
-            [
-              {"symbol":"VWRL.L","name":"Vanguard FTSE All-World","type":"ETF","currency":"GBX"},
-              {"symbol":"WEIRD","name":"Unsupported","type":"STOCK","currency":"JPY"}
-            ]
-            """,
-            MediaType.APPLICATION_JSON));
-
-    List<InstrumentResponse> results = client.searchInstruments("VWRL");
-
-    assertThat(results).hasSize(1);
-    assertThat(results.getFirst().symbol()).isEqualTo("VWRL.L");
-    assertThat(results.getFirst().type()).isEqualTo(InstrumentType.ETF);
-    assertThat(results.getFirst().currency()).isEqualTo(Currency.GBP);
-    server.verify();
-  }
-
-  @Test
-  void searchInstruments_normalizesPaddedLowercaseAndYahooPenceAndSkipsBlankNullOrUnsupported() {
+  void searchInstruments_returnsRawListingsAndSkipsNullOrBlankSymbols() {
     server.expect(requestTo("http://localhost/api/prices/search?query=mixed"))
         .andExpect(method(HttpMethod.GET))
         .andRespond(withSuccess(
@@ -87,25 +62,13 @@ class MarketDataClientTest {
             [
               null,
               {"symbol":"   ","name":"Blank Symbol","type":"STOCK","currency":"PLN"},
-              {"symbol":"A.L","name":"Padded Lowercase GBX","type":"ETF","currency":" gbx "},
-              {"symbol":"B.L","name":"Yahoo Pence","type":"STOCK","currency":"GBp"},
-              {"symbol":"CDR.WA","name":"Padded Lowercase PLN","type":"STOCK","currency":" pln "},
-              {"symbol":"C.L","name":"Unsupported","type":"STOCK","currency":"JPY"},
-              {"symbol":"EMPTY","name":"Empty Currency","type":"STOCK","currency":""},
-              {"symbol":"BLANK","name":"Blank Currency","type":"STOCK","currency":"   "},
-              {"symbol":"MISSING","name":"Null Currency","type":"STOCK","currency":null}
+              {"symbol":"B.L","name":"Yahoo Pence","type":"STOCK","currency":"GBp"}
             ]
             """,
             MediaType.APPLICATION_JSON));
 
-    List<InstrumentResponse> results = client.searchInstruments("mixed");
-
-    assertThat(results)
-        .extracting(InstrumentResponse::symbol, InstrumentResponse::currency)
-        .containsExactly(
-            tuple("A.L", Currency.GBP),
-            tuple("B.L", Currency.GBP),
-            tuple("CDR.WA", Currency.PLN));
+    assertThat(client.searchInstruments("mixed")).containsExactly(
+        new MarketDataPort.ExternalInstrument("B.L", "Yahoo Pence", "STOCK", "GBp"));
     server.verify();
   }
 
@@ -175,23 +138,62 @@ class MarketDataClientTest {
   }
 
   @Test
-  void runMonteCarlo_capsHoldingsAndKeepsTotalEquityValue() {
-    server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
-        .andExpect(jsonPath("$.equityHoldings.length()").value(50))
-        .andExpect(jsonPath("$.equityHoldings[0].valueBase").value(102.0))
-        .andRespond(withSuccess("{\"points\":[],\"proxyWarnings\":[]}", MediaType.APPLICATION_JSON));
+  void getQuote_encodesSymbolAndKeepsUnavailabilityFlag() {
+    server.expect(requestTo("http://localhost/api/prices/%5EGSPC"))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess(
+            "{\"symbol\":\"^GSPC\",\"price\":5,\"previousClose\":4,\"change\":1,\"changePercent\":25,"
+                + "\"currency\":\"USD\",\"source\":\"cache\",\"isUnavailable\":false}",
+            MediaType.APPLICATION_JSON));
 
-    List<MarketDataPort.MonteCarloEquityHolding> holdings = java.util.stream.IntStream.range(0, 51)
-        .mapToObj(i -> new MarketDataPort.MonteCarloEquityHolding(
-            "S" + i, "OTHER", new BigDecimal("100"), new BigDecimal("0.019608")))
-        .toList();
-    MarketDataPort.MonteCarloRequest base = sampleMonteCarloRequest();
+    var quote = client.getQuote("^GSPC");
 
-    ProjectionResponse projection = client.runMonteCarlo(new MarketDataPort.MonteCarloRequest(
-        1, base.startDate(), holdings, base.bondSeed(), BigDecimal.ZERO, BigDecimal.ZERO, 0.5,
-        "NETTO", base.belkaTaxRate(), false, true, null, null, null, 42));
+    assertThat(quote.price()).isEqualByComparingTo("5");
+    assertThat(quote.changePercent()).isEqualByComparingTo("25");
+    assertThat(quote.isUnavailable()).isFalse();
+    assertThat(new tools.jackson.databind.ObjectMapper().writeValueAsString(quote))
+        .contains("\"isUnavailable\":false");
+    server.verify();
+  }
 
-    assertThat(projection.proxyWarnings()).singleElement().asString().contains("50 largest of 51");
+  @Test
+  void getQuote_mapsUnknownSymbolToNotFound() {
+    server.expect(requestTo("http://localhost/api/prices/NOPE"))
+        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+            .withResourceNotFound());
+
+    assertThatThrownBy(() -> client.getQuote("NOPE"))
+        .isInstanceOf(pl.investassist.common.exception.ResourceNotFoundException.class);
+    server.verify();
+  }
+
+  @Test
+  void getPortfolioStats_postsBaseCurrencyAndParsesMatrices() {
+    server.expect(requestTo("http://localhost/api/market/analytics/portfolio-stats"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(jsonPath("$.baseCurrency").value("EUR"))
+        .andExpect(jsonPath("$.holdings[0].symbol").value("VWCE.DE"))
+        .andRespond(withSuccess(
+            """
+            {"weightedReturn":0.07,"weightedVolatility":null,"weightedTer":0.0022,
+             "instruments":[{"symbol":"VWCE.DE","weight":1.0,"value":10.0,"annualReturn":0.07,
+                             "annualVolatility":null,"ter":0.0022,"currency":"EUR"}],
+             "symbols":["VWCE.DE"],
+             "correlationMatrix":{"VWCE.DE":{"VWCE.DE":1.0}},
+             "covarianceMatrix":{}}
+            """,
+            MediaType.APPLICATION_JSON));
+
+    var stats = client.getPortfolioStats(new pl.investassist.marketdata.dto.PortfolioStatsRequestDto(
+        List.of(new pl.investassist.marketdata.dto.PortfolioStatsRequestDto.Holding(
+            "VWCE.DE", BigDecimal.ZERO, BigDecimal.TEN)),
+        "EUR"));
+
+    assertThat(stats.weightedReturn()).isEqualByComparingTo("0.07");
+    assertThat(stats.weightedVolatility()).isNull();
+    assertThat(stats.instruments()).singleElement()
+        .satisfies(i -> assertThat(i.ter()).isEqualByComparingTo("0.0022"));
+    assertThat(stats.correlationMatrix().get("VWCE.DE").get("VWCE.DE")).isEqualByComparingTo("1");
     server.verify();
   }
 

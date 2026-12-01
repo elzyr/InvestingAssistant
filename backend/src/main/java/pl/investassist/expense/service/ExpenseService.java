@@ -71,7 +71,7 @@ import pl.investassist.expense.parser.TransactionFingerprinter;
 import pl.investassist.expense.repository.ExpenseMerchantRuleRepository;
 import pl.investassist.expense.repository.ExpenseStatementRepository;
 import pl.investassist.expense.repository.ExpenseTransactionRepository;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 @Service
 public class ExpenseService {

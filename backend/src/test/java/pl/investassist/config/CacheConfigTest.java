@@ -19,7 +19,7 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.portfolio.client.MarketDataClient;
+import pl.investassist.marketdata.client.MarketDataClient;
 
 class CacheConfigTest {
 
@@ -55,7 +55,7 @@ class CacheConfigTest {
         redisManager.getCacheConfigurations().get(CacheConfig.CACHE_PORTFOLIO_PROJECTION);
     assertThat(projectionConfig).isNotNull();
     assertThat(projectionConfig.getTtlFunction().getTimeToLive("k", null)).isEqualTo(Duration.ofMinutes(5));
-    assertThat(CacheConfig.KEY_PREFIX).isEqualTo("investassist:java:v2:");
+    assertThat(CacheConfig.KEY_PREFIX).isEqualTo("investassist:java:v3:");
   }
 
   @Test

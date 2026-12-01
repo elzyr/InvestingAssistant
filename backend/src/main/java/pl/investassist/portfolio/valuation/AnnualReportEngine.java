@@ -8,7 +8,7 @@ import pl.investassist.portfolio.dto.response.AnnualReportResponse.MonthlyPositi
 import pl.investassist.portfolio.dto.response.AnnualReportResponse.MonthlyReportDto;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepCategoryTotals;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepGroupContributor;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepValuationResult;

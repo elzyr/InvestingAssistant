@@ -27,11 +27,11 @@ import pl.investassist.auth.dto.RegisterRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.service.InstrumentService;
-import pl.investassist.portfolio.client.MarketDataClient;
+import pl.investassist.marketdata.client.MarketDataClient;
 import pl.investassist.portfolio.dto.request.CreateTransactionRequest;
 import pl.investassist.portfolio.dto.response.TransactionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
@@ -623,7 +623,7 @@ class TransactionServiceTest {
         null, null, null, null, null);
 
     assertThatThrownBy(() -> transactionService.createTransaction(userId, portfolioId, sellTooMuch))
-        .isInstanceOf(pl.investassist.common.exception.InsufficientPositionException.class);
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).save(any());
   }
 
@@ -660,7 +660,7 @@ class TransactionServiceTest {
         .thenReturn(java.util.List.of(buyTx, sellTx));
 
     assertThatThrownBy(() -> transactionService.deleteTransaction(userId, portfolioId, buyId))
-        .isInstanceOf(pl.investassist.common.exception.InsufficientPositionException.class);
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).delete(any());
   }
 
@@ -710,7 +710,7 @@ class TransactionServiceTest {
         null, null, null, null, null);
 
     assertThatThrownBy(() -> transactionService.updateTransaction(userId, portfolioId, buyId, reduceBuy))
-        .isInstanceOf(pl.investassist.common.exception.InsufficientPositionException.class);
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).save(any());
   }
 
@@ -761,7 +761,7 @@ class TransactionServiceTest {
         null, null, null, null, null);
 
     assertThatThrownBy(() -> transactionService.updateTransaction(userId, portfolioId, sellId, increaseSell))
-        .isInstanceOf(pl.investassist.common.exception.InsufficientPositionException.class);
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).save(any());
   }
 
@@ -811,7 +811,7 @@ class TransactionServiceTest {
         null, null, null, null, null);
 
     assertThatThrownBy(() -> transactionService.updateTransaction(userId, portfolioId, buyId, moveBuyLater))
-        .isInstanceOf(pl.investassist.common.exception.InsufficientPositionException.class);
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).save(any());
   }
 
@@ -820,7 +820,7 @@ class TransactionServiceTest {
     TransactionRepository localTxRepo = org.mockito.Mockito.mock(TransactionRepository.class);
     PortfolioRepository localPfRepo = org.mockito.Mockito.mock(PortfolioRepository.class);
     PortfolioService localPfService = org.mockito.Mockito.mock(PortfolioService.class);
-    pl.investassist.portfolio.port.MarketDataPort localMarketData = org.mockito.Mockito.mock(pl.investassist.portfolio.port.MarketDataPort.class);
+    pl.investassist.marketdata.port.MarketDataPort localMarketData = org.mockito.Mockito.mock(pl.investassist.marketdata.port.MarketDataPort.class);
     InstrumentService localInstService = org.mockito.Mockito.mock(InstrumentService.class);
     PortfolioCacheService localCacheService = org.mockito.Mockito.mock(PortfolioCacheService.class);
     org.springframework.transaction.PlatformTransactionManager localTxManager =

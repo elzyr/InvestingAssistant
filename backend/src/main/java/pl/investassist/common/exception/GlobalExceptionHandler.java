@@ -1,5 +1,7 @@
 package pl.investassist.common.exception;
 
+import pl.investassist.marketdata.exception.MarketDataUnavailableException;
+import pl.investassist.portfolio.exception.InsufficientPositionException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;

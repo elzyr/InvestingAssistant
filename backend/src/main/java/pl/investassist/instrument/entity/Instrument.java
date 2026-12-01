@@ -2,9 +2,9 @@ package pl.investassist.instrument.entity;
 
 import jakarta.persistence.*;
 import java.util.UUID;
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 
 @Entity
 public class Instrument {

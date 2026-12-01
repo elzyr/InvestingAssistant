@@ -1,4 +1,4 @@
-package pl.investassist.common.enums;
+package pl.investassist.instrument.enums;
 
 public enum InstrumentType {
   STOCK,

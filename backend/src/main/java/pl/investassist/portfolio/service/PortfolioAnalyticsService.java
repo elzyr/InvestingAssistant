@@ -17,7 +17,8 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
 import pl.investassist.portfolio.dto.response.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.EquityHoldingsCapper;
+import pl.investassist.marketdata.port.MarketDataPort;
 import pl.investassist.portfolio.repository.TransactionRepository;
 import pl.investassist.portfolio.valuation.AnnualReportEngine;
 import pl.investassist.portfolio.valuation.BondValuationEngine;
@@ -36,6 +37,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -224,8 +226,22 @@ public class PortfolioAnalyticsService {
                 request.etfReturnOverridePct(),
                 42,
                 portfolio.getBaseCurrency() != null ? portfolio.getBaseCurrency().name() : "PLN");
-        ProjectionResponse projection = marketDataPort.runMonteCarlo(mcReq);
+        MarketDataPort.MonteCarloRequest capped = EquityHoldingsCapper.cap(mcReq);
+        ProjectionResponse projection = marketDataPort.runMonteCarlo(capped);
+        if (projection != null && capped != mcReq) {
+            projection = withCappedWarning(projection, mcReq.equityHoldings().size());
+        }
         return projection != null && valuation.isDegraded() ? projection.asDegraded() : projection;
+    }
+
+    private static ProjectionResponse withCappedWarning(ProjectionResponse projection, int holdingCount) {
+        List<String> warnings = new ArrayList<>();
+        if (projection.proxyWarnings() != null) {
+            warnings.addAll(projection.proxyWarnings());
+        }
+        warnings.add("Projection simulates the " + EquityHoldingsCapper.MAX_HOLDINGS + " largest of "
+                + holdingCount + " holdings, scaled to the full equity value.");
+        return new ProjectionResponse(projection.points(), warnings, projection.summary());
     }
 
     private static MarketDataPort.MonteCarloBondSeed buildMonteCarloBondSeed(
@@ -511,7 +527,7 @@ public class PortfolioAnalyticsService {
                         ? CompletableFuture.supplyAsync(() -> {
                             try {
                                 return marketDataPort.getBatchQuotes(equitySymbols);
-                            } catch (pl.investassist.common.exception.MarketDataUnavailableException e) {
+                            } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
                                 log.warn("Quote batch unavailable, degrading positions to unavailable: {}", e.getMessage());
                                 return Map.of();
                             }
@@ -521,7 +537,7 @@ public class PortfolioAnalyticsService {
                         ? CompletableFuture.supplyAsync(() -> {
                             try {
                                 return marketDataPort.getBatchHistory(equitySymbols, queryHistoryStart);
-                            } catch (pl.investassist.common.exception.MarketDataUnavailableException e) {
+                            } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
                                 log.warn("Price history batch unavailable, degrading historical valuation: {}", e.getMessage());
                                 historyUnavailable.set(true);
                                 return Map.of();
@@ -598,7 +614,7 @@ public class PortfolioAnalyticsService {
             return includeMonthlyInflation
                     ? marketDataPort.getInflation()
                     : new MarketDataPort.InflationSnapshot(marketDataPort.getCurrentCpi(), Map.of());
-        } catch (pl.investassist.common.exception.MarketDataUnavailableException e) {
+        } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
             log.warn("Inflation data unavailable, degrading CPI-dependent metrics: {}", e.getMessage());
             return new MarketDataPort.InflationSnapshot(null, Map.of());
         }
@@ -608,7 +624,7 @@ public class PortfolioAnalyticsService {
         try {
             java.util.NavigableMap<LocalDate, BigDecimal> rates = marketDataPort.getNbpReferenceRates();
             return rates != null ? rates : new java.util.TreeMap<>();
-        } catch (pl.investassist.common.exception.MarketDataUnavailableException e) {
+        } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
             log.warn("NBP reference rates unavailable, degrading ROR/DOR valuation: {}", e.getMessage());
             return new java.util.TreeMap<>();
         }

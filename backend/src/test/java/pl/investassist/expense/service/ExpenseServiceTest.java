@@ -69,8 +69,7 @@ import pl.investassist.expense.parser.TransactionFingerprinter;
 import pl.investassist.expense.repository.ExpenseMerchantRuleRepository;
 import pl.investassist.expense.repository.ExpenseStatementRepository;
 import pl.investassist.expense.repository.ExpenseTransactionRepository;
-import pl.investassist.instrument.dto.InstrumentResponse;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 @ExtendWith(MockitoExtension.class)
 class ExpenseServiceTest {
@@ -1674,7 +1673,12 @@ class ExpenseServiceTest {
     }
 
     @Override
-    public List<InstrumentResponse> searchInstruments(String query) {
+    public BigDecimal getNbpTaxRate(Currency from, Currency to, LocalDate eventDate) {
+      return getExchangeRate(from, to, eventDate);
+    }
+
+    @Override
+    public List<ExternalInstrument> searchInstruments(String query) {
       return List.of();
     }
 

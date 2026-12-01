@@ -102,10 +102,10 @@ export const DashboardPage = () => {
       .sort()
       .join('|');
     return {
-      empiricalRequestKey: `${activePortfolioId}|${weightsKey}`,
+      empiricalRequestKey: `${activePortfolioId}|${baseCurrency}|${weightsKey}`,
       equityStatsPayload: payload,
     };
-  }, [activePortfolioId, valuation]);
+  }, [activePortfolioId, baseCurrency, valuation]);
 
   const empiricalStats = empiricalRequestKey ? (portfolioStats[empiricalRequestKey] ?? null) : null;
   const empiricalStatsError = empiricalRequestKey
@@ -121,8 +121,21 @@ export const DashboardPage = () => {
     ) {
       return;
     }
-    dispatch(fetchPortfolioStats({ key: empiricalRequestKey, holdings: equityStatsPayload }));
-  }, [dispatch, empiricalRequestKey, equityStatsPayload, empiricalStats, empiricalStatsError]);
+    dispatch(
+      fetchPortfolioStats({
+        key: empiricalRequestKey,
+        holdings: equityStatsPayload,
+        baseCurrency,
+      })
+    );
+  }, [
+    dispatch,
+    empiricalRequestKey,
+    equityStatsPayload,
+    baseCurrency,
+    empiricalStats,
+    empiricalStatsError,
+  ]);
 
   const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
 

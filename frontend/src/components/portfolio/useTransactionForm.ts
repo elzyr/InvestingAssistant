@@ -86,7 +86,7 @@ export function useTransactionForm({
     const controller = new AbortController();
     priceAbortRef.current = controller;
     marketService
-      .getPrice(symbol, undefined, controller.signal)
+      .getPrice(symbol, controller.signal)
       .then((quote) => {
         if (!controller.signal.aborted && quote?.price) {
           dispatch({ type: 'PRICE_LOADED', price: quote.price });
