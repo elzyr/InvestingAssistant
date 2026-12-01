@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, AlertTriangle, Pencil } from 'lucide-react';
 import type { Position, TaxMode } from '../../types/dashboard.ts';
@@ -41,7 +41,20 @@ const PositionRow = ({
   return (
     <div className="group">
       <div
-        onClick={isExpandable ? onToggle : undefined}
+        {...(isExpandable
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              'aria-expanded': isExpanded,
+              onClick: onToggle,
+              onKeyDown: (e: KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggle();
+                }
+              },
+            }
+          : {})}
         className={`grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4 px-4 py-3 items-center transition-colors select-none ${
           isExpandable ? 'cursor-pointer hover:bg-[#1a1e2a]' : ''
         }`}

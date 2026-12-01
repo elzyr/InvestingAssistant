@@ -1,3 +1,5 @@
+import type { PortfolioStatsResponse } from './analytics.types.ts';
+
 export type AssetFilterType = 'ALL' | 'ETF' | 'BOND' | 'STOCK';
 export type SortOption = 'value' | 'profit' | 'share' | 'name' | 'xirr';
 export type TaxMode = 'NETTO' | 'BRUTTO';
@@ -92,4 +94,23 @@ export interface PortfolioSummary {
   profitLabel: string;
   portfolioValueLabel?: string;
   taxNoteFormatted?: string;
+}
+
+export interface ProjectionConfig {
+  horizon: ProjectionHorizonOption;
+  onHorizonChange: (horizon: ProjectionHorizonOption) => void;
+  monthlyDca: number;
+  onMonthlyDcaChange: (val: number) => void;
+  dcaBondShare: number;
+  onDcaBondShareChange: (val: number) => void;
+  etfReturnOverride: number | null;
+  onExpectedEtfReturnChange: (val: number | null) => void;
+  bondRollover: boolean;
+  onBondRolloverChange: (val: boolean) => void;
+  inflationAdjustMode?: InflationAdjustMode;
+  onInflationAdjustModeChange?: (mode: InflationAdjustMode) => void;
+  targetGoal?: number | null;
+  onTargetGoalChange?: (goal: number | null) => void;
+  empiricalStats?: PortfolioStatsResponse | null;
+  proxyWarnings?: string[];
 }

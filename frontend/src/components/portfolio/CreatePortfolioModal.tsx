@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, FolderPlus } from 'lucide-react';
 import { Modal } from '../common/Modal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { useAppDispatch } from '../../store/store.ts';
-import { createPortfolio } from '../../store/thunks/portfolio.thunk.ts';
+import { setActivePortfolioId } from '../../store/slices/portfolio.slice.ts';
+import { getApiErrorMessage } from '../../api/baseApi.ts';
+import { useCreatePortfolioMutation } from '../../api/portfolioApi.ts';
 import { SUPPORTED_CURRENCIES, type Currency } from '../../types/auth.ts';
 
 interface CreatePortfolioModalProps {
@@ -23,7 +25,9 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
   defaultCurrency,
 }) => {
   const { t } = useTranslation();
+  const formId = useId();
   const dispatch = useAppDispatch();
+  const [createPortfolio] = useCreatePortfolioMutation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [baseCurrency, setBaseCurrency] = useState<Currency>(defaultCurrency);
@@ -41,17 +45,16 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
     setError(null);
 
     try {
-      await dispatch(
-        createPortfolio({
-          name: name.trim(),
-          description: description.trim() || undefined,
-          baseCurrency,
-        })
-      ).unwrap();
+      const created = await createPortfolio({
+        name: name.trim(),
+        description: description.trim() || undefined,
+        baseCurrency,
+      }).unwrap();
+      dispatch(setActivePortfolioId(created.id));
 
       onClose();
     } catch (err: unknown) {
-      setError(typeof err === 'string' ? err : t('portfolioModal.createError'));
+      setError(getApiErrorMessage(err, t('portfolioModal.createError')));
     } finally {
       setSubmitting(false);
     }
@@ -65,10 +68,11 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
       />
 
       <div>
-        <label className="block text-xs font-medium text-zinc-300 mb-1">
+        <label htmlFor={`${formId}-1`} className="block text-xs font-medium text-zinc-300 mb-1">
           {t('portfolioModal.nameLabel')} <span className="text-rose-400">*</span>
         </label>
         <input
+          id={`${formId}-1`}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -79,10 +83,11 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-zinc-300 mb-1">
+        <label htmlFor={`${formId}-2`} className="block text-xs font-medium text-zinc-300 mb-1">
           {t('portfolioModal.descLabel')}
         </label>
         <input
+          id={`${formId}-2`}
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -92,10 +97,11 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-zinc-300 mb-1">
+        <label htmlFor={`${formId}-3`} className="block text-xs font-medium text-zinc-300 mb-1">
           {t('portfolioModal.currencyLabel')}
         </label>
         <select
+          id={`${formId}-3`}
           value={baseCurrency}
           onChange={(e) => setBaseCurrency(e.target.value as Currency)}
           className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-200 focus:outline-none focus:border-indigo-500 transition"

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search, Pencil, Loader2, Repeat, AlertCircle, EyeOff } from 'lucide-react';
+import { Search, Pencil, Repeat, AlertCircle, EyeOff } from 'lucide-react';
 import type {
   ExpenseCategory,
   ExpenseTransactionResponse,
@@ -12,12 +12,8 @@ import {
   filterExpenseTransactions,
   formatExpenseCurrency,
   getCategoryMeta,
-  getSelectableCategoriesForAmount,
-  isFlowCompatibleWithAmount,
-  resolveCategoryFlowKind,
-  shouldAutoRememberRule,
 } from '../../utils/expenseFormatters.ts';
-import { Modal } from '../common/Modal.tsx';
+import { ExpenseTransactionEditModal } from './ExpenseTransactionEditModal.tsx';
 
 interface ExpenseTransactionsTableProps {
   transactions: ExpenseTransactionResponse[];
@@ -54,12 +50,6 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
   const [visibleLimit, setVisibleLimit] = useState(100);
 
   const [editingTx, setEditingTx] = useState<ExpenseTransactionResponse | null>(null);
-  const [editCategory, setEditCategory] = useState<ExpenseCategory>('OTHER_EXPENSE');
-  const [editExcluded, setEditExcluded] = useState(false);
-  const [editNote, setEditNote] = useState('');
-  const [editRememberRule, setEditRememberRule] = useState(false);
-  const [editApplyMatching, setEditApplyMatching] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const filtered = useMemo(
     () =>
@@ -75,40 +65,6 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
 
   const visibleRows = filtered.slice(0, visibleLimit);
   const remainingCount = Math.max(0, filtered.length - visibleRows.length);
-
-  const openEdit = (tx: ExpenseTransactionResponse) => {
-    const selectable = getSelectableCategoriesForAmount(tx.amount);
-    setEditingTx(tx);
-    setEditCategory(selectable.includes(tx.category) ? tx.category : 'OTHER_EXPENSE');
-    setEditExcluded(tx.excluded);
-    setEditNote(tx.userNote ?? '');
-    setEditRememberRule(false);
-    setEditApplyMatching(false);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingTx) return;
-    setSaving(true);
-    try {
-      const nextFlowKind =
-        editCategory === editingTx.category &&
-        isFlowCompatibleWithAmount(editingTx.flowKind, editingTx.amount)
-          ? editingTx.flowKind
-          : resolveCategoryFlowKind(editCategory, editingTx.amount);
-      await onUpdateTransaction(editingTx.id, {
-        category: editCategory,
-        flowKind: nextFlowKind,
-        excluded: editExcluded,
-        userNote: editNote.trim(),
-        rememberRule: editRememberRule,
-        applyToMatching: editApplyMatching,
-      });
-      setEditingTx(null);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-5 space-y-4">
@@ -127,6 +83,7 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label={t('expenses.table.searchPlaceholder')}
               placeholder={t('expenses.table.searchPlaceholder')}
               className="bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded-lg pl-8 pr-3 py-1.5 w-52 focus:outline-none focus:border-emerald-500"
             />
@@ -134,6 +91,7 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
 
           <select
             value={selectedCategory}
+            aria-label={t('expenses.table.colCategory')}
             onChange={(e) => onSelectCategory(e.target.value as ExpenseCategory | '')}
             className="bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
           >
@@ -147,6 +105,7 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
 
           <select
             value={flowFilter}
+            aria-label={t('expenses.table.flowFilter')}
             onChange={(e) => setFlowFilter(e.target.value as FlowKind | 'ALL')}
             className="bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
           >
@@ -273,9 +232,10 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
                     <td className="py-2.5 text-right align-top">
                       <button
                         type="button"
-                        onClick={() => openEdit(tx)}
+                        onClick={() => setEditingTx(tx)}
                         className="p-1.5 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-800 transition cursor-pointer"
                         title={t('expenses.table.editTitle')}
+                        aria-label={`${t('expenses.table.editTitle')}: ${tx.merchantDisplay}`}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -300,107 +260,11 @@ export const ExpenseTransactionsTable: React.FC<ExpenseTransactionsTableProps> =
         </div>
       )}
 
-      <Modal
-        isOpen={Boolean(editingTx)}
+      <ExpenseTransactionEditModal
+        transaction={editingTx}
         onClose={() => setEditingTx(null)}
-        title={<span className="text-sm font-semibold text-zinc-100">{t('expenses.table.editTitle')}</span>}
-        subtitle={editingTx ? `${editingTx.txDate} • ${editingTx.merchantDisplay}` : undefined}
-      >
-        {editingTx && (
-          <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
-            <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-400 break-words">
-              {editingTx.rawDescription}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-zinc-300 font-medium">
-                {t('expenses.table.categoryLabel')}
-              </label>
-              <select
-                value={editCategory}
-                onChange={(e) => {
-                  const nextCat = e.target.value as ExpenseCategory;
-                  setEditCategory(nextCat);
-                  if (editingTx) {
-                    setEditRememberRule(
-                      shouldAutoRememberRule(nextCat, editingTx.category, editingTx.amount)
-                    );
-                  }
-                }}
-                className="w-full bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
-              >
-                {getSelectableCategoriesForAmount(editingTx.amount).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {t(getCategoryMeta(cat).labelKey)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-zinc-300 font-medium">
-                {t('expenses.table.noteLabel')}
-              </label>
-              <input
-                type="text"
-                maxLength={255}
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-                placeholder={t('expenses.table.notePlaceholder')}
-                className="w-full bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editExcluded}
-                  onChange={(e) => setEditExcluded(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                <span>{t('expenses.table.excludedLabel')}</span>
-              </label>
-              <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editRememberRule}
-                  onChange={(e) => setEditRememberRule(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                <span>{t('expenses.table.rememberRuleLabel')}</span>
-              </label>
-              <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editApplyMatching}
-                  onChange={(e) => setEditApplyMatching(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                <span>{t('expenses.table.applyMatchingLabel')}</span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setEditingTx(null)}
-                className="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition cursor-pointer"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition disabled:opacity-60 cursor-pointer"
-              >
-                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{t('expenses.table.saveChanges')}</span>
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+        onSave={onUpdateTransaction}
+      />
     </div>
   );
 };

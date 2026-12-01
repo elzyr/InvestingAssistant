@@ -6,6 +6,7 @@ import type {
   StatementSummaryResponse,
 } from '../../types/expense.types.ts';
 import { getCategoryMeta } from '../../utils/expenseFormatters.ts';
+import { ConfirmModal } from '../common/ConfirmModal.tsx';
 
 interface ExpenseStatementsAndRulesPanelProps {
   statements: StatementSummaryResponse[];
@@ -26,6 +27,14 @@ export const ExpenseStatementsAndRulesPanel: React.FC<ExpenseStatementsAndRulesP
 }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'STATEMENTS' | 'RULES'>('STATEMENTS');
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'statement' | 'rule'; id: string } | null>(null);
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    const { kind, id } = pendingDelete;
+    setPendingDelete(null);
+    void (kind === 'statement' ? onDeleteStatement(id) : onDeleteRule(id));
+  };
 
   return (
     <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-5 space-y-4">
@@ -113,11 +122,8 @@ export const ExpenseStatementsAndRulesPanel: React.FC<ExpenseStatementsAndRulesP
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm(t('expenses.panels.deleteStatementConfirm'))) {
-                          void onDeleteStatement(st.id);
-                        }
-                      }}
+                      onClick={() => setPendingDelete({ kind: 'statement', id: st.id })}
+                      aria-label={`${t('common.delete')}: ${st.fileName}`}
                       className="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -180,11 +186,8 @@ export const ExpenseStatementsAndRulesPanel: React.FC<ExpenseStatementsAndRulesP
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(t('expenses.panels.deleteRuleConfirm'))) {
-                      void onDeleteRule(rule.id);
-                    }
-                  }}
+                  onClick={() => setPendingDelete({ kind: 'rule', id: rule.id })}
+                  aria-label={`${t('common.delete')}: ${rule.displayLabel}`}
                   className="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition cursor-pointer shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -194,6 +197,17 @@ export const ExpenseStatementsAndRulesPanel: React.FC<ExpenseStatementsAndRulesP
           })}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={pendingDelete !== null}
+        message={
+          pendingDelete?.kind === 'rule'
+            ? t('expenses.panels.deleteRuleConfirm')
+            : t('expenses.panels.deleteStatementConfirm')
+        }
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 };

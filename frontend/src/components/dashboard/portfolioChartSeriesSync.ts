@@ -1,0 +1,170 @@
+import { LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
+import type { TFunction } from 'i18next';
+import type { ChartMetricMode, ChartPoint } from '../../types/dashboard.ts';
+import {
+  formatNumberWithSpaces,
+  formatSignedFixedPercent,
+  formatSignedNumberWithSpaces,
+  formatSignedPercentPoints,
+} from '../../utils/reportsFormatters.ts';
+
+export const CONTRIBUTOR_COLORS = ['#f59e0b', '#38bdf8', '#a855f7', '#f43f5e', '#14b8a6', '#94a3b8'];
+
+export interface ProcessedChartPoint extends ChartPoint {
+  utcTime: UTCTimestamp;
+}
+
+export interface TargetPriceLine {
+  series: ISeriesApi<'Area' | 'Line'>;
+  line: IPriceLine;
+}
+
+interface SeriesPoint {
+  time: UTCTimestamp;
+  value: number;
+}
+
+export function formatChartPrice(
+  val: number,
+  metricMode: ChartMetricMode,
+  showAttribution: boolean,
+  baseCurrency: string
+): string {
+  if (metricMode === 'PLN') {
+    return showAttribution
+      ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
+      : `${formatNumberWithSpaces(val)} ${baseCurrency}`;
+  }
+  return formatSignedFixedPercent(val, 2);
+}
+
+function pickProjectionValue(
+  point: ProcessedChartPoint,
+  netValue: number | undefined,
+  returnValue: number | undefined,
+  metricMode: ChartMetricMode,
+  showAttribution: boolean
+): number {
+  if (metricMode !== 'PLN') return returnValue ?? point.returnPct;
+  const val = netValue ?? point.valuation;
+  return showAttribution ? val - point.cost : val;
+}
+
+export function splitHistoryAndProjection(
+  processedData: ProcessedChartPoint[],
+  latestHistoricalPoint: ProcessedChartPoint | null
+) {
+  const pastData = processedData.filter((d) => !d.isFuture);
+  const futureData = processedData.filter((d) => d.isFuture);
+  if (latestHistoricalPoint && futureData.length > 0) {
+    futureData.unshift(latestHistoricalPoint);
+  }
+  return { pastData, futureData };
+}
+
+export function buildAreaSeriesData(
+  pastData: ProcessedChartPoint[],
+  metricMode: ChartMetricMode,
+  showAttribution: boolean
+): SeriesPoint[] {
+  return pastData.map((d) => ({
+    time: d.utcTime,
+    value: showAttribution
+      ? metricMode === 'PLN'
+        ? d.profit
+        : d.returnPct
+      : metricMode === 'PLN'
+        ? d.valuation
+        : d.returnPct,
+  }));
+}
+
+export function buildCostSeriesData(processedData: ProcessedChartPoint[], visible: boolean): SeriesPoint[] {
+  return visible ? processedData.map((d) => ({ time: d.utcTime, value: d.cost })) : [];
+}
+
+export function buildProjectionSeriesData(
+  futureData: ProcessedChartPoint[],
+  metricMode: ChartMetricMode,
+  showAttribution: boolean
+) {
+  const build = (
+    net: (d: ProcessedChartPoint) => number | undefined,
+    ret: (d: ProcessedChartPoint) => number | undefined
+  ): SeriesPoint[] =>
+    futureData.map((d) => ({
+      time: d.utcTime,
+      value: pickProjectionValue(d, net(d), ret(d), metricMode, showAttribution),
+    }));
+  return {
+    median: build((d) => d.valuation, (d) => d.returnPct),
+    p90: build((d) => d.netP90, (d) => d.returnP90),
+    p10: build((d) => d.netP10, (d) => d.returnP10),
+  };
+}
+
+export function syncContributorSeries(
+  chart: IChartApi,
+  existing: ISeriesApi<'Line'>[],
+  latestHistoricalPoint: ProcessedChartPoint | null,
+  pastData: ProcessedChartPoint[],
+  options: { showAttribution: boolean; metricMode: ChartMetricMode; baseCurrency: string }
+): ISeriesApi<'Line'>[] {
+  for (const series of existing) {
+    chart.removeSeries(series);
+  }
+  if (!options.showAttribution || !latestHistoricalPoint?.contributors) return [];
+
+  return latestHistoricalPoint.contributors.map((c, idx) => {
+    const series = chart.addSeries(LineSeries, {
+      color: CONTRIBUTOR_COLORS[idx % CONTRIBUTOR_COLORS.length],
+      lineWidth: 2,
+      lastValueVisible: false,
+      priceLineVisible: false,
+      title: c.label,
+      priceFormat: {
+        type: 'custom',
+        formatter: (val: number) =>
+          options.metricMode === 'PLN'
+            ? `${formatSignedNumberWithSpaces(val)} ${options.baseCurrency}`
+            : formatSignedPercentPoints(val, 2),
+      },
+    });
+    series.setData(
+      pastData.map((d) => {
+        const match = d.contributors?.find((item) => item.key === c.key);
+        return {
+          time: d.utcTime,
+          value: match
+            ? options.metricMode === 'PLN'
+              ? match.profit
+              : match.returnContributionPct
+            : 0,
+        };
+      })
+    );
+    return series;
+  });
+}
+
+export function syncTargetPriceLine(
+  existing: TargetPriceLine | null,
+  hostSeries: ISeriesApi<'Area' | 'Line'>,
+  targetGoal: number | null,
+  visible: boolean,
+  t: TFunction
+): TargetPriceLine | null {
+  if (existing) {
+    existing.series.removePriceLine(existing.line);
+  }
+  if (!visible || !targetGoal || targetGoal <= 0) return null;
+  const line = hostSeries.createPriceLine({
+    price: targetGoal,
+    color: '#c084fc',
+    lineWidth: 1,
+    lineStyle: LineStyle.Dashed,
+    axisLabelVisible: true,
+    title: t('chart.goal'),
+  });
+  return { series: hostSeries, line };
+}

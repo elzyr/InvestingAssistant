@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { AuthResponse, LoginRequest, RegisterRequest, UserProfileResponse } from '../../types/auth.ts';
 import { authService } from '../../services/auth.service.ts';
+import { baseApi } from '../../api/baseApi.ts';
 import {
   extractApiErrorMessage,
   getAuthEpoch,
@@ -55,11 +56,12 @@ export const checkAuthThunk = createAsyncThunk<
   }
 });
 
-export const logoutThunk = createAsyncThunk<void, void>('auth/logout', async () => {
+export const logoutThunk = createAsyncThunk<void, void>('auth/logout', async (_, { dispatch }) => {
   setAccessToken(null);
   try {
     await authService.logout();
   } finally {
     setAccessToken(null);
+    dispatch(baseApi.util.resetApiState());
   }
 });

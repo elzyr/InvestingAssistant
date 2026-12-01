@@ -4,12 +4,16 @@ import { isCancel } from 'axios';
 import { marketService } from '../../services/market.service.ts';
 import { standardizeDate } from '../../utils/domain/dates.ts';
 import { isBondInstrument, isBondItem } from '../../utils/domain/assets.ts';
-import { useAppDispatch, useAppSelector } from '../../store/store.ts';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { getApiErrorMessage } from '../../api/baseApi.ts';
 import {
-  createTransaction,
-  updateTransaction,
-  deleteTransaction,
-} from '../../store/thunks/portfolio.thunk.ts';
+  instrumentIdsOf,
+  useCreateTransactionMutation,
+  useDeleteTransactionMutation,
+  useGetInstrumentsByIdsQuery,
+  useGetTransactionsQuery,
+  useUpdateTransactionMutation,
+} from '../../api/portfolioApi.ts';
 import type { Currency } from '../../types/auth.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
 import type { TransactionResponse } from '../../types/portfolio.ts';
@@ -39,11 +43,14 @@ export function useTransactionForm({
   instrument,
 }: UseTransactionFormParams) {
   const { t } = useTranslation();
-  const appDispatch = useAppDispatch();
-  const reduxInstruments = useAppSelector((s) => s.portfolio.instruments);
-  const reduxTransactions = useAppSelector(
-    (s) => s.portfolio.transactionsByPortfolio[portfolioId] ?? EMPTY_TRANSACTIONS
-  );
+  const [createTransaction] = useCreateTransactionMutation();
+  const [updateTransaction] = useUpdateTransactionMutation();
+  const [deleteTransaction] = useDeleteTransactionMutation();
+  const reduxTransactions = useGetTransactionsQuery(portfolioId).data ?? EMPTY_TRANSACTIONS;
+  const instrumentIds = useMemo(() => instrumentIdsOf(reduxTransactions), [reduxTransactions]);
+  const reduxInstruments = useGetInstrumentsByIdsQuery(
+    instrumentIds.length > 0 ? instrumentIds : skipToken
+  ).data;
 
   const { ownedInstrumentIds, ownedSymbols } = useMemo(() => {
     const ids = new Set<string>();
@@ -57,7 +64,7 @@ export function useTransactionForm({
 
   const cachedInstruments = useMemo(
     () =>
-      Object.values(reduxInstruments).filter(
+      (reduxInstruments ?? []).filter(
         (i) => i.type === 'ETF' || i.type === 'BOND' || i.type === 'STOCK'
       ),
     [reduxInstruments]
@@ -223,30 +230,22 @@ export function useTransactionForm({
 
     try {
       if (isEdit && transaction) {
-        await appDispatch(
-          updateTransaction({
-            portfolioId,
-            transactionId: transaction.id,
-            request: requestPayload,
-          })
-        ).unwrap();
+        await updateTransaction({
+          portfolioId,
+          transactionId: transaction.id,
+          request: requestPayload,
+        }).unwrap();
       } else {
-        await appDispatch(
-          createTransaction({
-            portfolioId,
-            request: requestPayload,
-          })
-        ).unwrap();
+        await createTransaction({ portfolioId, request: requestPayload }).unwrap();
       }
       onClose();
     } catch (err: unknown) {
       setField(
         'error',
-        typeof err === 'string'
-          ? err
-          : isEdit
-          ? t('transactionModal.errorUpdateFailed')
-          : t('transactionModal.errorCreateFailed')
+        getApiErrorMessage(
+          err,
+          isEdit ? t('transactionModal.errorUpdateFailed') : t('transactionModal.errorCreateFailed')
+        )
       );
     } finally {
       setField('submitting', false);
@@ -254,21 +253,16 @@ export function useTransactionForm({
   };
 
   const handleDelete = async () => {
-    if (!transaction || !window.confirm(t('transactionModal.confirmDelete'))) {
+    if (!transaction) {
       return;
     }
     setField('deleting', true);
     setField('error', null);
     try {
-      await appDispatch(
-        deleteTransaction({
-          portfolioId,
-          transactionId: transaction.id,
-        })
-      ).unwrap();
+      await deleteTransaction({ portfolioId, transactionId: transaction.id }).unwrap();
       onClose();
     } catch (err: unknown) {
-      setField('error', typeof err === 'string' ? err : t('transactionModal.errorDeleteFailed'));
+      setField('error', getApiErrorMessage(err, t('transactionModal.errorDeleteFailed')));
     } finally {
       setField('deleting', false);
     }
