@@ -397,6 +397,7 @@ class MarketHistoryRepository:
         records: List[Dict[str, Any]],
         currency: Optional[str] = None,
         preserve_older: bool = False,
+        invalidate_older: bool = False,
     ) -> int:
         valid_rows = self._prepare_eod_rows(symbol, records, currency)
         if not valid_rows:
@@ -408,6 +409,12 @@ class MarketHistoryRepository:
                     f"DELETE FROM daily_price_history WHERE symbol = {self._ph} AND date >= {self._ph}",
                     (symbol, min_date),
                 )
+                if invalidate_older:
+                    # Older adjusted closes use the previous basis and would fake a price jump
+                    cursor.execute(
+                        f"UPDATE daily_price_history SET adj_close = NULL WHERE symbol = {self._ph} AND date < {self._ph}",
+                        (symbol, min_date),
+                    )
             else:
                 cursor.execute(f"DELETE FROM daily_price_history WHERE symbol = {self._ph}", (symbol,))
             self._upsert_eod_rows(cursor, valid_rows)
