@@ -1,8 +1,7 @@
 package pl.investassist.portfolio.valuation;
 
 import pl.investassist.common.enums.Currency;
-import pl.investassist.instrument.dto.InstrumentResponse;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -64,7 +63,12 @@ final class FakeMarketDataPort implements MarketDataPort {
     }
 
     @Override
-    public List<InstrumentResponse> searchInstruments(String query) {
+    public BigDecimal getNbpTaxRate(Currency from, Currency to, LocalDate eventDate) {
+        return getExchangeRate(from, to, eventDate);
+    }
+
+    @Override
+    public List<ExternalInstrument> searchInstruments(String query) {
         return List.of();
     }
 

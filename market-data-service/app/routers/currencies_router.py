@@ -3,9 +3,10 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 import logging
+from app.services.fx_service import FxService
 from app.services.inflation_service import InflationService
 from app.services.market_utils import CURRENCY_PATTERN, warsaw_today
-from app.services.yahoo_service import YahooService, run_batch
+from app.services.yahoo_service import YahooService
 
 router = APIRouter(prefix="/api/currencies", tags=["Currencies"])
 
@@ -33,25 +34,6 @@ class BatchFxHistoryRequest(BaseModel):
             if end_dt < start_dt:
                 raise ValueError("end_date must be greater than or equal to start_date")
         return self
-
-
-def _fetch_pair_history(
-    from_cur: str,
-    to_cur: str,
-    start_date: str,
-    end_date: Optional[str],
-) -> dict:
-    if from_cur == to_cur:
-        return {"from": from_cur, "to": to_cur, "spotRate": 1.0, "rates": {}}
-
-    spot = YahooService.get_exchange_rate(from_cur, to_cur)
-    rates = YahooService.get_historical_fx_rates(from_cur, to_cur, start_date, end_date)
-    return {
-        "from": from_cur,
-        "to": to_cur,
-        "spotRate": spot,
-        "rates": rates,
-    }
 
 
 @router.get("/rate")
@@ -99,32 +81,8 @@ def get_nbp_reference_rates():
 
 @router.post("/history/batch")
 def get_batch_fx_history(req: BatchFxHistoryRequest):
-    seen: set[tuple[str, str]] = set()
-    unique_pairs: List[tuple[str, str]] = []
-    results: Dict[str, dict] = {}
-    for item in req.pairs:
-        pair = (item.from_currency.upper(), item.to_currency.upper())
-        if pair in seen:
-            continue
-        seen.add(pair)
-        if pair[0] == pair[1]:
-            results[f"{pair[0]}:{pair[1]}"] = {
-                "from": pair[0],
-                "to": pair[1],
-                "spotRate": 1.0,
-                "rates": {},
-            }
-        else:
-            unique_pairs.append(pair)
-
-    if not unique_pairs:
-        return results
-
-    fetched = run_batch(
-        unique_pairs,
-        lambda pair: _fetch_pair_history(pair[0], pair[1], req.start_date, req.end_date),
-        error_label="Batch FX history",
+    return FxService.get_batch_history(
+        [(item.from_currency, item.to_currency) for item in req.pairs],
+        req.start_date,
+        req.end_date,
     )
-    for (fc, tc), val in fetched.items():
-        results[f"{fc}:{tc}"] = val
-    return results

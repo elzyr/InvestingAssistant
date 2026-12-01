@@ -1,7 +1,6 @@
-package pl.investassist.portfolio.client;
+package pl.investassist.marketdata.client;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
@@ -10,8 +9,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,8 +20,8 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
@@ -34,16 +33,19 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
-import pl.investassist.common.exception.MarketDataUnavailableException;
+import pl.investassist.marketdata.exception.MarketDataUnavailableException;
+import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.common.util.AsyncFutureUtils;
 import pl.investassist.config.CacheConfig;
-import pl.investassist.instrument.dto.InstrumentResponse;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.dto.MarketQuoteResponse;
+import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
+import pl.investassist.marketdata.dto.PortfolioStatsResponseDto;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 @Component
 public class MarketDataClient implements MarketDataPort {
@@ -53,7 +55,6 @@ public class MarketDataClient implements MarketDataPort {
   // Limits enforced by the market-data service
   private static final int MAX_SYMBOLS_PER_BATCH = 100;
   private static final int MAX_FX_PAIRS_PER_BATCH = 50;
-  private static final int MAX_PROJECTION_HOLDINGS = 50;
   private static final long RETRY_DELAY_MILLIS = 250;
   private static final Set<Integer> RETRYABLE_STATUSES = Set.of(502, 503, 504);
   private static final String UNAVAILABLE_KEY = "error.market_data_unavailable";
@@ -150,62 +151,71 @@ public class MarketDataClient implements MarketDataPort {
       key = "#query.trim().toLowerCase(T(java.util.Locale).ROOT)",
       condition = "#query != null && !#query.isBlank()",
       unless = "#result == null || #result.isEmpty()")
-  public List<InstrumentResponse> searchInstruments(String query) {
+  public List<ExternalInstrument> searchInstruments(String query) {
     if (query == null || query.isBlank()) {
       return List.of();
     }
     try {
-      ExternalInstrumentDto[] results = withRetry(() -> restClient.get()
+      ExternalInstrument[] results = withRetry(() -> restClient.get()
           .uri("/api/prices/search?query={query}", query.trim())
           .retrieve()
-          .body(ExternalInstrumentDto[].class));
+          .body(ExternalInstrument[].class));
       if (results == null) {
         return List.of();
       }
-      List<InstrumentResponse> list = new ArrayList<>();
-      for (ExternalInstrumentDto dto : results) {
-        if (dto == null || dto.symbol() == null || dto.symbol().isBlank()) {
-          continue;
-        }
-        Currency currency = parseInstrumentCurrency(dto.currency(), dto.symbol());
-        if (currency == null) {
-          continue;
-        }
-        InstrumentType type = parseInstrumentType(dto.type(), dto.symbol());
-        list.add(new InstrumentResponse(null, dto.symbol(), dto.name(), type, currency));
-      }
-      return list;
+      return Arrays.stream(results)
+          .filter(r -> r != null && r.symbol() != null && !r.symbol().isBlank())
+          .collect(Collectors.toCollection(ArrayList::new));
     } catch (Exception e) {
       log.warn("External instrument search failed for query='{}': {}", query, e.getMessage());
       return List.of();
     }
   }
 
-  private static Currency parseInstrumentCurrency(String rawCurrency, String symbol) {
-    String normalized = Currency.normalizeCode(rawCurrency, null);
-    if (normalized == null) {
-      return null;
-    }
-    if (isSubunitGbp(rawCurrency, normalized)) {
-      return Currency.GBP;
-    }
+  @Override
+  public MarketQuoteResponse getQuote(String symbol) {
     try {
-      return Currency.valueOf(normalized);
-    } catch (IllegalArgumentException e) {
-      log.warn("Skipping external instrument {} due to unsupported currency {}", symbol, rawCurrency);
-      return null;
+      MarketQuoteResponse quote = withRetry(() -> restClient.get()
+          .uri("/api/prices/{symbol}", symbol)
+          .retrieve()
+          .body(MarketQuoteResponse.class));
+      if (quote == null) {
+        throw new MarketDataUnavailableException(UNAVAILABLE_KEY);
+      }
+      return quote;
+    } catch (MarketDataUnavailableException e) {
+      throw e;
+    } catch (HttpClientErrorException.NotFound e) {
+      throw new ResourceNotFoundException("error.resource_not_found");
+    } catch (Exception e) {
+      throw unavailable("Quote fetch for " + symbol, e);
     }
   }
 
-  private InstrumentType parseInstrumentType(String rawType, String symbol) {
-    if (rawType == null || rawType.isBlank()) {
-      return InstrumentType.STOCK;
-    }
+  @Override
+  public PortfolioStatsResponseDto getPortfolioStats(PortfolioStatsRequestDto request) {
     try {
-      return InstrumentType.valueOf(rawType.toUpperCase());
-    } catch (IllegalArgumentException e) {
-      log.debug("Unknown instrument type '{}' for symbol {}, defaulting to STOCK", rawType, symbol);
-      return InstrumentType.STOCK;
+      PortfolioStatsResponseDto stats = withRetry(() -> longTimeoutRestClient.post()
+          .uri("/api/market/analytics/portfolio-stats")
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(request)
+          .retrieve()
+          .body(PortfolioStatsResponseDto.class));
+      if (stats == null) {
+        throw new MarketDataUnavailableException(UNAVAILABLE_KEY);
+      }
+      return stats;
+    } catch (MarketDataUnavailableException e) {
+      throw e;
+    } catch (HttpClientErrorException.BadRequest e) {
+      throw rejected("Portfolio statistics", e);
+    } catch (HttpClientErrorException e) {
+      if (e.getStatusCode().value() == 422) {
+        throw rejected("Portfolio statistics", e);
+      }
+      throw unavailable("Portfolio statistics", e);
+    } catch (Exception e) {
+      throw unavailable("Portfolio statistics", e);
     }
   }
 
@@ -231,6 +241,11 @@ public class MarketDataClient implements MarketDataPort {
   private static MarketDataUnavailableException unavailable(String context, Exception cause) {
     log.warn("{} failed: {}", context, cause.getMessage());
     return new MarketDataUnavailableException(UNAVAILABLE_KEY, cause);
+  }
+
+  private static IllegalArgumentException rejected(String context, Exception cause) {
+    log.warn("{} rejected: {}", context, cause.getMessage());
+    return new IllegalArgumentException("error.bad_request", cause);
   }
 
   private static <T> T withRetry(Supplier<T> request) {
@@ -259,44 +274,6 @@ public class MarketDataClient implements MarketDataPort {
       Thread.currentThread().interrupt();
       throw failure;
     }
-  }
-
-  // Smaller holdings are dropped and their value spread over the largest ones
-  private static MonteCarloRequest capHoldings(MonteCarloRequest request) {
-    List<MonteCarloEquityHolding> holdings = request.equityHoldings();
-    if (holdings == null || holdings.size() <= MAX_PROJECTION_HOLDINGS) {
-      return request;
-    }
-    List<MonteCarloEquityHolding> largest = holdings.stream()
-        .sorted(Comparator.comparing(MonteCarloEquityHolding::valueBase).reversed())
-        .limit(MAX_PROJECTION_HOLDINGS)
-        .toList();
-    BigDecimal valueScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::valueBase);
-    BigDecimal weightScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::weight);
-    List<MonteCarloEquityHolding> scaled = largest.stream()
-        .map(h -> new MonteCarloEquityHolding(
-            h.symbol(),
-            h.categoryCode(),
-            h.valueBase().multiply(valueScale).setScale(2, RoundingMode.HALF_UP),
-            h.weight().multiply(weightScale).setScale(6, RoundingMode.HALF_UP)))
-        .toList();
-    return new MonteCarloRequest(
-        request.horizonYears(), request.startDate(), scaled, request.bondSeed(),
-        request.startInvestedCapital(), request.monthlyDca(), request.dcaEquityShare(),
-        request.taxMode(), request.belkaTaxRate(), request.realMode(), request.bondRollover(),
-        request.cpiPct(), request.targetGoal(), request.etfReturnOverridePct(), request.seed(),
-        request.baseCurrency());
-  }
-
-  private static BigDecimal scaleToTotal(
-      List<MonteCarloEquityHolding> all,
-      List<MonteCarloEquityHolding> kept,
-      Function<MonteCarloEquityHolding, BigDecimal> field) {
-    BigDecimal total = all.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
-    BigDecimal keptTotal = kept.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
-    return keptTotal.signum() > 0
-        ? total.divide(keptTotal, 10, RoundingMode.HALF_UP)
-        : BigDecimal.ONE;
   }
 
   private static <T> List<List<T>> chunks(List<T> items, int size) {
@@ -544,8 +521,6 @@ public class MarketDataClient implements MarketDataPort {
 
   private record ExchangeRateResponse(Currency from, Currency to, BigDecimal rate) {}
 
-  private record ExternalInstrumentDto(String symbol, String name, String type, String currency) {}
-
   private record RawQuoteDto(
       String symbol,
       BigDecimal price,
@@ -586,25 +561,13 @@ public class MarketDataClient implements MarketDataPort {
 
   @Override
   public pl.investassist.portfolio.dto.response.ProjectionResponse runMonteCarlo(MonteCarloRequest request) {
-    MonteCarloRequest capped = capHoldings(request);
     try {
-      var response = longTimeoutRestClient
+      return longTimeoutRestClient
           .post()
           .uri("/api/market/analytics/monte-carlo")
-          .body(capped)
+          .body(request)
           .retrieve()
           .body(pl.investassist.portfolio.dto.response.ProjectionResponse.class);
-      if (capped == request || response == null) {
-        return response;
-      }
-      List<String> warnings = new ArrayList<>();
-      if (response.proxyWarnings() != null) {
-        warnings.addAll(response.proxyWarnings());
-      }
-      warnings.add("Projection simulates the " + MAX_PROJECTION_HOLDINGS + " largest of "
-          + request.equityHoldings().size() + " holdings, scaled to the full equity value.");
-      return new pl.investassist.portfolio.dto.response.ProjectionResponse(
-          response.points(), warnings, response.summary());
     } catch (Exception e) {
       throw unavailable("Monte Carlo projection", e);
     }

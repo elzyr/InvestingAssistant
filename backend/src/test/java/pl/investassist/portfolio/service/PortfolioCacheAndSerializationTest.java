@@ -18,8 +18,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
-import pl.investassist.common.exception.MarketDataUnavailableException;
+import pl.investassist.instrument.enums.InstrumentType;
+import pl.investassist.marketdata.exception.MarketDataUnavailableException;
 import pl.investassist.config.CacheConfig;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.entity.Instrument;
@@ -31,7 +31,7 @@ import pl.investassist.portfolio.dto.response.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 import pl.investassist.portfolio.repository.TransactionRepository;
 import pl.investassist.portfolio.valuation.AnnualReportEngine;
 import pl.investassist.portfolio.valuation.TaxMode;
@@ -609,6 +609,8 @@ class PortfolioCacheAndSerializationTest {
         assertRoundTrip(manager, CacheConfig.CACHE_EXCHANGE_RATES_SPOT, new BigDecimal("4.2500"));
         assertRoundTrip(manager, CacheConfig.CACHE_EXCHANGE_RATES_HISTORICAL, new BigDecimal("4"));
         assertRoundTrip(manager, CacheConfig.CACHE_INSTRUMENT_SEARCH, search);
+        assertRoundTrip(manager, CacheConfig.CACHE_INSTRUMENT_SEARCH, new ArrayList<>(List.of(
+                new MarketDataPort.ExternalInstrument("SXR8.DE", "iShares", "ETF", "EUR"))));
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_VALUATION, valuation);
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_TIMELINE, timeline);
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_REPORT, report);
@@ -658,6 +660,46 @@ class PortfolioCacheAndSerializationTest {
         verify(marketDataPort).runMonteCarlo(request.capture());
         assertThat(request.getValue().baseCurrency()).isEqualTo("EUR");
         verify(proxy).getValuation(portfolio, TaxMode.NETTO);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void projectionCapsHoldingsAndWarnsAboutIt() {
+        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
+        org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable(any())).thenReturn(proxy);
+        Portfolio portfolio = samplePortfolio(UUID.randomUUID());
+        var seed = mock(pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ProjectionSeedDto.class);
+        var weight = mock(
+                pl.investassist.portfolio.dto.response.PortfolioValuationResponse.EquityWeightDto.class);
+        when(weight.symbol()).thenReturn("S");
+        when(weight.valueBase()).thenReturn(new BigDecimal("100"));
+        when(weight.weightPct()).thenReturn(new BigDecimal("1.96"));
+        when(seed.equityWeights()).thenReturn(java.util.Collections.nCopies(51, weight));
+        when(proxy.getValuation(portfolio, TaxMode.NETTO)).thenReturn(
+                new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
+                        portfolio.getId(), "PLN", TaxMode.NETTO, null, List.of(), seed));
+        when(marketDataPort.runMonteCarlo(any())).thenReturn(
+                new pl.investassist.portfolio.dto.response.ProjectionResponse(List.of(), List.of(), null));
+        PortfolioAnalyticsService service = new PortfolioAnalyticsService(
+                mock(TransactionRepository.class), mock(InstrumentRepository.class), marketDataPort,
+                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class), provider);
+
+        var projection = service.getProjection(portfolio, mock(
+                pl.investassist.portfolio.dto.request.ProjectionRequest.class,
+                invocation -> switch (invocation.getMethod().getName()) {
+                    case "effectiveTaxMode" -> TaxMode.NETTO;
+                    default -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
+                }));
+
+        ArgumentCaptor<MarketDataPort.MonteCarloRequest> sent =
+                ArgumentCaptor.forClass(MarketDataPort.MonteCarloRequest.class);
+        verify(marketDataPort).runMonteCarlo(sent.capture());
+        assertThat(sent.getValue().equityHoldings()).hasSize(50);
+        assertThat(projection.proxyWarnings()).singleElement().asString().contains("50 largest of 51");
     }
 
     @Test

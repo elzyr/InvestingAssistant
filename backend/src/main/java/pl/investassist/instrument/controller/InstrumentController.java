@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.common.exception.AccessDeniedException;
 import pl.investassist.instrument.dto.CreateInstrumentRequest;
 import pl.investassist.instrument.dto.InstrumentResponse;

@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.instrument.entity.Instrument;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 final class PortfolioStepValuator {
 

@@ -1,7 +1,7 @@
 package pl.investassist.portfolio.valuation;
 
 import pl.investassist.instrument.entity.Instrument;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

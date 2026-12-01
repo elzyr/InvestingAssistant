@@ -2,8 +2,8 @@ package pl.investassist.portfolio.valuation;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import pl.investassist.common.enums.AssetCategory;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.AssetCategory;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationSubPositionDto;

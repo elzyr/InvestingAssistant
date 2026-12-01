@@ -9,7 +9,7 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.Valuati
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

@@ -1,9 +1,9 @@
 package pl.investassist.instrument.dto;
 
 import java.util.UUID;
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.entity.Instrument;
 
 public record InstrumentResponse(

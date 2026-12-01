@@ -1,10 +1,10 @@
 package pl.investassist.portfolio.valuation;
 
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -103,7 +103,7 @@ public final class ValuationSupport {
             boolean allowSpotFallback) {
         BigDecimal rate = resolveFxRate(fromCurrency, toCurrency, fxMap, date, allowSpotFallback);
         if (rate == null || rate.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new pl.investassist.common.exception.MarketDataUnavailableException(
+            throw new pl.investassist.marketdata.exception.MarketDataUnavailableException(
                     "Exchange rate unavailable for " + fromCurrency + " -> " + toCurrency);
         }
         return rate;

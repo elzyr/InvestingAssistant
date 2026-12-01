@@ -32,7 +32,7 @@ public class CacheConfig implements CachingConfigurer {
   public static final String CACHE_PORTFOLIO_TIMELINE = "portfolioTimeline";
   public static final String CACHE_PORTFOLIO_REPORT = "portfolioReport";
   public static final String CACHE_PORTFOLIO_PROJECTION = "portfolioProjection";
-  public static final String KEY_PREFIX = "investassist:java:v2:";
+  public static final String KEY_PREFIX = "investassist:java:v3:";
 
   static RedisSerializer<Object> jsonSerializer() {
     BasicPolymorphicTypeValidator ptv =
