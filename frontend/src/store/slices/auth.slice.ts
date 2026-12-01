@@ -37,6 +37,7 @@ export const authSlice = createSlice({
                 })
                 .addCase(authThunk.fulfilled, (state, action) => {
                     state.loading = false;
+                    state.isInitialized = true;
                     state.isAuthenticated = true;
                     state.user = action.payload.user;
                     state.error = null;

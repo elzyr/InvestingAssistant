@@ -65,6 +65,50 @@ class OllamaSystemOneLlmClientTest {
     baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
+  @Test
+  void classifyUnknowns_skipsBatchWhenAllSlotsStayBusy() throws Exception {
+    java.util.concurrent.CountDownLatch bothArrived = new java.util.concurrent.CountDownLatch(2);
+    java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    var executor = java.util.concurrent.Executors.newFixedThreadPool(4);
+    HttpServer slow = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    slow.setExecutor(executor);
+    slow.createContext("/", exchange -> {
+      requestCount.incrementAndGet();
+      bothArrived.countDown();
+      try {
+        release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      exchange.sendResponseHeaders(200, -1);
+      exchange.close();
+    });
+    slow.start();
+    try {
+      OllamaSystemOneLlmClient client = new OllamaSystemOneLlmClient(
+          "ollama", "tev1:4b", "http://127.0.0.1:" + slow.getAddress().getPort(), 8192,
+          MAPPER, new pl.investassist.expense.classifier.PiiScrubber(), java.time.Duration.ofMillis(100));
+      List<LlmClassifyInput> items = List.of(new LlmClassifyInput(
+          "1", "SHOP", new BigDecimal("-1.00"), "PLN"));
+      for (int i = 0; i < 2; i++) {
+        executor.submit(() -> client.classifyUnknowns(items));
+      }
+      assertThat(bothArrived.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      List<String> skipped = new ArrayList<>();
+
+      var result = client.classifyUnknowns(
+          items, new LlmClassificationContext(null, List.of(), List.of()), skipped::add);
+
+      assertThat(result).isEmpty();
+      assertThat(skipped).containsExactly("1");
+      assertThat(requestCount).hasValue(2);
+    } finally {
+      release.countDown();
+      slow.stop(0);
+      executor.shutdownNow();
+    }
+  }
+
   @AfterEach
   void tearDown() {
     if (server != null) {

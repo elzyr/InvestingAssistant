@@ -22,18 +22,24 @@ public class PortfolioCacheService {
     private static final String REDIS_VERSION_PREFIX = CacheConfig.KEY_PREFIX + "portfolioVersion::";
     private static final Duration VERSION_TTL = Duration.ofHours(24);
     private static final long REDIS_FALLBACK_BYPASS_NANOS = Duration.ofMinutes(15).toNanos();
+    private static final int MAX_TRACKED_PORTFOLIOS = 10_000;
     private static final RedisScript<Long> BUMP_TO_MIN_SCRIPT = RedisScript.of(
-            "local cur = tonumber(redis.call('GET', KEYS[1]) or '0')\n"
-                    + "local target = tonumber(ARGV[1])\n"
-                    + "local ttl = tonumber(ARGV[2])\n"
-                    + "local val = math.max(cur, target)\n"
-                    + "redis.call('SET', KEYS[1], tostring(val), 'EX', ttl)\n"
+            "local val = redis.call('INCR', KEYS[1])\n"
+                    + "local floor = tonumber(ARGV[1])\n"
+                    + "if val < floor then\n"
+                    + "  val = floor\n"
+                    + "  redis.call('SET', KEYS[1], tostring(val))\n"
+                    + "end\n"
+                    + "redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))\n"
                     + "return val",
             Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ConcurrentHashMap<UUID, Long> localVersions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> bypassedUntilNanos = new ConcurrentHashMap<>();
+
+    // Versions dropped on trim must never fall back below what was already handed out
+    private volatile long trimmedVersionFloor;
 
     public PortfolioCacheService(@Autowired(required = false) StringRedisTemplate stringRedisTemplate) {
         this.stringRedisTemplate = stringRedisTemplate;
@@ -60,10 +66,11 @@ public class PortfolioCacheService {
         }
         Long remote = readRemoteVersion(portfolioId);
         if (remote != null) {
-            long resolved = localVersions.merge(portfolioId, remote, Math::max);
+            trimTrackedPortfolios();
+            long resolved = localVersions.merge(portfolioId, Math.max(remote, trimmedVersionFloor), Math::max);
             return Long.toString(resolved);
         }
-        return Long.toString(localVersions.getOrDefault(portfolioId, 0L));
+        return Long.toString(localVersion(portfolioId));
     }
 
     public void evictPortfolioAfterCommit(UUID portfolioId) {
@@ -86,39 +93,49 @@ public class PortfolioCacheService {
         if (portfolioId == null) {
             return;
         }
+        trimTrackedPortfolios();
         if (stringRedisTemplate != null) {
             try {
-                String key = REDIS_VERSION_PREFIX + portfolioId;
-                Long next = stringRedisTemplate.opsForValue().increment(key);
+                Long next = stringRedisTemplate.execute(
+                        BUMP_TO_MIN_SCRIPT,
+                        List.of(REDIS_VERSION_PREFIX + portfolioId),
+                        Long.toString(localVersion(portfolioId) + 1L),
+                        Long.toString(VERSION_TTL.toSeconds()));
                 if (next != null) {
-                    long localNext = localVersions.getOrDefault(portfolioId, 0L) + 1L;
-                    long resolved = Math.max(next, localNext);
-                    if (resolved > next) {
-                        Long luaResult = stringRedisTemplate.execute(
-                                BUMP_TO_MIN_SCRIPT,
-                                List.of(key),
-                                Long.toString(resolved),
-                                Long.toString(VERSION_TTL.toSeconds()));
-                        if (luaResult != null) {
-                            resolved = luaResult;
-                        }
-                    } else {
-                        stringRedisTemplate.expire(key, VERSION_TTL);
-                    }
                     bypassedUntilNanos.remove(portfolioId);
-                    localVersions.merge(portfolioId, resolved, Math::max);
+                    localVersions.merge(portfolioId, next, Math::max);
                     return;
                 }
             } catch (RuntimeException ex) {
                 log.warn("Failed to atomically increment portfolio cache version for portfolioId={}: {}", portfolioId, ex.getMessage());
             }
             bypassedUntilNanos.put(portfolioId, System.nanoTime() + REDIS_FALLBACK_BYPASS_NANOS);
-            localVersions.compute(portfolioId, (id, curr) -> (curr == null ? 0L : curr) + 1L);
-            return;
         }
         localVersions.compute(
                 portfolioId,
-                (id, local) -> (local != null ? local : 0L) + 1L);
+                (id, local) -> (local != null ? local : trimmedVersionFloor) + 1L);
+    }
+
+    private long localVersion(UUID portfolioId) {
+        return localVersions.getOrDefault(portfolioId, trimmedVersionFloor);
+    }
+
+    private void trimTrackedPortfolios() {
+        if (bypassedUntilNanos.size() > MAX_TRACKED_PORTFOLIOS) {
+            long now = System.nanoTime();
+            bypassedUntilNanos.values().removeIf(until -> now - until >= 0);
+        }
+        if (localVersions.size() > MAX_TRACKED_PORTFOLIOS) {
+            synchronized (localVersions) {
+                if (localVersions.size() <= MAX_TRACKED_PORTFOLIOS) {
+                    return;
+                }
+                trimmedVersionFloor = localVersions.values().stream()
+                        .mapToLong(Long::longValue)
+                        .reduce(trimmedVersionFloor, Math::max);
+                localVersions.clear();
+            }
+        }
     }
 
     private Long readRemoteVersion(UUID portfolioId) {

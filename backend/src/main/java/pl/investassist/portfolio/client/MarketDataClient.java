@@ -2,8 +2,12 @@ package pl.investassist.portfolio.client;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -18,6 +22,7 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
@@ -27,8 +32,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.common.enums.InstrumentType;
@@ -47,6 +54,9 @@ public class MarketDataClient implements MarketDataPort {
   private static final int MAX_SYMBOLS_PER_BATCH = 100;
   private static final int MAX_FX_PAIRS_PER_BATCH = 50;
   private static final int MAX_PROJECTION_HOLDINGS = 50;
+  private static final long RETRY_DELAY_MILLIS = 250;
+  private static final Set<Integer> RETRYABLE_STATUSES = Set.of(502, 503, 504);
+  private static final String UNAVAILABLE_KEY = "error.market_data_unavailable";
 
   private final RestClient restClient;
   private final RestClient longTimeoutRestClient;
@@ -54,13 +64,17 @@ public class MarketDataClient implements MarketDataPort {
   @Autowired
   public MarketDataClient(
       @Value("${services.market-data-service.url}") String marketDataServiceUrl) {
-    SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(Duration.ofSeconds(5));
-    factory.setReadTimeout(Duration.ofSeconds(10));
+    // Uvicorn drops request bodies on the HTTP/2 upgrade attempt
+    HttpClient httpClient = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(Duration.ofSeconds(5))
+        .build();
+    JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+    factory.setReadTimeout(Duration.ofSeconds(15));
 
-    SimpleClientHttpRequestFactory longFactory = new SimpleClientHttpRequestFactory();
-    longFactory.setConnectTimeout(Duration.ofSeconds(5));
-    longFactory.setReadTimeout(Duration.ofSeconds(60));
+    // Stays below the 45s frontend request timeout
+    JdkClientHttpRequestFactory longFactory = new JdkClientHttpRequestFactory(httpClient);
+    longFactory.setReadTimeout(Duration.ofSeconds(40));
 
     this.restClient = RestClient.builder()
         .baseUrl(marketDataServiceUrl)
@@ -117,15 +131,16 @@ public class MarketDataClient implements MarketDataPort {
 
   private BigDecimal fetchRateResponse(String uri) {
     try {
-      ExchangeRateResponse response = restClient.get().uri(uri).retrieve().body(ExchangeRateResponse.class);
+      ExchangeRateResponse response = withRetry(
+          () -> restClient.get().uri(uri).retrieve().body(ExchangeRateResponse.class));
       if (response == null || response.rate() == null) {
-        throw new MarketDataUnavailableException("Failed to fetch exchange rate");
+        throw new MarketDataUnavailableException(UNAVAILABLE_KEY);
       }
       return response.rate();
     } catch (MarketDataUnavailableException e) {
       throw e;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market data service is not available", e);
+      throw unavailable("Exchange rate fetch", e);
     }
   }
 
@@ -140,10 +155,10 @@ public class MarketDataClient implements MarketDataPort {
       return List.of();
     }
     try {
-      ExternalInstrumentDto[] results = restClient.get()
+      ExternalInstrumentDto[] results = withRetry(() -> restClient.get()
           .uri("/api/prices/search?query={query}", query.trim())
           .retrieve()
-          .body(ExternalInstrumentDto[].class);
+          .body(ExternalInstrumentDto[].class));
       if (results == null) {
         return List.of();
       }
@@ -201,15 +216,48 @@ public class MarketDataClient implements MarketDataPort {
       ParameterizedTypeReference<Map<String, T>> typeRef,
       String context) {
     try {
-      Map<String, T> response = client.post()
+      Map<String, T> response = withRetry(() -> client.post()
           .uri(uri)
           .contentType(MediaType.APPLICATION_JSON)
           .body(body)
           .retrieve()
-          .body(typeRef);
+          .body(typeRef));
       return response != null ? response : Map.of();
     } catch (Exception e) {
-      throw new MarketDataUnavailableException(context + " failed: " + e.getMessage(), e);
+      throw unavailable(context, e);
+    }
+  }
+
+  private static MarketDataUnavailableException unavailable(String context, Exception cause) {
+    log.warn("{} failed: {}", context, cause.getMessage());
+    return new MarketDataUnavailableException(UNAVAILABLE_KEY, cause);
+  }
+
+  private static <T> T withRetry(Supplier<T> request) {
+    try {
+      return request.get();
+    } catch (ResourceAccessException e) {
+      // Repeating a read timeout would outlast the caller
+      if (e.getCause() instanceof HttpTimeoutException
+          && !(e.getCause() instanceof HttpConnectTimeoutException)) {
+        throw e;
+      }
+      pauseBeforeRetry(e);
+    } catch (HttpServerErrorException e) {
+      if (!RETRYABLE_STATUSES.contains(e.getStatusCode().value())) {
+        throw e;
+      }
+      pauseBeforeRetry(e);
+    }
+    return request.get();
+  }
+
+  private static void pauseBeforeRetry(RuntimeException failure) {
+    try {
+      Thread.sleep(RETRY_DELAY_MILLIS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw failure;
     }
   }
 
@@ -236,7 +284,8 @@ public class MarketDataClient implements MarketDataPort {
         request.horizonYears(), request.startDate(), scaled, request.bondSeed(),
         request.startInvestedCapital(), request.monthlyDca(), request.dcaEquityShare(),
         request.taxMode(), request.belkaTaxRate(), request.realMode(), request.bondRollover(),
-        request.cpiPct(), request.targetGoal(), request.etfReturnOverridePct(), request.seed());
+        request.cpiPct(), request.targetGoal(), request.etfReturnOverridePct(), request.seed(),
+        request.baseCurrency());
   }
 
   private static BigDecimal scaleToTotal(
@@ -284,7 +333,7 @@ public class MarketDataClient implements MarketDataPort {
     Map<String, RawQuoteDto> response = new LinkedHashMap<>();
     for (List<String> chunk : chunks(cleanSymbols, MAX_SYMBOLS_PER_BATCH)) {
       response.putAll(postBatch(
-          restClient,
+          longTimeoutRestClient,
           "/api/prices/batch",
           Map.of("symbols", chunk),
           new ParameterizedTypeReference<Map<String, RawQuoteDto>>() {},
@@ -400,7 +449,7 @@ public class MarketDataClient implements MarketDataPort {
     for (List<Map<String, String>> chunk : chunks(reqPairs, MAX_FX_PAIRS_PER_BATCH)) {
       Map<String, Object> body = new LinkedHashMap<>();
       body.put("pairs", chunk);
-      body.put("start_date", (startDate != null ? startDate : LocalDate.now().minusYears(1)).toString());
+      body.put("start_date", (startDate != null ? startDate : LocalDate.now(ZoneId.of("Europe/Warsaw")).minusYears(1)).toString());
       if (endDate != null) {
         body.put("end_date", endDate.toString());
       }
@@ -438,23 +487,23 @@ public class MarketDataClient implements MarketDataPort {
   @Override
   public BigDecimal getCurrentCpi() {
     try {
-      RawInflationDto cpiDto = longTimeoutRestClient.get()
+      RawInflationDto cpiDto = withRetry(() -> longTimeoutRestClient.get()
           .uri("/api/market/inflation")
           .retrieve()
-          .body(RawInflationDto.class);
+          .body(RawInflationDto.class));
       return cpiDto != null ? cpiDto.currentCpi() : null;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for current CPI", e);
+      throw unavailable("Current CPI fetch", e);
     }
   }
 
   private Map<Integer, Map<Integer, BigDecimal>> getMonthlyInflation() {
     Map<Integer, Map<Integer, BigDecimal>> byYear = new HashMap<>();
     try {
-      List<RawMonthlyCpiDto> monthlyList = longTimeoutRestClient.get()
+      List<RawMonthlyCpiDto> monthlyList = withRetry(() -> longTimeoutRestClient.get()
           .uri("/api/market/inflation/monthly")
           .retrieve()
-          .body(new ParameterizedTypeReference<>() {});
+          .body(new ParameterizedTypeReference<List<RawMonthlyCpiDto>>() {}));
       if (monthlyList != null) {
         for (RawMonthlyCpiDto m : monthlyList) {
           if (m != null && m.rate() != null) {
@@ -464,7 +513,7 @@ public class MarketDataClient implements MarketDataPort {
       }
       return byYear;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for monthly CPI", e);
+      throw unavailable("Monthly CPI fetch", e);
     }
   }
 
@@ -515,22 +564,23 @@ public class MarketDataClient implements MarketDataPort {
   @Override
   public java.util.NavigableMap<LocalDate, BigDecimal> getNbpReferenceRates() {
     try {
-      List<RawNbpRefRateDto> rows = restClient
+      List<RawNbpRefRateDto> rows = withRetry(() -> longTimeoutRestClient
           .get()
           .uri("/api/currencies/nbp-reference-rates")
           .retrieve()
-          .body(new ParameterizedTypeReference<>() {});
+          .body(new ParameterizedTypeReference<List<RawNbpRefRateDto>>() {}));
       java.util.NavigableMap<LocalDate, BigDecimal> result = new java.util.TreeMap<>();
       if (rows != null) {
         for (RawNbpRefRateDto row : rows) {
-          if (row != null && row.effectiveFrom() != null && row.rate() != null) {
-            result.put(LocalDate.parse(row.effectiveFrom()), row.rate());
+          LocalDate effectiveFrom = row != null ? parseLocalDateOrNull(row.effectiveFrom()) : null;
+          if (effectiveFrom != null && row.rate() != null) {
+            result.put(effectiveFrom, row.rate());
           }
         }
       }
       return result;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for NBP reference rates", e);
+      throw unavailable("NBP reference rates fetch", e);
     }
   }
 
@@ -556,7 +606,7 @@ public class MarketDataClient implements MarketDataPort {
       return new pl.investassist.portfolio.dto.response.ProjectionResponse(
           response.points(), warnings, response.summary());
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for Monte Carlo projection", e);
+      throw unavailable("Monte Carlo projection", e);
     }
   }
 

@@ -1,6 +1,6 @@
 import datetime
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import numpy as np
 from app.services.analytics_service import AnalyticsService
 from app.services.market_utils import nearest_psd, warsaw_today
@@ -52,6 +52,7 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
     cpi_pct = float(req.get("cpiPct") if req.get("cpiPct") is not None else 3.0)
     target_goal = req.get("targetGoal")
     etf_override_pct = req.get("etfReturnOverridePct")
+    base_currency = str(req.get("baseCurrency") or "PLN").strip().upper()
 
     proxy_warnings: List[str] = []
     n_eq = len(equity_holdings)
@@ -73,7 +74,7 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
                 weight=h.get("weight"),
             )
             for h in equity_holdings
-        ])
+        ], base_currency=base_currency)
         by_sym = {m["symbol"]: m for m in stats.get("instruments", [])}
         cov_dict = stats.get("covarianceMatrix") or {}
 
@@ -137,6 +138,7 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
     eq_cost = np.full(n_paths, eq_cost_init, dtype=np.float64)
     bond_cost = np.full(n_paths, bond_cost_init, dtype=np.float64)
     cumulative_invested = start_invested
+    real_cumulative_invested = start_invested
 
     fixed_monthly_factor = (1.0 + fixed_rate_pct / 100.0) ** (1.0 / 12.0)
     indexed_monthly_factor = (1.0 + indexed_rate_pct / 100.0) ** (1.0 / 12.0)
@@ -180,7 +182,9 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
                 cash_vals += matured_net
                 bond_cost.fill(0.0)
 
+        deflator = (1.0 + cpi_dec) ** (m / 12.0)
         cumulative_invested += monthly_dca
+        real_cumulative_invested += monthly_dca / deflator
 
         nom_eq = eq_vals.sum(axis=1) if n_eq > 0 else np.zeros(n_paths, dtype=np.float64)
         nom_bond = fixed_vals + indexed_vals
@@ -190,9 +194,8 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
         nom_net = nom_gross - eq_tax - bond_tax
 
         if real_mode:
-            deflator = (1.0 + cpi_dec) ** (m / 12.0)
             val_m = nom_net / deflator
-            inv_m = cumulative_invested / deflator
+            inv_m = real_cumulative_invested
         else:
             val_m = nom_net
             inv_m = cumulative_invested

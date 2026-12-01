@@ -20,8 +20,12 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import pl.investassist.auth.entity.User;
 import pl.investassist.auth.repository.UserRepository;
@@ -85,6 +89,7 @@ public class ExpenseService {
   private final ExpenseAnalyticsEngine analyticsEngine;
   private final ExpenseLlmPort llmPort;
   private final MarketDataPort marketDataPort;
+  private final TransactionTemplate transactionTemplate;
 
   public ExpenseService(
       UserRepository userRepository,
@@ -97,6 +102,25 @@ public class ExpenseService {
       ExpenseAnalyticsEngine analyticsEngine,
       ExpenseLlmPort llmPort,
       MarketDataPort marketDataPort) {
+    this(userRepository, statementRepository, transactionRepository, ruleRepository, ingestionService,
+        fingerprinter, classifier, analyticsEngine, llmPort, marketDataPort, null);
+  }
+
+  @Autowired
+  public ExpenseService(
+      UserRepository userRepository,
+      ExpenseStatementRepository statementRepository,
+      ExpenseTransactionRepository transactionRepository,
+      ExpenseMerchantRuleRepository ruleRepository,
+      StatementIngestionService ingestionService,
+      TransactionFingerprinter fingerprinter,
+      ExpenseClassifier classifier,
+      ExpenseAnalyticsEngine analyticsEngine,
+      ExpenseLlmPort llmPort,
+      MarketDataPort marketDataPort,
+      PlatformTransactionManager transactionManager) {
+    this.transactionTemplate =
+        transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     this.userRepository = userRepository;
     this.statementRepository = statementRepository;
     this.transactionRepository = transactionRepository;
@@ -368,6 +392,7 @@ public class ExpenseService {
     ExpenseStatement savedStatement = statementRepository.save(statement);
 
     List<ExpenseTransaction> txEntities = new ArrayList<>(toSave.size());
+    Map<RuleKey, LearnedRule> learnedRules = new LinkedHashMap<>();
     for (int i = 0; i < toSave.size(); i++) {
       CommitTransactionItem item = toSave.get(i);
       FlowKind flowKind = resolvedFlows.get(i);
@@ -399,9 +424,15 @@ public class ExpenseService {
       if (Boolean.TRUE.equals(item.rememberRule())) {
         RuleTarget target = resolveRuleTarget(
             item.merchantKey(), item.phraseKey(), item.merchantDisplay());
-        persistLearnedRule(userId, target, item.category(), flowKind);
+        if (target != null && isLearnable(item.category(), flowKind)) {
+          learnedRules.put(
+              new RuleKey(target.matchType(), target.matchKey()),
+              new LearnedRule(target, item.category(), flowKind));
+        }
       }
     }
+    learnedRules.values().forEach(
+        rule -> persistLearnedRule(userId, rule.target(), rule.category(), rule.flowKind()));
 
     if (!txEntities.isEmpty()) {
       transactionRepository.saveAll(txEntities);
@@ -424,6 +455,7 @@ public class ExpenseService {
     statementRepository.delete(statement);
   }
 
+  @Transactional(readOnly = true)
   public ExpenseAnalyticsResponse getAnalytics(
       UUID userId,
       LocalDate from,
@@ -691,18 +723,44 @@ public class ExpenseService {
       }
     }
 
-    List<ExpenseTransaction> toSave = filterConcurrentlyOverridden(candidates, includeManualOverrides);
-    if (!toSave.isEmpty()) {
-      transactionRepository.saveAll(toSave);
-    }
+    int updated = saveReclassified(candidates, includeManualOverrides);
 
     return new ReclassifyExpensesResponse(
-        eligible.size(), toSave.size(), batch.aiUsed(), batch.aiWarning());
+        eligible.size(), updated, batch.aiUsed(), batch.aiWarning());
+  }
+
+  private int saveReclassified(List<ExpenseTransaction> candidates, boolean includeManualOverrides) {
+    if (transactionTemplate == null) {
+      List<ExpenseTransaction> toSave = filterConcurrentlyOverridden(candidates, includeManualOverrides);
+      if (!toSave.isEmpty()) {
+        transactionRepository.saveAll(toSave);
+      }
+      return toSave.size();
+    }
+    int saved = 0;
+    // One transaction per row, so a parallel user edit cannot roll back the others
+    for (ExpenseTransaction candidate : candidates) {
+      try {
+        Boolean written = transactionTemplate.execute(status -> {
+          if (filterConcurrentlyOverridden(List.of(candidate), includeManualOverrides).isEmpty()) {
+            return false;
+          }
+          transactionRepository.save(candidate);
+          return true;
+        });
+        if (Boolean.TRUE.equals(written)) {
+          saved++;
+        }
+      } catch (OptimisticLockingFailureException e) {
+        log.warn("Skipping reclassification of concurrently edited transaction {}", candidate.getId());
+      }
+    }
+    return saved;
   }
 
   private List<ExpenseTransaction> filterConcurrentlyOverridden(
       List<ExpenseTransaction> candidates, boolean includeManualOverrides) {
-    if (candidates.isEmpty() || includeManualOverrides) {
+    if (candidates.isEmpty()) {
       return candidates;
     }
     List<UUID> ids = candidates.stream()
@@ -722,15 +780,14 @@ public class ExpenseService {
         }
       }
     }
-    if (latestById.isEmpty()) {
-      return candidates;
-    }
     List<ExpenseTransaction> filtered = new ArrayList<>(candidates.size());
     for (ExpenseTransaction candidate : candidates) {
       ExpenseTransaction latest = candidate.getId() != null ? latestById.get(candidate.getId()) : null;
-      // A row edited meanwhile would fail the whole batch on its version check
-      if (latest != null
-          && (latest.getClassificationSource() == ClassificationSource.USER_OVERRIDE
+      // A row deleted or edited meanwhile would fail the write on its version check
+      if (candidate.getId() != null
+          && (latest == null
+              || (!includeManualOverrides
+                  && latest.getClassificationSource() == ClassificationSource.USER_OVERRIDE)
               || !Objects.equals(latest.getVersion(), candidate.getVersion()))) {
         continue;
       }
@@ -785,16 +842,10 @@ public class ExpenseService {
 
   private void persistLearnedRule(
       UUID userId, RuleTarget target, ExpenseCategory category, FlowKind flowKind) {
-    if (target == null || category == null || flowKind == null) {
+    if (target == null || !isLearnable(category, flowKind)) {
       return;
     }
-    FlowKind ruleFlowKind = flowKind;
-    if (ruleFlowKind == FlowKind.REFUND) {
-      if (!category.isConsumption()) {
-        return;
-      }
-      ruleFlowKind = category.defaultFlowKind();
-    }
+    FlowKind ruleFlowKind = flowKind == FlowKind.REFUND ? category.defaultFlowKind() : flowKind;
     ruleRepository.upsertRule(
         UUID.randomUUID(),
         userId,
@@ -804,6 +855,11 @@ public class ExpenseService {
         category.name(),
         ruleFlowKind.name(),
         ClassificationSource.USER_OVERRIDE.name());
+  }
+
+  private static boolean isLearnable(ExpenseCategory category, FlowKind flowKind) {
+    return category != null && flowKind != null
+        && (flowKind != FlowKind.REFUND || category.isConsumption());
   }
 
   private static RuleTarget resolveRuleTarget(
@@ -1025,4 +1081,8 @@ public class ExpenseService {
   private record FxConversion(BigDecimal baseAmount, BigDecimal rate, boolean degraded) {}
 
   private record RuleTarget(RuleMatchType matchType, String matchKey, String displayLabel) {}
+
+  private record RuleKey(RuleMatchType matchType, String matchKey) {}
+
+  private record LearnedRule(RuleTarget target, ExpenseCategory category, FlowKind flowKind) {}
 }

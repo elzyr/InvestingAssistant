@@ -4,7 +4,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 from app.services.analytics_service import AnalyticsService
 from app.services.inflation_service import InflationService
-from app.services.market_utils import SYMBOL_PATTERN, normalize_symbol
+from app.services.market_utils import CURRENCY_PATTERN, SYMBOL_PATTERN, normalize_symbol
 from app.services.monte_carlo_service import run_monte_carlo
 
 router = APIRouter(prefix="/api/market", tags=["Market"])
@@ -23,6 +23,12 @@ class HoldingItem(BaseModel):
 
 class PortfolioStatsRequest(BaseModel):
     holdings: List[HoldingItem] = Field(..., max_length=50)
+    baseCurrency: str = Field("PLN", pattern=CURRENCY_PATTERN)
+
+    @field_validator("baseCurrency", mode="before")
+    @classmethod
+    def normalize_base_currency(cls, val: Any) -> Any:
+        return val.strip().upper() if isinstance(val, str) else val
 
 class InstrumentMetricItem(BaseModel):
     symbol: str
@@ -47,6 +53,7 @@ async def calculate_portfolio_stats(request: PortfolioStatsRequest) -> Portfolio
     metrics = await run_in_threadpool(
         AnalyticsService.calculate_portfolio_metrics,
         holdings=request.holdings,
+        base_currency=request.baseCurrency,
     )
     return PortfolioStatsResponse(**metrics)
 
@@ -100,6 +107,12 @@ class MonteCarloRequest(BaseModel):
     targetGoal: Optional[float] = Field(None, gt=0.0, allow_inf_nan=False)
     etfReturnOverridePct: Optional[float] = Field(None, ge=-50.0, le=100.0, allow_inf_nan=False)
     seed: Optional[int] = Field(42, ge=0)
+    baseCurrency: str = Field("PLN", pattern=CURRENCY_PATTERN)
+
+    @field_validator("baseCurrency", mode="before")
+    @classmethod
+    def normalize_base_currency(cls, val: Any) -> Any:
+        return val.strip().upper() if isinstance(val, str) else val
 
 
 @router.post("/analytics/monte-carlo")

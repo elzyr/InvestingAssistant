@@ -147,7 +147,30 @@ public interface MarketDataPort {
       BigDecimal cpiPct,
       BigDecimal targetGoal,
       BigDecimal etfReturnOverridePct,
-      Integer seed) {}
+      Integer seed,
+      String baseCurrency) {
+
+    public MonteCarloRequest(
+        int horizonYears,
+        String startDate,
+        List<MonteCarloEquityHolding> equityHoldings,
+        MonteCarloBondSeed bondSeed,
+        BigDecimal startInvestedCapital,
+        BigDecimal monthlyDca,
+        double dcaEquityShare,
+        String taxMode,
+        BigDecimal belkaTaxRate,
+        boolean realMode,
+        boolean bondRollover,
+        BigDecimal cpiPct,
+        BigDecimal targetGoal,
+        BigDecimal etfReturnOverridePct,
+        Integer seed) {
+      this(horizonYears, startDate, equityHoldings, bondSeed, startInvestedCapital, monthlyDca,
+          dcaEquityShare, taxMode, belkaTaxRate, realMode, bondRollover, cpiPct, targetGoal,
+          etfReturnOverridePct, seed, "PLN");
+    }
+  }
 
   default pl.investassist.portfolio.dto.response.ProjectionResponse runMonteCarlo(MonteCarloRequest request) {
     throw new UnsupportedOperationException("Monte Carlo projection not supported");

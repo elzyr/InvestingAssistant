@@ -37,7 +37,7 @@ interface PortfolioChartProps {
   onMonthlyDcaChange: (val: number) => void;
   dcaBondShare: number;
   onDcaBondShareChange: (val: number) => void;
-  expectedEtfReturn: number | null;
+  etfReturnOverride: number | null;
   onExpectedEtfReturnChange: (val: number | null) => void;
   bondRollover: boolean;
   onBondRolloverChange: (val: boolean) => void;
@@ -68,7 +68,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
   onMonthlyDcaChange,
   dcaBondShare,
   onDcaBondShareChange,
-  expectedEtfReturn,
+  etfReturnOverride,
   onExpectedEtfReturnChange,
   bondRollover,
   onBondRolloverChange,
@@ -365,7 +365,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
           onDcaBondShareChange={onDcaBondShareChange}
           targetGoal={targetGoal}
           onTargetGoalChange={onTargetGoalChange}
-          expectedEtfReturn={expectedEtfReturn}
+          etfReturnOverride={etfReturnOverride}
           onExpectedEtfReturnChange={onExpectedEtfReturnChange}
           bondRollover={bondRollover}
           onBondRolloverChange={onBondRolloverChange}

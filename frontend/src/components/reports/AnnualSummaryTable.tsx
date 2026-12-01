@@ -19,7 +19,8 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
   onSelectMonth,
   selectedMonthIndex,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
   const recordedRecords = summary.records.filter((r) => r.status === 'RECORDED');
   const latestRecordedMonth =
     recordedRecords.length > 0
@@ -45,7 +46,7 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
             <div className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-3 py-1.5 rounded-lg border border-zinc-700/40">
               TWR YTD:{' '}
               <span className={`font-semibold ${getValueColorClass(summary.ytdTwr)}`}>
-                {formatPercent(summary.ytdTwr, true)}
+                {formatPercent(summary.ytdTwr, true, 2, locale)}
               </span>
             </div>
           )}
@@ -123,35 +124,35 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                     </div>
                   </td>
                   <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                    {formatCurrency(r.portfolioValue, false, summary.baseCurrency)}
+                    {formatCurrency(r.portfolioValue, false, summary.baseCurrency, locale)}
                   </td>
                   <td
                     className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                       r.profitGross
                     )}`}
                   >
-                    {formatCurrency(r.profitGross, true, summary.baseCurrency)}
+                    {formatCurrency(r.profitGross, true, summary.baseCurrency, locale)}
                   </td>
                   <td
                     className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                       r.returnGrossPct
                     )}`}
                   >
-                    {formatPercent(r.returnGrossPct, true)}
+                    {formatPercent(r.returnGrossPct, true, 2, locale)}
                   </td>
                   <td
                     className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                       r.profitNet
                     )}`}
                   >
-                    {formatCurrency(r.profitNet, true, summary.baseCurrency)}
+                    {formatCurrency(r.profitNet, true, summary.baseCurrency, locale)}
                   </td>
                   <td
                     className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
                       r.returnNetPct
                     )}`}
                   >
-                    {formatPercent(r.returnNetPct, true)}
+                    {formatPercent(r.returnNetPct, true, 2, locale)}
                   </td>
                   <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
                     {r.cpiInflation != null ? `${r.cpiInflation.toFixed(1)}%` : '—'}
@@ -161,7 +162,7 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                       r.realProfitPct != null ? getValueColorClass(r.realProfitPct) : 'text-zinc-500'
                     }`}
                   >
-                    {r.realProfitPct != null ? formatPercent(r.realProfitPct, true) : '—'}
+                    {r.realProfitPct != null ? formatPercent(r.realProfitPct, true, 2, locale) : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-right font-sans whitespace-nowrap">
                     <button
@@ -185,35 +186,35 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                 {ytdLabel}
               </td>
               <td className="py-3 px-3 text-right text-zinc-100 text-xs sm:text-sm tabular-nums whitespace-nowrap">
-                {formatCurrency(summary.ytdPortfolioValue, false, summary.baseCurrency)}
+                {formatCurrency(summary.ytdPortfolioValue, false, summary.baseCurrency, locale)}
               </td>
               <td
                 className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                   summary.ytdProfitGross
                 )}`}
               >
-                {formatCurrency(summary.ytdProfitGross, true, summary.baseCurrency)}
+                {formatCurrency(summary.ytdProfitGross, true, summary.baseCurrency, locale)}
               </td>
               <td
                 className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
                   summary.ytdReturnGrossPct
                 )}`}
               >
-                {formatPercent(summary.ytdReturnGrossPct, true)}
+                {formatPercent(summary.ytdReturnGrossPct, true, 2, locale)}
               </td>
               <td
                 className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
                   summary.ytdProfitNet
                 )}`}
               >
-                {formatCurrency(summary.ytdProfitNet, true, summary.baseCurrency)}
+                {formatCurrency(summary.ytdProfitNet, true, summary.baseCurrency, locale)}
               </td>
               <td
                 className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
                   summary.ytdReturnNetPct
                 )}`}
               >
-                {formatPercent(summary.ytdReturnNetPct, true)}
+                {formatPercent(summary.ytdReturnNetPct, true, 2, locale)}
               </td>
               <td className="py-3 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
                 {summary.avgCpi != null ? `${summary.avgCpi.toFixed(1)}%` : '—'}
@@ -223,7 +224,7 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                   summary.ytdRealReturnPct != null ? getValueColorClass(summary.ytdRealReturnPct) : 'text-zinc-500'
                 }`}
               >
-                {summary.ytdRealReturnPct != null ? formatPercent(summary.ytdRealReturnPct, true) : '—'}
+                {summary.ytdRealReturnPct != null ? formatPercent(summary.ytdRealReturnPct, true, 2, locale) : '—'}
               </td>
               <td className="py-3 px-3 text-right font-sans text-emerald-400 text-[11px] whitespace-nowrap">
                 {summary.ytdProfitNet >= 0 ? (
