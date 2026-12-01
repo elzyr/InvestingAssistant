@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.dto.response.AnnualReportResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
@@ -88,7 +88,7 @@ class PortfolioPerformanceRegressionTest {
                 LocalDate.of(2026, 1, 1), new BigDecimal("0.25"),
                 LocalDate.of(2026, 1, 31), new BigDecimal("0.50")));
         var series = fx.getBatchFxHistory(
-                List.of(new pl.investassist.portfolio.port.MarketDataPort.CurrencyPair("PLN", "EUR")),
+                List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("PLN", "EUR")),
                 LocalDate.of(2024, 1, 1), NOW.toLocalDate());
         Map<Integer, Map<Integer, BigDecimal>> cpi = Map.of(
                 2024, yearOf("4.0"), 2025, yearOf("4.0"), 2026, yearOf("4.0"));

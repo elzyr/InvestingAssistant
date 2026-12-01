@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.exception.InsufficientPositionException;
+import pl.investassist.portfolio.exception.InsufficientPositionException;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;

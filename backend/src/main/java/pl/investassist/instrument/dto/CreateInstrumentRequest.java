@@ -3,9 +3,9 @@ package pl.investassist.instrument.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.entity.Instrument;
 
 public record CreateInstrumentRequest(

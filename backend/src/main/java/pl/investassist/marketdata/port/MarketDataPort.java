@@ -1,4 +1,4 @@
-package pl.investassist.portfolio.port;
+package pl.investassist.marketdata.port;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.instrument.dto.InstrumentResponse;
+import pl.investassist.marketdata.dto.MarketQuoteResponse;
+import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
+import pl.investassist.marketdata.dto.PortfolioStatsResponseDto;
 
 public interface MarketDataPort {
 
@@ -34,6 +36,8 @@ public interface MarketDataPort {
       this(symbol, price, previousClose, currency, unavailable, false);
     }
   }
+
+  record ExternalInstrument(String symbol, String name, String type, String currency) {}
 
   record PricePoint(LocalDate date, BigDecimal close) {}
 
@@ -97,11 +101,17 @@ public interface MarketDataPort {
 
   BigDecimal getExchangeRate(Currency from, Currency to, LocalDate date);
 
-  default BigDecimal getNbpTaxRate(Currency from, Currency to, LocalDate eventDate) {
-    return getExchangeRate(from, to, eventDate);
+  BigDecimal getNbpTaxRate(Currency from, Currency to, LocalDate eventDate);
+
+  List<ExternalInstrument> searchInstruments(String query);
+
+  default MarketQuoteResponse getQuote(String symbol) {
+    throw new UnsupportedOperationException("Single quote not supported");
   }
 
-  List<InstrumentResponse> searchInstruments(String query);
+  default PortfolioStatsResponseDto getPortfolioStats(PortfolioStatsRequestDto request) {
+    throw new UnsupportedOperationException("Portfolio statistics not supported");
+  }
 
   Map<String, MarketQuote> getBatchQuotes(Collection<String> symbols);
 

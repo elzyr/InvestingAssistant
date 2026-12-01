@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.validation.WarsawNotFuture;
+import pl.investassist.portfolio.validation.WarsawNotFuture;
 import pl.investassist.portfolio.enums.TransactionType;
 
 public record CreateTransactionRequest(

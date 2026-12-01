@@ -1,13 +1,13 @@
 package pl.investassist.portfolio.valuation;
 
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.EquityWeightDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.FxDecompositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationSubPositionDto;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

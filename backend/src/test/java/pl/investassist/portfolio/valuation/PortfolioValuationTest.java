@@ -2,8 +2,8 @@ package pl.investassist.portfolio.valuation;
 
 import org.junit.jupiter.api.Test;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
-import pl.investassist.common.exception.MarketDataUnavailableException;
+import pl.investassist.instrument.enums.InstrumentType;
+import pl.investassist.marketdata.exception.MarketDataUnavailableException;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
@@ -11,7 +11,7 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.Valuati
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -76,7 +76,7 @@ class PortfolioValuationTest {
     void xtbEurEtfBoughtInPln_valuesAccuratelyWithQuoteFxAndPerPositionBelka() {
         Portfolio p = portfolio(Currency.PLN);
         Instrument sxr8 = instrument("SXR8.DE", "iShares Core S&P 500", InstrumentType.ETF, Currency.EUR);
-        sxr8.setAssetCategory(pl.investassist.common.enums.AssetCategory.SP500);
+        sxr8.setAssetCategory(pl.investassist.instrument.enums.AssetCategory.SP500);
 
         Transaction buy = tx(
                 p,
@@ -99,7 +99,7 @@ class PortfolioValuationTest {
                 List.of(buy),
                 Map.of(sxr8.getId(), sxr8),
                 market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchFxHistory(List.of(new pl.investassist.portfolio.port.MarketDataPort.CurrencyPair("EUR", "PLN")),
+                market.getBatchFxHistory(List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("EUR", "PLN")),
                         LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
                 new BigDecimal("4.0"),
                 TaxMode.NETTO,
@@ -113,7 +113,7 @@ class PortfolioValuationTest {
         assertThat(resp.summary().dailyChange()).isEqualByComparingTo("86.00");
 
         ValuationPositionDto pos = resp.positions().getFirst();
-        assertThat(pos.categoryCode()).isEqualTo(pl.investassist.common.enums.AssetCategory.SP500.name());
+        assertThat(pos.categoryCode()).isEqualTo(pl.investassist.instrument.enums.AssetCategory.SP500.name());
         assertThat(pos.fxDecomposition()).isNotNull();
         assertThat(pos.fxDecomposition().marketReturnPct()).isEqualByComparingTo("10.00");
         assertThat(pos.fxDecomposition().fxReturnPct()).isEqualByComparingTo("1.18");
@@ -148,7 +148,7 @@ class PortfolioValuationTest {
                 Map.of(cndx.getId(), cndx),
                 market.getBatchQuotes(List.of("CNDX.L")),
                 market.getBatchFxHistory(
-                        List.of(new pl.investassist.portfolio.port.MarketDataPort.CurrencyPair("GBP", "PLN")),
+                        List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("GBP", "PLN")),
                         LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
                 new BigDecimal("3.5"),
                 TaxMode.BRUTTO,
@@ -584,8 +584,8 @@ class PortfolioValuationTest {
         div.setExchangeRateToBase(BigDecimal.ONE);
         div.setExecutedAt(LocalDateTime.of(2026, 3, 15, 10, 0));
 
-        Map<String, pl.investassist.portfolio.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "PKN.WA", new pl.investassist.portfolio.port.MarketDataPort.MarketQuote("PKN.WA", new BigDecimal("80"), new BigDecimal("80"), "PLN", false));
+        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("PKN.WA", new BigDecimal("80"), new BigDecimal("80"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
                 pf,
@@ -610,7 +610,7 @@ class PortfolioValuationTest {
     void stockWithNonBlankSeriesNameStaysEquityAndUsesMarketQuote() {
         Portfolio pf = portfolio(Currency.PLN);
         Instrument cdr = instrument("CDR.WA", "CD Projekt", InstrumentType.STOCK, Currency.PLN);
-        cdr.setAssetCategory(pl.investassist.common.enums.AssetCategory.PL_STOCKS);
+        cdr.setAssetCategory(pl.investassist.instrument.enums.AssetCategory.PL_STOCKS);
 
         Transaction buy = new Transaction();
         buy.setId(UUID.randomUUID());
@@ -627,8 +627,8 @@ class PortfolioValuationTest {
         buy.setExecutedAt(LocalDateTime.of(2026, 1, 10, 10, 0));
         buy.setSeriesName("TRANCHE-A");
 
-        Map<String, pl.investassist.portfolio.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "CDR.WA", new pl.investassist.portfolio.port.MarketDataPort.MarketQuote("CDR.WA", new BigDecimal("200"), new BigDecimal("195"), "PLN", false));
+        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
+                "CDR.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("CDR.WA", new BigDecimal("200"), new BigDecimal("195"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
                 pf,
@@ -740,12 +740,12 @@ class PortfolioValuationTest {
     void resolveCategoryCodeUsesExplicitCategoryAndNeverGuessesFromTicker() {
         Instrument team = instrument("TEAM", "Atlassian", InstrumentType.STOCK, Currency.USD);
         Instrument eimi = instrument("EIMI.L", "iShares Core MSCI EM", InstrumentType.ETF, Currency.USD);
-        eimi.setAssetCategory(pl.investassist.common.enums.AssetCategory.EMERGING_MARKETS);
+        eimi.setAssetCategory(pl.investassist.instrument.enums.AssetCategory.EMERGING_MARKETS);
         Instrument bond = instrument("EDO", "Obligacje", InstrumentType.BOND, Currency.PLN);
 
         assertThat(ValuationSupport.resolveCategoryCode(team, null, false)).isEqualTo("OTHER");
         assertThat(ValuationSupport.resolveCategoryCode(eimi, null, false))
-                .isEqualTo(pl.investassist.common.enums.AssetCategory.EMERGING_MARKETS.name());
+                .isEqualTo(pl.investassist.instrument.enums.AssetCategory.EMERGING_MARKETS.name());
         assertThat(ValuationSupport.resolveCategoryCode(bond, null, true)).isEqualTo("TREASURY_BONDS");
     }
 
@@ -753,13 +753,13 @@ class PortfolioValuationTest {
     void series_lookupBeforeFirstPointReturnsNull() {
         var prices = new java.util.TreeMap<java.time.LocalDate, java.math.BigDecimal>();
         prices.put(java.time.LocalDate.of(2026, 2, 1), new java.math.BigDecimal("100.00"));
-        var history = new pl.investassist.portfolio.port.MarketDataPort.PriceHistory("CDR.WA", "PLN", prices);
+        var history = new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("CDR.WA", "PLN", prices);
         assertThat(history.resolveCloseOnOrBefore(java.time.LocalDate.of(2026, 1, 15), null)).isNull();
         assertThat(history.resolveCloseOnOrBefore(java.time.LocalDate.of(2026, 2, 1), null)).isEqualByComparingTo("100.00");
 
         var fxRates = new java.util.TreeMap<java.time.LocalDate, java.math.BigDecimal>();
         fxRates.put(java.time.LocalDate.of(2026, 2, 1), new java.math.BigDecimal("4.20"));
-        var fxSeries = new pl.investassist.portfolio.port.MarketDataPort.FxSeries("EUR", "PLN", new java.math.BigDecimal("4.25"), fxRates);
+        var fxSeries = new pl.investassist.marketdata.port.MarketDataPort.FxSeries("EUR", "PLN", new java.math.BigDecimal("4.25"), fxRates);
         assertThat(fxSeries.resolveRateOnOrBefore(java.time.LocalDate.of(2026, 1, 15), null)).isNull();
         assertThat(fxSeries.resolveRate(java.time.LocalDate.of(2026, 1, 15), false)).isNull();
         assertThat(fxSeries.resolveRate(java.time.LocalDate.of(2026, 1, 15), true)).isEqualByComparingTo("4.25");

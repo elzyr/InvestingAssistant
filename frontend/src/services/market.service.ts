@@ -16,13 +16,11 @@ export interface PriceQuote {
 }
 
 export const marketService = {
-  async getPrice(symbol: string, currency?: string, signal?: AbortSignal): Promise<PriceQuote> {
-    const params: Record<string, string> = {};
-    if (currency) params.currency = currency;
-    const response = await apiClient.get<PriceQuote>(`/api/prices/${symbol}`, {
-      params,
-      signal,
-    });
+  async getPrice(symbol: string, signal?: AbortSignal): Promise<PriceQuote> {
+    const response = await apiClient.get<PriceQuote>(
+      `/api/market/prices/${encodeURIComponent(symbol)}`,
+      { signal }
+    );
     return response.data;
   },
 
