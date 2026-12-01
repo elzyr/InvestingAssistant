@@ -255,12 +255,13 @@ export const fetchTransactions = createAsyncThunk<
 );
 
 export const fetchPortfolioStats = createKeyedCachedThunk<
-  { key: string; holdings: HoldingItem[]; force?: boolean },
+  { key: string; holdings: HoldingItem[]; baseCurrency: string; force?: boolean },
   PortfolioStatsResponse
 >({
   typePrefix: 'portfolio/fetchPortfolioStats',
   getKey: ({ key }) => key,
-  fetch: ({ holdings }) => marketService.getPortfolioStats({ holdings }),
+  fetch: ({ holdings, baseCurrency }) =>
+    marketService.getPortfolioStats({ holdings, baseCurrency }),
   getDataMap: (state) => state.portfolioStats,
   errorMessageKey: 'errors.generalError',
 });

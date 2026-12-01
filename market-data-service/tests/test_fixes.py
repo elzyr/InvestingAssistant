@@ -10,6 +10,8 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 
+from app.services.cache_service import KEY_PREFIX
+
 
 class _FakeRedis:
     def __init__(self):
@@ -93,6 +95,45 @@ class TestCacheServiceFixes(unittest.TestCase):
         self.assertNotIn("fb1", cs._memory_cache)
 
 
+class TestSchemaMigrations(unittest.TestCase):
+    def test_migrations_are_applied_once(self):
+        from app.services.schema_migrations import apply_migrations
+
+        conn = sqlite3.connect(":memory:")
+        cursor = conn.cursor()
+        apply_migrations(cursor, "market_data", False)
+        apply_migrations(cursor, "market_data", False)
+        cursor.execute("SELECT version FROM schema_migrations ORDER BY version")
+        self.assertEqual([row[0] for row in cursor.fetchall()], [1, 2])
+        conn.close()
+
+    def test_existing_postgres_schema_is_not_recreated(self):
+        from app.services.schema_migrations import apply_migrations
+
+        cursor = MagicMock()
+        cursor.fetchone.return_value = (1,)
+        cursor.fetchall.return_value = [(1,), (2,)]
+        apply_migrations(cursor, "market_data", True)
+        statements = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertIn("pg_advisory_xact_lock", statements[0])
+        self.assertFalse(any("CREATE SCHEMA" in sql for sql in statements))
+
+
+class TestCacheKeyPrefix(unittest.TestCase):
+    def test_redis_keys_are_namespaced(self):
+        from app.services.cache_service import CacheService
+
+        cs = CacheService()
+        fake = _FakeRedis()
+        cs.redis_client = fake
+        cs.set("a", 1)
+        cs.mset_pipeline({"b": 2})
+        self.assertEqual(set(fake.store), {KEY_PREFIX + "a", KEY_PREFIX + "b"})
+        self.assertEqual(cs.mget(["a", "b"]), {"a": 1, "b": 2})
+        cs.delete("a")
+        self.assertIsNone(cs.get("a"))
+
+
 class TestPricesRouterFixes(unittest.TestCase):
     def setUp(self):
         from app.services.cache_service import cache_service
@@ -111,7 +152,7 @@ class TestPricesRouterFixes(unittest.TestCase):
     def test_batch_prices_deduplicates_uses_mget_and_pipelines_misses(self):
         from app.routers.prices_router import BatchPricesRequest, get_batch_prices
 
-        self.fake_redis.store["price:AAPL"] = json.dumps({
+        self.fake_redis.store[KEY_PREFIX + "price:AAPL"] = json.dumps({
             "price": 150.0,
             "previousClose": 149.0,
             "change": 1.0,
@@ -135,7 +176,7 @@ class TestPricesRouterFixes(unittest.TestCase):
             self.assertEqual(res["MSFT"]["source"], "yahoo_finance")
             mock_price.assert_called_once_with("MSFT")
             self.assertEqual(self.fake_redis.mget_calls, 1)
-            self.assertIn("price:MSFT", self.fake_redis.store)
+            self.assertIn(KEY_PREFIX + "price:MSFT", self.fake_redis.store)
 
     def test_batch_prices_validation_rejects_oversized_or_invalid_symbols(self):
         from pydantic import ValidationError
@@ -156,7 +197,7 @@ class TestPricesRouterFixes(unittest.TestCase):
                 self.assertTrue(res["AAPL"]["isUnavailable"])
                 self.assertIsNone(res["AAPL"]["price"])
                 self.assertIsNone(res["AAPL"]["currency"])
-                self.assertNotIn("price:AAPL", self.fake_redis.store)
+                self.assertNotIn(KEY_PREFIX + "price:AAPL", self.fake_redis.store)
 
     def test_batch_price_miss_holds_key_lock_until_cached(self):
         from app.routers.prices_router import BatchPricesRequest, get_batch_prices
@@ -181,12 +222,9 @@ class TestPricesRouterFixes(unittest.TestCase):
 
     def test_yahoo_404_falls_back_to_db_before_failing(self):
         from fastapi import HTTPException
-        from app.routers.prices_router import (
-            BatchPricesRequest,
-            _fetch_symbol_history,
-            get_batch_prices,
-            get_price,
-        )
+        from app.routers.prices_router import BatchPricesRequest, get_batch_prices, get_price
+        from app.services.price_service import PriceService
+        _fetch_symbol_history = PriceService.fetch_symbol_history
 
         d1 = (datetime.date.today() - datetime.timedelta(days=20)).isoformat()
         rows = [{"date": d1, "closePrice": 10.0, "close": 10.0, "currency": "USD", "volume": 1}]
@@ -209,7 +247,8 @@ class TestPricesRouterFixes(unittest.TestCase):
                 self.assertEqual(ctx.exception.status_code, 404)
 
     def test_history_start_date_db_hit_returns_native_and_skips_incomplete_db(self):
-        from app.routers.prices_router import _fetch_symbol_history
+        from app.services.price_service import PriceService
+        _fetch_symbol_history = PriceService.fetch_symbol_history
 
         today = datetime.date.today()
         d1 = (today - datetime.timedelta(days=5)).isoformat()
@@ -252,7 +291,8 @@ class TestPricesRouterFixes(unittest.TestCase):
 
     def test_history_db_fallback_preserves_native_currency_and_fails_on_missing_currency(self):
         from fastapi import HTTPException
-        from app.routers.prices_router import _fetch_symbol_history
+        from app.services.price_service import PriceService
+        _fetch_symbol_history = PriceService.fetch_symbol_history
 
         d1 = (datetime.date.today() - datetime.timedelta(days=20)).isoformat()
         db_rows = [
@@ -356,7 +396,7 @@ class TestYahooServiceFixes(unittest.TestCase):
                 raise RuntimeError("boom")
             return {"symbol": sym, "currency": "EUR", "history": [{"date": "2025-01-02", "close": 120.5}], "source": "cache"}
 
-        with patch("app.routers.prices_router._fetch_symbol_history", side_effect=fake_fetch):
+        with patch("app.services.price_service.PriceService.fetch_symbol_history", side_effect=fake_fetch):
             res = get_batch_history(req)
             self.assertEqual(set(res.keys()), {"VWCE.DE"})
             self.assertEqual(res["VWCE.DE"]["history"][0]["close"], 120.5)
@@ -370,7 +410,7 @@ class TestYahooServiceFixes(unittest.TestCase):
             start_date="2025-01-01",
         )
         with patch("app.routers.currencies_router.YahooService.get_exchange_rate", return_value=4.28):
-            with patch("app.routers.currencies_router.YahooService.get_historical_fx_rates", return_value={"2025-01-02": 4.26}):
+            with patch("app.services.fx_service.YahooService.get_historical_fx_rates", return_value={"2025-01-02": 4.26}):
                 fx_res = get_batch_fx_history(fx_req)
                 self.assertEqual(set(fx_res.keys()), {"EUR:PLN", "PLN:PLN"})
                 self.assertAlmostEqual(fx_res["EUR:PLN"]["spotRate"], 4.28)
@@ -380,7 +420,8 @@ class TestYahooServiceFixes(unittest.TestCase):
 
     def test_gbx_currency_and_db_fallback_scale_by_100(self):
         from app.services.yahoo_service import normalize_quote_currency
-        from app.routers.prices_router import _build_db_price_fallback
+        from app.services.price_service import PriceService
+        _build_db_price_fallback = PriceService.build_db_price_fallback
 
         self.assertEqual(normalize_quote_currency("GBx", "VWRL.L"), ("GBP", 0.01))
         self.assertEqual(normalize_quote_currency("GBp", "VWRL.L"), ("GBP", 0.01))
@@ -396,7 +437,9 @@ class TestYahooServiceFixes(unittest.TestCase):
                 self.assertAlmostEqual(quote["price"], 85.0)
 
     def test_db_history_completeness_rejects_large_mid_range_gaps_and_fallback_respects_period(self):
-        from app.routers.prices_router import _fetch_symbol_history, _is_db_history_complete
+        from app.services.price_service import PriceService
+        _fetch_symbol_history = PriceService.fetch_symbol_history
+        _is_db_history_complete = PriceService.is_db_history_complete
 
         today = datetime.date.today()
         req_start = (today - datetime.timedelta(days=40)).isoformat()
@@ -429,7 +472,7 @@ class TestYahooServiceFixes(unittest.TestCase):
         with patch.object(cache_service, "redis_client", fake_redis):
             with patch("app.services.yahoo_service.yf.Search", side_effect=RuntimeError("429")):
                 self.assertEqual(YahooService.search_instruments("apple"), [])
-        self.assertNotIn("search:APPLE", fake_redis.store)
+        self.assertNotIn(KEY_PREFIX + "search:APPLE", fake_redis.store)
 
     def test_historical_fx_invalid_date_and_future_dates_raise_400(self):
         from fastapi import HTTPException
@@ -714,7 +757,7 @@ class TestInflationServiceFixes(unittest.TestCase):
                     self.assertGreater(first_count, 0)
 
                     # Invalidate summary cache only, keep cooldown -> must NOT re-scrape upstream
-                    self.fake_redis.delete("macro:inflation:cpi")
+                    self.fake_redis.delete(KEY_PREFIX + "macro:inflation:cpi")
                     InflationService.get_cpi()
                     self.assertEqual(mock_get.call_count, first_count)
 
@@ -741,10 +784,10 @@ class TestInflationServiceFixes(unittest.TestCase):
         cs.redis_client = fake
 
         cs.set("bad-nan", {"p": float("nan")}, expire=60)
-        self.assertNotIn("bad-nan", fake.store)
+        self.assertNotIn(KEY_PREFIX + "bad-nan", fake.store)
 
         cs.mset_pipeline({"bad": {"p": float("inf")}, "good": {"p": 12.5}}, expire=60)
-        self.assertNotIn("bad", fake.store)
+        self.assertNotIn(KEY_PREFIX + "bad", fake.store)
         self.assertEqual(cs.get("good"), {"p": 12.5})
 
     def test_historical_fx_does_not_fallback_to_spot_and_validates_date_order(self):
@@ -789,10 +832,9 @@ class TestInflationServiceFixes(unittest.TestCase):
             self.assertIsNone(hist["history"][0]["low"])
 
     def test_db_history_completeness_freshness_and_period_history_uses_db_cache(self):
-        from app.routers.prices_router import (
-            _fetch_symbol_history,
-            _is_db_history_complete,
-        )
+        from app.services.price_service import PriceService
+        _fetch_symbol_history = PriceService.fetch_symbol_history
+        _is_db_history_complete = PriceService.is_db_history_complete
         from app.services.market_utils import warsaw_today
 
         today = warsaw_today()
@@ -894,7 +936,7 @@ class TestInflationServiceFixes(unittest.TestCase):
 
         with cache_service._mem_lock:
             cache_service._memory_cache.clear()
-        self.fake_redis.delete("macro:inflation:sync_cooldown")
+        self.fake_redis.delete(KEY_PREFIX + "macro:inflation:sync_cooldown")
 
         with patch("app.services.inflation_service._http_session.get", side_effect=RuntimeError("offline")):
             with patch("app.services.market_history_repo.market_history_repo.get_latest_cpi", return_value=None):

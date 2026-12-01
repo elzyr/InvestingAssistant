@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -21,16 +22,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import pl.investassist.common.enums.AssetCategory;
+import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.common.enums.InstrumentType;
+import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.common.util.PaginationUtils;
 import pl.investassist.instrument.dto.CreateInstrumentRequest;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.instrument.repository.InstrumentRepository;
-import pl.investassist.portfolio.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketDataPort;
 
 @Service
 public class InstrumentService {
@@ -115,7 +116,10 @@ public class InstrumentService {
     }
 
     try {
-      List<InstrumentResponse> externalList = marketDataClient.searchInstruments(searchQuery);
+      List<InstrumentResponse> externalList = marketDataClient.searchInstruments(searchQuery).stream()
+          .map(InstrumentService::toInstrumentResponse)
+          .filter(Objects::nonNull)
+          .toList();
       List<Instrument> savedNew = saveDiscoveredInstruments(externalList, type, existingSymbols);
       dbInstruments.addAll(savedNew);
     } catch (Exception e) {
@@ -133,6 +137,44 @@ public class InstrumentService {
     }
 
     return all;
+  }
+
+  // Returns null for listings quoted in an unsupported currency
+  static InstrumentResponse toInstrumentResponse(MarketDataPort.ExternalInstrument external) {
+    Currency currency = parseCurrency(external.currency(), external.symbol());
+    if (currency == null) {
+      return null;
+    }
+    InstrumentType parsedType = parseType(external.type(), external.symbol());
+    return new InstrumentResponse(null, external.symbol(), external.name(), parsedType, currency);
+  }
+
+  private static Currency parseCurrency(String rawCurrency, String symbol) {
+    String normalized = Currency.normalizeCode(rawCurrency, null);
+    if (normalized == null) {
+      return null;
+    }
+    if ("GBX".equals(normalized) || "GBp".equals(rawCurrency.trim())) {
+      return Currency.GBP;
+    }
+    try {
+      return Currency.valueOf(normalized);
+    } catch (IllegalArgumentException e) {
+      log.warn("Skipping external instrument {} due to unsupported currency {}", symbol, rawCurrency);
+      return null;
+    }
+  }
+
+  private static InstrumentType parseType(String rawType, String symbol) {
+    if (rawType == null || rawType.isBlank()) {
+      return InstrumentType.STOCK;
+    }
+    try {
+      return InstrumentType.valueOf(rawType.toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException e) {
+      log.debug("Unknown instrument type '{}' for symbol {}, defaulting to STOCK", rawType, symbol);
+      return InstrumentType.STOCK;
+    }
   }
 
   public List<Instrument> saveDiscoveredInstruments(

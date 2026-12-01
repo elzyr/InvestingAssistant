@@ -1,4 +1,4 @@
-package pl.investassist.common.exception;
+package pl.investassist.marketdata.exception;
 
 public class MarketDataUnavailableException extends RuntimeException {
 

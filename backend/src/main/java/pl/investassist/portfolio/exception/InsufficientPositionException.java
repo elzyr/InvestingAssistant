@@ -1,4 +1,4 @@
-package pl.investassist.common.exception;
+package pl.investassist.portfolio.exception;
 
 public class InsufficientPositionException extends RuntimeException {
 

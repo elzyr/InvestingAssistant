@@ -1,4 +1,4 @@
-package pl.investassist.common.validation;
+package pl.investassist.portfolio.validation;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;

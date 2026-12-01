@@ -1,5 +1,6 @@
-package pl.investassist.common.enums;
+package pl.investassist.instrument.enums;
 
+import pl.investassist.common.enums.Currency;
 import java.util.Locale;
 
 public enum AssetCategory {
