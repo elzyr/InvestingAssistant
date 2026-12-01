@@ -32,23 +32,36 @@ import pl.investassist.expense.dto.response.StatementPreviewResponse;
 import pl.investassist.expense.dto.response.StatementSummaryResponse;
 import pl.investassist.expense.enums.BankProfile;
 import pl.investassist.expense.enums.ExpenseCategory;
-import pl.investassist.expense.service.ExpenseService;
+import pl.investassist.expense.service.ExpenseAnalyticsService;
+import pl.investassist.expense.service.ExpenseReclassificationService;
+import pl.investassist.expense.service.ExpenseStatementImportService;
+import pl.investassist.expense.service.ExpenseTransactionService;
 
 @RestController
 @RequestMapping("/api/expenses")
 @Validated
 public class ExpenseController {
 
-  private final ExpenseService expenseService;
+  private final ExpenseStatementImportService statementImportService;
+  private final ExpenseTransactionService transactionService;
+  private final ExpenseAnalyticsService analyticsService;
+  private final ExpenseReclassificationService reclassificationService;
 
-  public ExpenseController(ExpenseService expenseService) {
-    this.expenseService = expenseService;
+  public ExpenseController(
+      ExpenseStatementImportService statementImportService,
+      ExpenseTransactionService transactionService,
+      ExpenseAnalyticsService analyticsService,
+      ExpenseReclassificationService reclassificationService) {
+    this.statementImportService = statementImportService;
+    this.transactionService = transactionService;
+    this.analyticsService = analyticsService;
+    this.reclassificationService = reclassificationService;
   }
 
   @GetMapping("/status")
   public ResponseEntity<ExpenseStatusResponse> getStatus(
       @RequestHeader("X-User-Id") UUID userId) {
-    return ResponseEntity.ok(expenseService.getStatus(userId));
+    return ResponseEntity.ok(statementImportService.getStatus(userId));
   }
 
   @PostMapping(value = "/statements/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -60,7 +73,7 @@ public class ExpenseController {
       @RequestParam(value = "useAi", required = false, defaultValue = "true") boolean useAi,
       @RequestParam(value = "accountLabel", required = false) String accountLabel) {
     return ResponseEntity.ok(
-        expenseService.previewStatement(userId, file, bankProfile, useAi, accountLabel));
+        statementImportService.previewStatement(userId, file, bankProfile, useAi, accountLabel));
   }
 
   @PostMapping("/statements/commit")
@@ -68,19 +81,19 @@ public class ExpenseController {
       @RequestHeader("X-User-Id") UUID userId,
       @Valid @RequestBody CommitStatementRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(expenseService.commitStatement(userId, request));
+        .body(statementImportService.commitStatement(userId, request));
   }
 
   @GetMapping("/statements")
   public ResponseEntity<List<StatementSummaryResponse>> listStatements(
       @RequestHeader("X-User-Id") UUID userId) {
-    return ResponseEntity.ok(expenseService.listStatements(userId));
+    return ResponseEntity.ok(statementImportService.listStatements(userId));
   }
 
   @DeleteMapping("/statements/{statementId}")
   public ResponseEntity<Void> deleteStatement(
       @RequestHeader("X-User-Id") UUID userId, @PathVariable UUID statementId) {
-    expenseService.deleteStatement(userId, statementId);
+    statementImportService.deleteStatement(userId, statementId);
     return ResponseEntity.noContent().build();
   }
 
@@ -99,7 +112,7 @@ public class ExpenseController {
           boolean includeTransactions,
       @RequestParam(value = "lang", required = false, defaultValue = "pl") String lang) {
     return ResponseEntity.ok(
-        expenseService.getAnalytics(
+        analyticsService.getAnalytics(
             userId, from, to, statementId, category, includeTransactions, lang));
   }
 
@@ -108,19 +121,19 @@ public class ExpenseController {
       @RequestHeader("X-User-Id") UUID userId,
       @PathVariable UUID transactionId,
       @Valid @RequestBody UpdateExpenseTransactionRequest request) {
-    return ResponseEntity.ok(expenseService.updateTransaction(userId, transactionId, request));
+    return ResponseEntity.ok(transactionService.updateTransaction(userId, transactionId, request));
   }
 
   @GetMapping("/rules")
   public ResponseEntity<List<MerchantRuleResponse>> listRules(
       @RequestHeader("X-User-Id") UUID userId) {
-    return ResponseEntity.ok(expenseService.listRules(userId));
+    return ResponseEntity.ok(transactionService.listRules(userId));
   }
 
   @DeleteMapping("/rules/{ruleId}")
   public ResponseEntity<Void> deleteRule(
       @RequestHeader("X-User-Id") UUID userId, @PathVariable UUID ruleId) {
-    expenseService.deleteRule(userId, ruleId);
+    transactionService.deleteRule(userId, ruleId);
     return ResponseEntity.noContent().build();
   }
 
@@ -128,6 +141,6 @@ public class ExpenseController {
   public ResponseEntity<ReclassifyExpensesResponse> reclassify(
       @RequestHeader("X-User-Id") UUID userId,
       @RequestBody(required = false) ReclassifyExpensesRequest request) {
-    return ResponseEntity.ok(expenseService.reclassifyTransactions(userId, request));
+    return ResponseEntity.ok(reclassificationService.reclassifyTransactions(userId, request));
   }
 }
