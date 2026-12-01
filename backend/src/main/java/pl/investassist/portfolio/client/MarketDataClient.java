@@ -134,13 +134,13 @@ public class MarketDataClient implements MarketDataPort {
       ExchangeRateResponse response = withRetry(
           () -> restClient.get().uri(uri).retrieve().body(ExchangeRateResponse.class));
       if (response == null || response.rate() == null) {
-        throw new MarketDataUnavailableException("Failed to fetch exchange rate");
+        throw new MarketDataUnavailableException(UNAVAILABLE_KEY);
       }
       return response.rate();
     } catch (MarketDataUnavailableException e) {
       throw e;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market data service is not available", e);
+      throw unavailable("Exchange rate fetch", e);
     }
   }
 
@@ -224,9 +224,13 @@ public class MarketDataClient implements MarketDataPort {
           .body(typeRef));
       return response != null ? response : Map.of();
     } catch (Exception e) {
-      log.warn("{} failed: {}", context, e.getMessage());
-      throw new MarketDataUnavailableException(UNAVAILABLE_KEY, e);
+      throw unavailable(context, e);
     }
+  }
+
+  private static MarketDataUnavailableException unavailable(String context, Exception cause) {
+    log.warn("{} failed: {}", context, cause.getMessage());
+    return new MarketDataUnavailableException(UNAVAILABLE_KEY, cause);
   }
 
   private static <T> T withRetry(Supplier<T> request) {
@@ -489,7 +493,7 @@ public class MarketDataClient implements MarketDataPort {
           .body(RawInflationDto.class));
       return cpiDto != null ? cpiDto.currentCpi() : null;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for current CPI", e);
+      throw unavailable("Current CPI fetch", e);
     }
   }
 
@@ -509,7 +513,7 @@ public class MarketDataClient implements MarketDataPort {
       }
       return byYear;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for monthly CPI", e);
+      throw unavailable("Monthly CPI fetch", e);
     }
   }
 
@@ -576,7 +580,7 @@ public class MarketDataClient implements MarketDataPort {
       }
       return result;
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for NBP reference rates", e);
+      throw unavailable("NBP reference rates fetch", e);
     }
   }
 
@@ -602,7 +606,7 @@ public class MarketDataClient implements MarketDataPort {
       return new pl.investassist.portfolio.dto.response.ProjectionResponse(
           response.points(), warnings, response.summary());
     } catch (Exception e) {
-      throw new MarketDataUnavailableException("Market-data service unavailable for Monte Carlo projection", e);
+      throw unavailable("Monte Carlo projection", e);
     }
   }
 

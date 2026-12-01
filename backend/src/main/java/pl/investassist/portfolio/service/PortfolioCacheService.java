@@ -127,10 +127,12 @@ public class PortfolioCacheService {
         }
         if (localVersions.size() > MAX_TRACKED_PORTFOLIOS) {
             synchronized (localVersions) {
+                if (localVersions.size() <= MAX_TRACKED_PORTFOLIOS) {
+                    return;
+                }
                 trimmedVersionFloor = localVersions.values().stream()
                         .mapToLong(Long::longValue)
-                        .max()
-                        .orElse(trimmedVersionFloor);
+                        .reduce(trimmedVersionFloor, Math::max);
                 localVersions.clear();
             }
         }

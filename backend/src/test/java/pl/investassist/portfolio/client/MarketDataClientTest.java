@@ -154,6 +154,15 @@ class MarketDataClientTest {
   }
 
   @Test
+  void failuresCarryOnlyTheTranslatableKey() {
+    server.expect(requestTo("http://localhost/api/market/inflation"))
+        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withServerError());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.getCurrentCpi())
+        .hasMessage("error.market_data_unavailable");
+  }
+
+  @Test
   void getBatchQuotes_retriesOnceOnGatewayError() {
     server.expect(requestTo("http://localhost/api/prices/batch"))
         .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
