@@ -239,6 +239,7 @@ class InflationService:
                 "source": latest["source"] if latest else "NONE",
                 "period": f"{latest['year']}-{latest['month']:02d}" if latest else "",
                 "history": [{"year": str(y), "cpi": rate} for y, rate in sorted(last_per_year.items())],
+                "monthly": all_records,
             }
 
         return cache_service.get_or_set(

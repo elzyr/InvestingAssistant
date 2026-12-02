@@ -4,7 +4,9 @@ import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.PriceHistory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,8 +33,8 @@ public final class ValuationSupport {
 
     public static String resolveQuoteCurrency(
             Instrument inst,
-            MarketDataPort.MarketQuote quote,
-            MarketDataPort.PriceHistory history) {
+            MarketQuote quote,
+            PriceHistory history) {
         if (quote != null && !quote.unavailable() && quote.currency() != null && !quote.currency().isBlank()) {
             return normalizeCurrencyCode(quote.currency(), null);
         }
@@ -48,7 +50,7 @@ public final class ValuationSupport {
     public static BigDecimal resolveFxRate(
             String fromCurrency,
             String toCurrency,
-            Map<String, MarketDataPort.FxSeries> fxMap,
+            Map<String, FxSeries> fxMap,
             LocalDate date) {
         return resolveFxRate(fromCurrency, toCurrency, fxMap, date, false);
     }
@@ -56,7 +58,7 @@ public final class ValuationSupport {
     public static BigDecimal resolveFxRate(
             String fromCurrency,
             String toCurrency,
-            Map<String, MarketDataPort.FxSeries> fxMap,
+            Map<String, FxSeries> fxMap,
             LocalDate date,
             boolean allowSpotFallback) {
         String from = normalizeCurrencyCode(fromCurrency, null);
@@ -70,14 +72,14 @@ public final class ValuationSupport {
         if (fxMap == null) {
             return null;
         }
-        MarketDataPort.FxSeries series = fxMap.get(from + ":" + to);
+        FxSeries series = fxMap.get(from + ":" + to);
         if (series != null) {
             BigDecimal directRate = series.resolveRate(date, allowSpotFallback);
             if (directRate != null && directRate.compareTo(BigDecimal.ZERO) > 0) {
                 return directRate;
             }
         }
-        MarketDataPort.FxSeries inverse = fxMap.get(to + ":" + from);
+        FxSeries inverse = fxMap.get(to + ":" + from);
         if (inverse != null) {
             BigDecimal invRate = inverse.resolveRate(date, allowSpotFallback);
             if (invRate != null && invRate.compareTo(BigDecimal.ZERO) > 0) {
@@ -90,7 +92,7 @@ public final class ValuationSupport {
     public static BigDecimal requireFxRate(
             String fromCurrency,
             String toCurrency,
-            Map<String, MarketDataPort.FxSeries> fxMap,
+            Map<String, FxSeries> fxMap,
             LocalDate date) {
         return requireFxRate(fromCurrency, toCurrency, fxMap, date, false);
     }
@@ -98,7 +100,7 @@ public final class ValuationSupport {
     public static BigDecimal requireFxRate(
             String fromCurrency,
             String toCurrency,
-            Map<String, MarketDataPort.FxSeries> fxMap,
+            Map<String, FxSeries> fxMap,
             LocalDate date,
             boolean allowSpotFallback) {
         BigDecimal rate = resolveFxRate(fromCurrency, toCurrency, fxMap, date, allowSpotFallback);
@@ -110,8 +112,8 @@ public final class ValuationSupport {
     }
 
     public static BigDecimal resolveEquityUnitPrice(
-            MarketDataPort.MarketQuote quote,
-            MarketDataPort.PriceHistory history,
+            MarketQuote quote,
+            PriceHistory history,
             LocalDate date,
             boolean isToday,
             BigDecimal fallbackPriceNative) {

@@ -60,7 +60,9 @@ import pl.investassist.expense.repository.ExpenseMerchantRuleRepository;
 import pl.investassist.expense.repository.ExpenseStatementRepository;
 import pl.investassist.expense.repository.ExpenseTransactionRepository;
 import pl.investassist.expense.service.ExpenseRuleSupport.RuleTarget;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.CurrencyPair;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.port.CurrencyDataPort;
 
 @Service
 public class ExpenseStatementImportService {
@@ -76,7 +78,7 @@ public class ExpenseStatementImportService {
   private final TransactionFingerprinter fingerprinter;
   private final ExpenseClassifier classifier;
   private final ExpenseLlmPort llmPort;
-  private final MarketDataPort marketDataPort;
+  private final CurrencyDataPort currencyDataPort;
 
   public ExpenseStatementImportService(
       UserRepository userRepository,
@@ -87,7 +89,7 @@ public class ExpenseStatementImportService {
       TransactionFingerprinter fingerprinter,
       ExpenseClassifier classifier,
       ExpenseLlmPort llmPort,
-      MarketDataPort marketDataPort) {
+      CurrencyDataPort currencyDataPort) {
     this.userRepository = userRepository;
     this.statementRepository = statementRepository;
     this.transactionRepository = transactionRepository;
@@ -96,7 +98,7 @@ public class ExpenseStatementImportService {
     this.fingerprinter = fingerprinter;
     this.classifier = classifier;
     this.llmPort = llmPort;
-    this.marketDataPort = marketDataPort;
+    this.currencyDataPort = currencyDataPort;
   }
 
   @Transactional(readOnly = true)
@@ -184,7 +186,7 @@ public class ExpenseStatementImportService {
         classifier.classifyBatchWithMeta(classifiable, userRules, useAi, accountOwnerName);
     boolean aiUsed = classification.aiUsed();
 
-    Map<String, MarketDataPort.FxSeries> fxMap = loadFxHistorySafe(rows, baseCurrency);
+    Map<String, FxSeries> fxMap = loadFxHistorySafe(rows, baseCurrency);
 
     List<PreviewTransactionItem> previewItems = new ArrayList<>(rows.size());
     int duplicateCount = 0;
@@ -465,18 +467,18 @@ public class ExpenseStatementImportService {
         && Character.isLetter(trimmed.charAt(2));
   }
 
-  private Map<String, MarketDataPort.FxSeries> loadFxHistorySafe(
+  private Map<String, FxSeries> loadFxHistorySafe(
       List<ParsedTransactionRow> rows, String baseCurrency) {
-    if (marketDataPort == null || rows.isEmpty() || !isSupportedCurrency(baseCurrency)) {
+    if (currencyDataPort == null || rows.isEmpty() || !isSupportedCurrency(baseCurrency)) {
       return Map.of();
     }
-    Set<MarketDataPort.CurrencyPair> pairs = new LinkedHashSet<>();
+    Set<CurrencyPair> pairs = new LinkedHashSet<>();
     LocalDate minDate = null;
     LocalDate maxDate = null;
     for (ParsedTransactionRow row : rows) {
       String curr = Currency.normalizeCode(row.currency(), baseCurrency);
       if (!curr.equalsIgnoreCase(baseCurrency) && isSupportedCurrency(curr)) {
-        pairs.add(new MarketDataPort.CurrencyPair(curr, baseCurrency));
+        pairs.add(new CurrencyPair(curr, baseCurrency));
         if (row.txDate() != null) {
           if (minDate == null || row.txDate().isBefore(minDate)) {
             minDate = row.txDate();
@@ -493,8 +495,8 @@ public class ExpenseStatementImportService {
     LocalDate start = minDate != null ? minDate.minusDays(7) : LocalDate.now().minusMonths(1);
     LocalDate end = maxDate != null ? maxDate : LocalDate.now();
     try {
-      Map<String, MarketDataPort.FxSeries> fetched =
-          marketDataPort.getBatchFxHistory(pairs, start, end);
+      Map<String, FxSeries> fetched =
+          currencyDataPort.getBatchFxHistory(pairs, start, end);
       return fetched != null ? fetched : Map.of();
     } catch (Exception e) {
       log.warn("FX history lookup failed, marking non-base transactions as fxDegraded: {}", e.getMessage());
@@ -507,13 +509,13 @@ public class ExpenseStatementImportService {
       String txCurrency,
       String baseCurrency,
       LocalDate txDate,
-      Map<String, MarketDataPort.FxSeries> fxMap) {
+      Map<String, FxSeries> fxMap) {
     String normCurr = Currency.normalizeCode(txCurrency, baseCurrency);
     if (normCurr.equalsIgnoreCase(baseCurrency)) {
       return new FxConversion(ExpenseSupport.scale2(amount), BigDecimal.ONE, false);
     }
     String pairKey = normCurr + ":" + baseCurrency;
-    MarketDataPort.FxSeries series = fxMap.get(pairKey);
+    FxSeries series = fxMap.get(pairKey);
     if (series != null) {
       BigDecimal rate = series.resolveRate(txDate, true);
       if (rate != null && rate.compareTo(BigDecimal.ZERO) > 0) {

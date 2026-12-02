@@ -1,5 +1,6 @@
 package pl.investassist.marketdata.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,6 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,14 +32,18 @@ import pl.investassist.common.exception.GlobalExceptionHandler;
 import pl.investassist.marketdata.dto.MarketQuoteResponse;
 import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
 import pl.investassist.marketdata.dto.PortfolioStatsResponseDto;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketAnalyticsPort;
+import pl.investassist.marketdata.port.PriceDataPort;
 import pl.investassist.security.JwtAuthenticationFilter;
 
 @ExtendWith(MockitoExtension.class)
 class MarketControllerTest {
 
   @Mock
-  private MarketDataPort marketDataPort;
+  private PriceDataPort priceDataPort;
+
+  @Mock
+  private MarketAnalyticsPort marketAnalyticsPort;
 
   private MockMvc mockMvc;
 
@@ -43,7 +51,7 @@ class MarketControllerTest {
   void setUp() {
     LocalValidatorFactoryBean validatorFactory = new LocalValidatorFactoryBean();
     validatorFactory.afterPropertiesSet();
-    ProxyFactory proxyFactory = new ProxyFactory(new MarketController(marketDataPort));
+    ProxyFactory proxyFactory = new ProxyFactory(new MarketController(priceDataPort, marketAnalyticsPort));
     proxyFactory.addAdvice(new MethodValidationInterceptor(validatorFactory.getValidator()));
     mockMvc = MockMvcBuilders.standaloneSetup(proxyFactory.getProxy())
         .setControllerAdvice(new GlobalExceptionHandler(new StaticMessageSource()))
@@ -52,7 +60,7 @@ class MarketControllerTest {
 
   @Test
   void getQuoteUppercasesSymbolAndReturnsFrontendShape() throws Exception {
-    when(marketDataPort.getQuote("VWCE.DE")).thenReturn(new MarketQuoteResponse(
+    when(priceDataPort.getQuote("VWCE.DE")).thenReturn(new MarketQuoteResponse(
         "VWCE.DE", BigDecimal.TEN, null, null, null, "EUR", "db_fallback", false));
 
     mockMvc.perform(get("/api/market/prices/vwce.de"))
@@ -68,25 +76,25 @@ class MarketControllerTest {
     mockMvc.perform(get("/api/market/prices/{symbol}", "A B"))
         .andExpect(status().isBadRequest());
 
-    verifyNoInteractions(marketDataPort);
+    verifyNoInteractions(priceDataPort, marketAnalyticsPort);
   }
 
   @Test
-  void portfolioStatsCapsHoldingsAndDefaultsBaseCurrency() throws Exception {
-    when(marketDataPort.getPortfolioStats(any())).thenReturn(new PortfolioStatsResponseDto(
-        null, null, null, List.of(), List.of(), java.util.Map.of(), java.util.Map.of()));
-    String holdings = java.util.stream.IntStream.range(0, 51)
+  void portfolioStatsCapsHoldingsAndUppercasesBaseCurrency() throws Exception {
+    when(marketAnalyticsPort.getPortfolioStats(any())).thenReturn(new PortfolioStatsResponseDto(
+        null, null, null, List.of(), List.of(), Map.of(), Map.of()));
+    String holdings = IntStream.range(0, 51)
         .mapToObj(i -> "{\"symbol\":\"S" + i + "\",\"value\":" + (i + 1) + "}")
-        .collect(java.util.stream.Collectors.joining(",", "{\"holdings\":[", "]}"));
+        .collect(Collectors.joining(",", "{\"holdings\":[", "],\"baseCurrency\":\"pln\"}"));
 
     mockMvc.perform(post("/api/market/analytics/portfolio-stats")
             .contentType(MediaType.APPLICATION_JSON).content(holdings))
         .andExpect(status().isOk());
 
     ArgumentCaptor<PortfolioStatsRequestDto> sent = ArgumentCaptor.forClass(PortfolioStatsRequestDto.class);
-    verify(marketDataPort).getPortfolioStats(sent.capture());
-    org.assertj.core.api.Assertions.assertThat(sent.getValue().holdings()).hasSize(50);
-    org.assertj.core.api.Assertions.assertThat(sent.getValue().baseCurrency()).isEqualTo("PLN");
+    verify(marketAnalyticsPort).getPortfolioStats(sent.capture());
+    assertThat(sent.getValue().holdings()).hasSize(50);
+    assertThat(sent.getValue().baseCurrency()).isEqualTo("PLN");
   }
 
   @Test
@@ -96,12 +104,12 @@ class MarketControllerTest {
             .content("{\"holdings\":[{\"symbol\":\"bad symbol\",\"value\":-1}]}"))
         .andExpect(status().isBadRequest());
 
-    verifyNoInteractions(marketDataPort);
+    verifyNoInteractions(priceDataPort, marketAnalyticsPort);
   }
 
   @Test
   void marketEndpointsRequireToken() throws Exception {
-    MockMvc secured = MockMvcBuilders.standaloneSetup(new MarketController(marketDataPort))
+    MockMvc secured = MockMvcBuilders.standaloneSetup(new MarketController(priceDataPort, marketAnalyticsPort))
         .addFilters(new JwtAuthenticationFilter("01234567890123456789012345678901"))
         .build();
 
@@ -109,6 +117,6 @@ class MarketControllerTest {
     secured.perform(post("/api/market/analytics/portfolio-stats")
             .contentType(MediaType.APPLICATION_JSON).content("{\"holdings\":[]}"))
         .andExpect(status().isUnauthorized());
-    verifyNoInteractions(marketDataPort);
+    verifyNoInteractions(priceDataPort, marketAnalyticsPort);
   }
 }

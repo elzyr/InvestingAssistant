@@ -19,7 +19,7 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.marketdata.client.MarketDataClient;
+import pl.investassist.marketdata.client.CurrencyDataClient;
 
 class CacheConfigTest {
 
@@ -110,7 +110,7 @@ class CacheConfigTest {
     CacheManager manager = new ConcurrentMapCacheManager();
 
     CacheResolver resolver = cacheConfig.fxCacheResolver(manager);
-    Method method = MarketDataClient.class.getMethod("getExchangeRate", Currency.class, Currency.class, LocalDate.class);
+    Method method = CurrencyDataClient.class.getMethod("getExchangeRate", Currency.class, Currency.class, LocalDate.class);
 
     CacheOperationInvocationContext<?> spotContext = mockContext(method, Currency.USD, Currency.PLN, null);
     CacheOperationInvocationContext<?> historicalContext =

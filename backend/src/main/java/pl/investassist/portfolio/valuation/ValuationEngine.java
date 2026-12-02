@@ -9,7 +9,8 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.Valuati
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.MarketQuote;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -62,8 +63,8 @@ public final class ValuationEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             TaxMode requestedTaxMode,
             LocalDateTime now) {
@@ -76,8 +77,8 @@ public final class ValuationEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             Map<Integer, Map<Integer, BigDecimal>> monthlyCpiByYear,
             NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,
@@ -93,8 +94,8 @@ public final class ValuationEngine {
             List<Transaction> transactions,
             PortfolioLedger.IncrementalLedger precomputedLedger,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             TaxMode requestedTaxMode,
             LocalDateTime now) {
@@ -108,8 +109,8 @@ public final class ValuationEngine {
             List<Transaction> transactions,
             PortfolioLedger.IncrementalLedger precomputedLedger,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             Map<Integer, Map<Integer, BigDecimal>> monthlyCpiByYear,
             NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,

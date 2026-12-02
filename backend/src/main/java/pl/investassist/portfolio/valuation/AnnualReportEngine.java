@@ -8,7 +8,10 @@ import pl.investassist.portfolio.dto.response.AnnualReportResponse.MonthlyPositi
 import pl.investassist.portfolio.dto.response.AnnualReportResponse.MonthlyReportDto;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.InflationSnapshot;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.PriceHistory;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepCategoryTotals;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepGroupContributor;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepValuationResult;
@@ -50,10 +53,10 @@ public final class AnnualReportEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
-            MarketDataPort.InflationSnapshot inflation,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeriesByPair,
+            InflationSnapshot inflation,
             int year,
             TaxMode requestedTaxMode,
             LocalDateTime now) {
@@ -66,10 +69,10 @@ public final class AnnualReportEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
-            MarketDataPort.InflationSnapshot inflation,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeriesByPair,
+            InflationSnapshot inflation,
             java.util.NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,
             int year,
             TaxMode requestedTaxMode,
@@ -453,7 +456,7 @@ public final class AnnualReportEngine {
     }
 
     private static CpiResolution resolveMonthlyCpi(
-            MarketDataPort.InflationSnapshot inflation,
+            InflationSnapshot inflation,
             int year,
             int monthOneBased) {
         if (inflation == null) {

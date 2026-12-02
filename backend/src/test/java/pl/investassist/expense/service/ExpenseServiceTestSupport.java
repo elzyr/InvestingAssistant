@@ -42,7 +42,9 @@ import pl.investassist.expense.parser.TransactionFingerprinter;
 import pl.investassist.expense.repository.ExpenseMerchantRuleRepository;
 import pl.investassist.expense.repository.ExpenseStatementRepository;
 import pl.investassist.expense.repository.ExpenseTransactionRepository;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.CurrencyPair;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.port.CurrencyDataPort;
 
 @ExtendWith(MockitoExtension.class)
 abstract class ExpenseServiceTestSupport {
@@ -231,7 +233,7 @@ abstract class ExpenseServiceTestSupport {
     return out.toByteArray();
   }
 
-  static final class StubMarketDataPort implements MarketDataPort {
+  static final class StubMarketDataPort implements CurrencyDataPort {
     final Map<String, FxSeries> fxSeries = new LinkedHashMap<>();
     boolean throwOnFx;
 
@@ -250,21 +252,6 @@ abstract class ExpenseServiceTestSupport {
     }
 
     @Override
-    public List<ExternalInstrument> searchInstruments(String query) {
-      return List.of();
-    }
-
-    @Override
-    public Map<String, MarketQuote> getBatchQuotes(Collection<String> symbols) {
-      return Map.of();
-    }
-
-    @Override
-    public Map<String, PriceHistory> getBatchHistory(Collection<String> symbols, LocalDate startDate) {
-      return Map.of();
-    }
-
-    @Override
     public Map<String, FxSeries> getBatchFxHistory(
         Collection<CurrencyPair> pairs, LocalDate startDate, LocalDate endDate) {
       if (throwOnFx) {
@@ -272,21 +259,17 @@ abstract class ExpenseServiceTestSupport {
       }
       Map<String, FxSeries> out = new LinkedHashMap<>();
       for (CurrencyPair pair : pairs) {
-        if (fxSeries.containsKey(pair.key())) {
-          out.put(pair.key(), fxSeries.get(pair.key()));
+        String key = pair.from() + ":" + pair.to();
+        if (fxSeries.containsKey(key)) {
+          out.put(key, fxSeries.get(key));
         }
       }
       return out;
     }
 
     @Override
-    public BigDecimal getCurrentCpi() {
-      return BigDecimal.ZERO;
-    }
-
-    @Override
-    public InflationSnapshot getInflation() {
-      return new InflationSnapshot(BigDecimal.ZERO, Map.of());
+    public java.util.NavigableMap<LocalDate, BigDecimal> getNbpReferenceRates() {
+      return new TreeMap<>();
     }
   }
 

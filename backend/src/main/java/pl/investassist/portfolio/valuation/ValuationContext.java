@@ -1,7 +1,9 @@
 package pl.investassist.portfolio.valuation;
 
 import pl.investassist.instrument.entity.Instrument;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.PriceHistory;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -13,9 +15,9 @@ import java.util.UUID;
 
 record ValuationContext(
         Map<UUID, Instrument> instruments,
-        Map<String, MarketDataPort.MarketQuote> quotes,
-        Map<String, MarketDataPort.PriceHistory> histories,
-        Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+        Map<String, MarketQuote> quotes,
+        Map<String, PriceHistory> histories,
+        Map<String, FxSeries> fxSeriesByPair,
         BigDecimal currentCpiPct,
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpiByYear,
         NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,
@@ -26,9 +28,9 @@ record ValuationContext(
 
     ValuationContext(
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             String baseCurrency,
             boolean shouldApplyTax,

@@ -288,8 +288,8 @@ class PortfolioAnalyticsJsonContractTest {
 
     var req = new pl.investassist.portfolio.dto.request.ProjectionRequest(
         5, new BigDecimal("1000"), 0.7, "NETTO", false, true, new BigDecimal("100000"), null);
-    var response = new pl.investassist.portfolio.dto.response.ProjectionResponse(
-        List.of(new pl.investassist.portfolio.dto.response.ProjectionResponse.ProjectionPointDto(
+    var response = new pl.investassist.marketdata.dto.ProjectionResponse(
+        List.of(new pl.investassist.marketdata.dto.ProjectionResponse.ProjectionPointDto(
             1,
             LocalDate.of(2026, 2, 1),
             new BigDecimal("10100"),
@@ -297,7 +297,7 @@ class PortfolioAnalyticsJsonContractTest {
             new BigDecimal("10900"),
             new BigDecimal("10000"))),
         List.of("SHORT.DE: <52w history, using SP500 proxy return (9.0%)"),
-        new pl.investassist.portfolio.dto.response.ProjectionResponse.ProjectionSummaryDto(
+        new pl.investassist.marketdata.dto.ProjectionResponse.ProjectionSummaryDto(
             new BigDecimal("80000"),
             new BigDecimal("95000"),
             new BigDecimal("115000"),

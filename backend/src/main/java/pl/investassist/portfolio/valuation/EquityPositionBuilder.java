@@ -7,7 +7,7 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.FxDecom
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationSubPositionDto;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.MarketQuote;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -40,7 +40,7 @@ final class EquityPositionBuilder {
                 : InstrumentType.STOCK.name();
         String categoryCode = ValuationSupport.resolveCategoryCode(inst, sampleTx);
 
-        MarketDataPort.MarketQuote quote = ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
+        MarketQuote quote = ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
         boolean priceUnavailable = quote == null || quote.unavailable() || quote.price() == null;
         String quoteCurrency = ValuationSupport.resolveQuoteCurrency(inst, quote, null);
         BigDecimal fxRate = ValuationSupport.requireFxRate(

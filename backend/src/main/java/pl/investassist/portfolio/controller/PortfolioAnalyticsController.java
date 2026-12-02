@@ -16,7 +16,7 @@ import pl.investassist.portfolio.dto.request.ProjectionRequest;
 import pl.investassist.portfolio.dto.response.AnnualReportResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
-import pl.investassist.portfolio.dto.response.ProjectionResponse;
+import pl.investassist.marketdata.dto.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.service.PortfolioAnalyticsService;
 import pl.investassist.portfolio.service.PortfolioService;

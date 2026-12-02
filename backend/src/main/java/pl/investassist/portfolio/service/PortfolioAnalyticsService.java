@@ -14,11 +14,21 @@ import pl.investassist.portfolio.dto.request.ProjectionRequest;
 import pl.investassist.portfolio.dto.response.AnnualReportResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
-import pl.investassist.portfolio.dto.response.ProjectionResponse;
+import pl.investassist.marketdata.dto.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.marketdata.EquityHoldingsCapper;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.CurrencyPair;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.InflationSnapshot;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.MonteCarloBondSeed;
+import pl.investassist.marketdata.model.MonteCarloEquityHolding;
+import pl.investassist.marketdata.model.MonteCarloRequest;
+import pl.investassist.marketdata.model.PriceHistory;
+import pl.investassist.marketdata.port.CurrencyDataPort;
+import pl.investassist.marketdata.port.MarketAnalyticsPort;
+import pl.investassist.marketdata.port.PriceDataPort;
 import pl.investassist.portfolio.repository.TransactionRepository;
 import pl.investassist.portfolio.valuation.AnnualReportEngine;
 import pl.investassist.portfolio.valuation.BondValuationEngine;
@@ -58,7 +68,9 @@ public class PortfolioAnalyticsService {
 
     private final TransactionRepository transactionRepository;
     private final InstrumentRepository instrumentRepository;
-    private final MarketDataPort marketDataPort;
+    private final PriceDataPort priceDataPort;
+    private final CurrencyDataPort currencyDataPort;
+    private final MarketAnalyticsPort marketAnalyticsPort;
     private final Clock clock;
     private final TransactionTemplate readOnlyTxTemplate;
     private final ObjectProvider<PortfolioAnalyticsService> selfProvider;
@@ -67,33 +79,42 @@ public class PortfolioAnalyticsService {
     public PortfolioAnalyticsService(
             TransactionRepository transactionRepository,
             InstrumentRepository instrumentRepository,
-            MarketDataPort marketDataPort,
+            PriceDataPort priceDataPort,
+            CurrencyDataPort currencyDataPort,
+            MarketAnalyticsPort marketAnalyticsPort,
             PlatformTransactionManager transactionManager,
             ObjectProvider<PortfolioAnalyticsService> selfProvider) {
-        this(transactionRepository, instrumentRepository, marketDataPort,
+        this(transactionRepository, instrumentRepository, priceDataPort, currencyDataPort, marketAnalyticsPort,
                 Clock.system(ZoneId.of("Europe/Warsaw")), transactionManager, selfProvider);
     }
 
     PortfolioAnalyticsService(
             TransactionRepository transactionRepository,
             InstrumentRepository instrumentRepository,
-            MarketDataPort marketDataPort,
+            PriceDataPort priceDataPort,
+            CurrencyDataPort currencyDataPort,
+            MarketAnalyticsPort marketAnalyticsPort,
             Clock clock,
             PlatformTransactionManager transactionManager) {
-        this(transactionRepository, instrumentRepository, marketDataPort, clock, transactionManager, null);
+        this(transactionRepository, instrumentRepository, priceDataPort, currencyDataPort, marketAnalyticsPort,
+                clock, transactionManager, null);
     }
 
     PortfolioAnalyticsService(
             TransactionRepository transactionRepository,
             InstrumentRepository instrumentRepository,
-            MarketDataPort marketDataPort,
+            PriceDataPort priceDataPort,
+            CurrencyDataPort currencyDataPort,
+            MarketAnalyticsPort marketAnalyticsPort,
             Clock clock,
             PlatformTransactionManager transactionManager,
             ObjectProvider<PortfolioAnalyticsService> selfProvider) {
         this.selfProvider = selfProvider;
         this.transactionRepository = transactionRepository;
         this.instrumentRepository = instrumentRepository;
-        this.marketDataPort = marketDataPort;
+        this.priceDataPort = priceDataPort;
+        this.currencyDataPort = currencyDataPort;
+        this.marketAnalyticsPort = marketAnalyticsPort;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         TransactionTemplate template = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
@@ -132,10 +153,10 @@ public class PortfolioAnalyticsService {
             List<Transaction> transactions,
             PortfolioLedger.IncrementalLedger precomputedLedger,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeries,
-            MarketDataPort.InflationSnapshot inflation,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeries,
+            InflationSnapshot inflation,
             java.util.NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,
             LocalDateTime now,
             boolean historyUnavailable
@@ -191,10 +212,10 @@ public class PortfolioAnalyticsService {
         PortfolioValuationResponse valuation = self.getValuation(portfolio, resolvedTaxMode);
         PortfolioValuationResponse.ProjectionSeedDto seed = valuation.projectionSeed();
 
-        List<MarketDataPort.MonteCarloEquityHolding> equityHoldings = seed == null || seed.equityWeights() == null
+        List<MonteCarloEquityHolding> equityHoldings = seed == null || seed.equityWeights() == null
                 ? List.of()
                 : seed.equityWeights().stream()
-                        .map(w -> new MarketDataPort.MonteCarloEquityHolding(
+                        .map(w -> new MonteCarloEquityHolding(
                                 w.symbol(),
                                 w.categoryCode(),
                                 w.valueBase() != null ? w.valueBase() : BigDecimal.ZERO,
@@ -203,13 +224,13 @@ public class PortfolioAnalyticsService {
                                         : BigDecimal.ZERO))
                         .toList();
 
-        MarketDataPort.MonteCarloBondSeed bondSeed = buildMonteCarloBondSeed(valuation.positions(), seed, today);
+        MonteCarloBondSeed bondSeed = buildMonteCarloBondSeed(valuation.positions(), seed, today);
         BigDecimal startInvested = seed != null && seed.startInvestedCapital() != null
                 ? seed.startInvestedCapital()
                 : BigDecimal.ZERO;
         BigDecimal cpiPct = seed != null ? seed.currentCpiPct() : null;
 
-        MarketDataPort.MonteCarloRequest mcReq = new MarketDataPort.MonteCarloRequest(
+        MonteCarloRequest mcReq = new MonteCarloRequest(
                 request.effectiveHorizonYears(),
                 today.toString(),
                 equityHoldings,
@@ -226,8 +247,8 @@ public class PortfolioAnalyticsService {
                 request.etfReturnOverridePct(),
                 42,
                 portfolio.getBaseCurrency() != null ? portfolio.getBaseCurrency().name() : "PLN");
-        MarketDataPort.MonteCarloRequest capped = EquityHoldingsCapper.cap(mcReq);
-        ProjectionResponse projection = marketDataPort.runMonteCarlo(capped);
+        MonteCarloRequest capped = EquityHoldingsCapper.cap(mcReq);
+        ProjectionResponse projection = marketAnalyticsPort.runMonteCarlo(capped);
         if (projection != null && capped != mcReq) {
             projection = withCappedWarning(projection, mcReq.equityHoldings().size());
         }
@@ -244,7 +265,7 @@ public class PortfolioAnalyticsService {
         return new ProjectionResponse(projection.points(), warnings, projection.summary());
     }
 
-    private static MarketDataPort.MonteCarloBondSeed buildMonteCarloBondSeed(
+    private static MonteCarloBondSeed buildMonteCarloBondSeed(
             List<PortfolioValuationResponse.ValuationPositionDto> positions,
             PortfolioValuationResponse.ProjectionSeedDto seed,
             LocalDate today) {
@@ -293,7 +314,7 @@ public class PortfolioAnalyticsService {
         Integer avgTermMonths = totalBondVal.compareTo(BigDecimal.ZERO) > 0
                 ? termMonthsWeighted.divide(totalBondVal, 0, RoundingMode.HALF_UP).intValue()
                 : null;
-        return new MarketDataPort.MonteCarloBondSeed(
+        return new MonteCarloBondSeed(
                 fixedVal, indexedVal, fixedRatePct, indexedRatePct, avgRemainingMonths, avgTermMonths);
     }
 
@@ -495,7 +516,6 @@ public class PortfolioAnalyticsService {
             }
         }
 
-        boolean needMonthlyInflation = scope.includeMonthlyInflation() || hasBonds;
         boolean needNbpRates = hasBonds;
         boolean needQuotes = scope.fetchQuotes() && !equitySymbols.isEmpty();
         boolean needHistory = scope.includeHistory() && !equitySymbols.isEmpty();
@@ -509,34 +529,34 @@ public class PortfolioAnalyticsService {
             effectiveHistoryStart = effectiveHistoryEnd;
         }
 
-        Map<String, MarketDataPort.MarketQuote> quotes;
-        Map<String, MarketDataPort.PriceHistory> histories;
-        MarketDataPort.InflationSnapshot inflation;
+        Map<String, MarketQuote> quotes;
+        Map<String, PriceHistory> histories;
+        InflationSnapshot inflation;
         java.util.NavigableMap<LocalDate, BigDecimal> nbpReferenceRates;
         java.util.concurrent.atomic.AtomicBoolean historyUnavailable = new java.util.concurrent.atomic.AtomicBoolean(false);
 
         if (!needQuotes && !needHistory) {
             quotes = Map.of();
             histories = Map.of();
-            inflation = fetchInflationSafe(needMonthlyInflation);
+            inflation = fetchInflationSafe();
             nbpReferenceRates = needNbpRates ? fetchNbpRatesSafe() : new java.util.TreeMap<>();
         } else {
             final LocalDate queryHistoryStart = effectiveHistoryStart;
             try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                CompletableFuture<Map<String, MarketDataPort.MarketQuote>> quotesFuture = needQuotes
+                CompletableFuture<Map<String, MarketQuote>> quotesFuture = needQuotes
                         ? CompletableFuture.supplyAsync(() -> {
                             try {
-                                return marketDataPort.getBatchQuotes(equitySymbols);
+                                return priceDataPort.getBatchQuotes(equitySymbols);
                             } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
                                 log.warn("Quote batch unavailable, degrading positions to unavailable: {}", e.getMessage());
                                 return Map.of();
                             }
                         }, executor)
                         : CompletableFuture.completedFuture(Map.of());
-                CompletableFuture<Map<String, MarketDataPort.PriceHistory>> historyFuture = needHistory
+                CompletableFuture<Map<String, PriceHistory>> historyFuture = needHistory
                         ? CompletableFuture.supplyAsync(() -> {
                             try {
-                                return marketDataPort.getBatchHistory(equitySymbols, queryHistoryStart);
+                                return priceDataPort.getBatchHistory(equitySymbols, queryHistoryStart);
                             } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
                                 log.warn("Price history batch unavailable, degrading historical valuation: {}", e.getMessage());
                                 historyUnavailable.set(true);
@@ -544,8 +564,8 @@ public class PortfolioAnalyticsService {
                             }
                         }, executor)
                         : CompletableFuture.completedFuture(Map.of());
-                CompletableFuture<MarketDataPort.InflationSnapshot> inflationFuture = CompletableFuture.supplyAsync(
-                        () -> fetchInflationSafe(needMonthlyInflation),
+                CompletableFuture<InflationSnapshot> inflationFuture = CompletableFuture.supplyAsync(
+                        this::fetchInflationSafe,
                         executor);
                 CompletableFuture<java.util.NavigableMap<LocalDate, BigDecimal>> nbpFuture = needNbpRates
                         ? CompletableFuture.supplyAsync(this::fetchNbpRatesSafe, executor)
@@ -558,7 +578,7 @@ public class PortfolioAnalyticsService {
             }
         }
 
-        Set<MarketDataPort.CurrencyPair> fxPairs = new LinkedHashSet<>();
+        Set<CurrencyPair> fxPairs = new LinkedHashSet<>();
         for (UUID instId : targetInstrumentIds) {
             Instrument inst = instruments.get(instId);
             if (inst != null && inst.getCurrency() != null) {
@@ -571,12 +591,12 @@ public class PortfolioAnalyticsService {
                 addPairIfDifferent(fxPairs, inst.getCurrency().name(), baseCurrency);
             }
         }
-        for (MarketDataPort.MarketQuote q : quotes.values()) {
+        for (MarketQuote q : quotes.values()) {
             if (q != null && !q.unavailable()) {
                 addPairIfDifferent(fxPairs, q.currency(), baseCurrency);
             }
         }
-        for (MarketDataPort.PriceHistory h : histories.values()) {
+        for (PriceHistory h : histories.values()) {
             if (h != null) {
                 addPairIfDifferent(fxPairs, h.currency(), baseCurrency);
             }
@@ -600,29 +620,27 @@ public class PortfolioAnalyticsService {
         if (fxStart.isAfter(effectiveHistoryEnd)) {
             fxStart = effectiveHistoryEnd;
         }
-        Map<String, MarketDataPort.FxSeries> fxSeries = fxPairs.isEmpty()
+        Map<String, FxSeries> fxSeries = fxPairs.isEmpty()
                 ? Map.of()
-                : marketDataPort.getBatchFxHistory(fxPairs, fxStart, effectiveHistoryEnd);
+                : currencyDataPort.getBatchFxHistory(fxPairs, fxStart, effectiveHistoryEnd);
 
         return new LoadedContext(
                 txs, precomputedLedger, instruments, quotes, histories, fxSeries,
                 inflation, nbpReferenceRates, now, historyUnavailable.get());
     }
 
-    private MarketDataPort.InflationSnapshot fetchInflationSafe(boolean includeMonthlyInflation) {
+    private InflationSnapshot fetchInflationSafe() {
         try {
-            return includeMonthlyInflation
-                    ? marketDataPort.getInflation()
-                    : new MarketDataPort.InflationSnapshot(marketDataPort.getCurrentCpi(), Map.of());
+            return marketAnalyticsPort.getInflation();
         } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
             log.warn("Inflation data unavailable, degrading CPI-dependent metrics: {}", e.getMessage());
-            return new MarketDataPort.InflationSnapshot(null, Map.of());
+            return new InflationSnapshot(null, Map.of());
         }
     }
 
     private java.util.NavigableMap<LocalDate, BigDecimal> fetchNbpRatesSafe() {
         try {
-            java.util.NavigableMap<LocalDate, BigDecimal> rates = marketDataPort.getNbpReferenceRates();
+            java.util.NavigableMap<LocalDate, BigDecimal> rates = currencyDataPort.getNbpReferenceRates();
             return rates != null ? rates : new java.util.TreeMap<>();
         } catch (pl.investassist.marketdata.exception.MarketDataUnavailableException e) {
             log.warn("NBP reference rates unavailable, degrading ROR/DOR valuation: {}", e.getMessage());
@@ -646,10 +664,10 @@ public class PortfolioAnalyticsService {
     }
 
     private static void addPairIfDifferent(
-            Set<MarketDataPort.CurrencyPair> pairs, String rawFrom, String baseCurrency) {
+            Set<CurrencyPair> pairs, String rawFrom, String baseCurrency) {
         String normalized = ValuationSupport.normalizeCurrencyCode(rawFrom, null);
         if (normalized != null && !normalized.equalsIgnoreCase(baseCurrency)) {
-            pairs.add(new MarketDataPort.CurrencyPair(normalized, baseCurrency));
+            pairs.add(new CurrencyPair(normalized, baseCurrency));
         }
     }
 }

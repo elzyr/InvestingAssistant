@@ -63,11 +63,6 @@ def get_inflation():
     return InflationService.get_cpi()
 
 
-@router.get("/inflation/monthly")
-def get_monthly_inflation(year: Optional[int] = Query(None, ge=2000, le=2100)):
-    return InflationService.get_monthly_cpi(year)
-
-
 class MonteCarloEquityHolding(BaseModel):
     symbol: str = Field(..., pattern=SYMBOL_PATTERN, max_length=20)
     categoryCode: Optional[str] = None

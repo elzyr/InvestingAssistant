@@ -12,7 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 import pl.investassist.instrument.enums.AssetCategory;
 import pl.investassist.instrument.entity.Instrument;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.PriceHistory;
 
 final class PortfolioStepValuator {
 
@@ -203,8 +204,8 @@ final class PortfolioStepValuator {
           }
         }
       } else if (qty.compareTo(BigDecimal.ZERO) > 0) {
-        MarketDataPort.MarketQuote quote = isToday && ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
-        MarketDataPort.PriceHistory history = ctx.histories() != null ? ctx.histories().get(quoteKey) : null;
+        MarketQuote quote = isToday && ctx.quotes() != null ? ctx.quotes().get(quoteKey) : null;
+        PriceHistory history = ctx.histories() != null ? ctx.histories().get(quoteKey) : null;
         boolean priceMissing = isToday
             ? quote == null || quote.unavailable() || quote.price() == null
             : history == null || history.resolveCloseOnOrBefore(stepDate, null) == null;

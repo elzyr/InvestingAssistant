@@ -31,7 +31,7 @@ import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.service.InstrumentService;
-import pl.investassist.marketdata.client.MarketDataClient;
+import pl.investassist.marketdata.port.CurrencyDataPort;
 import pl.investassist.portfolio.dto.request.CreateTransactionRequest;
 import pl.investassist.portfolio.dto.response.TransactionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
@@ -53,7 +53,7 @@ class TransactionServiceTest {
   private PortfolioService portfolioService;
 
   @Mock
-  private MarketDataClient marketDataClient;
+  private CurrencyDataPort currencyDataPort;
 
   @Mock
   private InstrumentService instrumentService;
@@ -81,7 +81,7 @@ class TransactionServiceTest {
         transactionRepository,
         portfolioRepository,
         portfolioService,
-        marketDataClient,
+        currencyDataPort,
         instrumentService,
         portfolioCacheService,
         transactionManager);
@@ -216,7 +216,7 @@ class TransactionServiceTest {
         instrumentId, "VUAA", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(marketDataClient.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
+    when(currencyDataPort.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
         .thenReturn(new BigDecimal("4.12345678"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> {
       Transaction tx = i.getArgument(0);
@@ -256,7 +256,7 @@ class TransactionServiceTest {
         instrumentId, "AAPL", "Apple Inc", InstrumentType.STOCK, Currency.USD);
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(marketDataClient.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
+    when(currencyDataPort.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
         .thenReturn(new BigDecimal("4.0000"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> {
       Transaction tx = i.getArgument(0);
@@ -424,7 +424,7 @@ class TransactionServiceTest {
     InstrumentResponse instrument = new InstrumentResponse(
         instrumentId, "VUAA", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
-    when(marketDataClient.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), eq(java.time.LocalDate.of(2024, 5, 10))))
+    when(currencyDataPort.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), eq(java.time.LocalDate.of(2024, 5, 10))))
         .thenReturn(new BigDecimal("4.2000"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -445,7 +445,7 @@ class TransactionServiceTest {
     TransactionResponse response = transactionService.updateTransaction(userId, portfolioId, txId, updateRequest);
 
     assertThat(response).isNotNull();
-    verify(marketDataClient).getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), eq(java.time.LocalDate.of(2024, 5, 10)));
+    verify(currencyDataPort).getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), eq(java.time.LocalDate.of(2024, 5, 10)));
   }
 
   @Test
@@ -820,7 +820,7 @@ class TransactionServiceTest {
     TransactionRepository localTxRepo = org.mockito.Mockito.mock(TransactionRepository.class);
     PortfolioRepository localPfRepo = org.mockito.Mockito.mock(PortfolioRepository.class);
     PortfolioService localPfService = org.mockito.Mockito.mock(PortfolioService.class);
-    pl.investassist.marketdata.port.MarketDataPort localMarketData = org.mockito.Mockito.mock(pl.investassist.marketdata.port.MarketDataPort.class);
+    pl.investassist.marketdata.port.CurrencyDataPort localMarketData = org.mockito.Mockito.mock(pl.investassist.marketdata.port.CurrencyDataPort.class);
     InstrumentService localInstService = org.mockito.Mockito.mock(InstrumentService.class);
     PortfolioCacheService localCacheService = org.mockito.Mockito.mock(PortfolioCacheService.class);
     org.springframework.transaction.PlatformTransactionManager localTxManager =
@@ -966,7 +966,7 @@ class TransactionServiceTest {
     assertThat(updated.exchangeRate()).isEqualByComparingTo("4.300000");
     assertThat(updated.exchangeRateToBase()).isEqualByComparingTo("1");
     assertThat(updated.baseAmount()).isEqualByComparingTo("860.00");
-    verifyNoInteractions(marketDataClient);
+    verifyNoInteractions(currencyDataPort);
   }
 
   @Test
@@ -1116,7 +1116,7 @@ class TransactionServiceTest {
         instrumentId, "CSPX.L", "iShares Core S&P 500", InstrumentType.ETF, Currency.USD);
     when(instrumentService.getInstrument(instrumentId)).thenReturn(usdEtf);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(marketDataClient.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
+    when(currencyDataPort.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
         .thenReturn(new BigDecimal("4.0000"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> {
       Transaction tx = i.getArgument(0);
@@ -1224,7 +1224,7 @@ class TransactionServiceTest {
         instrumentId, "CSPX.L", "iShares Core S&P 500", InstrumentType.ETF, Currency.USD);
     when(instrumentService.getInstrument(instrumentId)).thenReturn(usdEtf);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(marketDataClient.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
+    when(currencyDataPort.getNbpTaxRate(eq(Currency.USD), eq(Currency.PLN), any()))
         .thenReturn(new BigDecimal("4.0000"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 

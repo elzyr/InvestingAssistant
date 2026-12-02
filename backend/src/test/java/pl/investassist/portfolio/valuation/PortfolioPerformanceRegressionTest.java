@@ -88,7 +88,7 @@ class PortfolioPerformanceRegressionTest {
                 LocalDate.of(2026, 1, 1), new BigDecimal("0.25"),
                 LocalDate.of(2026, 1, 31), new BigDecimal("0.50")));
         var series = fx.getBatchFxHistory(
-                List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("PLN", "EUR")),
+                List.of(new pl.investassist.marketdata.model.CurrencyPair("PLN", "EUR")),
                 LocalDate.of(2024, 1, 1), NOW.toLocalDate());
         Map<Integer, Map<Integer, BigDecimal>> cpi = Map.of(
                 2024, yearOf("4.0"), 2025, yearOf("4.0"), 2026, yearOf("4.0"));
