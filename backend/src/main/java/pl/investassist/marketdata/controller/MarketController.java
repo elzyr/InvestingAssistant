@@ -15,32 +15,31 @@ import pl.investassist.marketdata.EquityHoldingsCapper;
 import pl.investassist.marketdata.dto.MarketQuoteResponse;
 import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
 import pl.investassist.marketdata.dto.PortfolioStatsResponseDto;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.port.MarketAnalyticsPort;
+import pl.investassist.marketdata.port.PriceDataPort;
 
 @Validated
 @RestController
 @RequestMapping("/api/market")
 public class MarketController {
 
-  private final MarketDataPort marketDataPort;
+  private final PriceDataPort priceDataPort;
+  private final MarketAnalyticsPort marketAnalyticsPort;
 
-  public MarketController(MarketDataPort marketDataPort) {
-    this.marketDataPort = marketDataPort;
+  public MarketController(PriceDataPort priceDataPort, MarketAnalyticsPort marketAnalyticsPort) {
+    this.priceDataPort = priceDataPort;
+    this.marketAnalyticsPort = marketAnalyticsPort;
   }
 
   @GetMapping("/prices/{symbol}")
-  public MarketQuoteResponse getQuote(
-      @PathVariable("symbol") @Pattern(regexp = PortfolioStatsRequestDto.SYMBOL_REGEX) String symbol) {
-    return marketDataPort.getQuote(symbol.toUpperCase(Locale.ROOT));
+  public MarketQuoteResponse getQuote(@PathVariable("symbol") @Pattern(regexp = PortfolioStatsRequestDto.SYMBOL_REGEX) String symbol) {
+    return priceDataPort.getQuote(symbol.toUpperCase(Locale.ROOT));
   }
 
   @PostMapping("/analytics/portfolio-stats")
-  public PortfolioStatsResponseDto getPortfolioStats(
-      @Valid @RequestBody PortfolioStatsRequestDto request) {
+  public PortfolioStatsResponseDto getPortfolioStats(@Valid @RequestBody PortfolioStatsRequestDto request) {
     List<PortfolioStatsRequestDto.Holding> holdings = EquityHoldingsCapper.cap(request.holdings());
-    String baseCurrency = request.baseCurrency() != null
-        ? request.baseCurrency().toUpperCase(Locale.ROOT)
-        : "PLN";
-    return marketDataPort.getPortfolioStats(new PortfolioStatsRequestDto(holdings, baseCurrency));
+    return marketAnalyticsPort.getPortfolioStats(
+        new PortfolioStatsRequestDto(holdings, request.baseCurrency().toUpperCase(Locale.ROOT)));
   }
 }

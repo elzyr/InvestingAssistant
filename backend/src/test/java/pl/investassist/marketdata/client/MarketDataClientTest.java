@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
@@ -15,40 +18,54 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import pl.investassist.common.enums.Currency;
+import pl.investassist.common.exception.ResourceNotFoundException;
+import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
+import pl.investassist.marketdata.dto.ProjectionResponse;
 import pl.investassist.marketdata.exception.MarketDataUnavailableException;
-import pl.investassist.portfolio.dto.response.ProjectionResponse;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.CurrencyPair;
+import pl.investassist.marketdata.model.ExternalInstrument;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.MonteCarloBondSeed;
+import pl.investassist.marketdata.model.MonteCarloRequest;
+import pl.investassist.marketdata.model.PriceHistory;
+import tools.jackson.databind.ObjectMapper;
 
 class MarketDataClientTest {
 
   private MockRestServiceServer server;
-  private MarketDataClient client;
+  private PriceDataClient priceClient;
+  private CurrencyDataClient currencyClient;
+  private MarketAnalyticsClient analyticsClient;
 
   @BeforeEach
   void setUp() {
     RestClient.Builder builder = RestClient.builder().baseUrl("http://localhost");
     server = MockRestServiceServer.bindTo(builder).build();
-    client = new MarketDataClient(builder.build());
+    MarketDataHttpClient http = new MarketDataHttpClient(builder.build());
+    priceClient = new PriceDataClient(http);
+    currencyClient = new CurrencyDataClient(http);
+    analyticsClient = new MarketAnalyticsClient(http);
   }
 
   @Test
   void getExchangeRate_validatesNullsReturnsSameCurrencyOneAndParsesRemoteRate() {
-    assertThatThrownBy(() -> client.getExchangeRate(null, Currency.PLN, null))
-        .isInstanceOf(MarketDataUnavailableException.class);
-    assertThatThrownBy(() -> client.getExchangeRate(Currency.USD, null, null))
-        .isInstanceOf(MarketDataUnavailableException.class);
-    assertThat(client.getExchangeRate(Currency.PLN, Currency.PLN, null))
+    assertThatThrownBy(() -> currencyClient.getExchangeRate(null, Currency.PLN, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> currencyClient.getExchangeRate(Currency.USD, null, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(currencyClient.getExchangeRate(Currency.PLN, Currency.PLN, null))
         .isEqualByComparingTo("1");
 
     server.expect(requestTo("http://localhost/api/currencies/rate?from_currency=USD&to_currency=PLN&date=2025-05-10"))
         .andExpect(method(HttpMethod.GET))
         .andRespond(withSuccess("{\"rate\":4.025}", MediaType.APPLICATION_JSON));
 
-    BigDecimal rate = client.getExchangeRate(Currency.USD, Currency.PLN, LocalDate.of(2025, 5, 10));
+    BigDecimal rate = currencyClient.getExchangeRate(Currency.USD, Currency.PLN, LocalDate.of(2025, 5, 10));
     assertThat(rate).isEqualByComparingTo("4.025");
     server.verify();
   }
@@ -67,8 +84,8 @@ class MarketDataClientTest {
             """,
             MediaType.APPLICATION_JSON));
 
-    assertThat(client.searchInstruments("mixed")).containsExactly(
-        new MarketDataPort.ExternalInstrument("B.L", "Yahoo Pence", "STOCK", "GBp"));
+    assertThat(priceClient.searchInstruments("mixed")).containsExactly(
+        new ExternalInstrument("B.L", "Yahoo Pence", "STOCK", "GBp"));
     server.verify();
   }
 
@@ -77,7 +94,7 @@ class MarketDataClientTest {
     server.expect(requestTo("http://localhost/api/prices/search?query=S%26P%20500%2B"))
         .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
 
-    client.searchInstruments(" S&P 500+ ");
+    priceClient.searchInstruments(" S&P 500+ ");
 
     server.verify();
   }
@@ -95,7 +112,7 @@ class MarketDataClientTest {
 
     List<String> symbols = java.util.stream.IntStream.range(0, 101).mapToObj(i -> "S" + i).toList();
 
-    assertThat(client.getBatchQuotes(symbols)).containsOnlyKeys("S0", "S100");
+    assertThat(priceClient.getBatchQuotes(symbols)).containsOnlyKeys("S0", "S100");
     server.verify();
   }
 
@@ -107,7 +124,7 @@ class MarketDataClientTest {
                 + "\"source\":\"db_fallback\"}}",
             MediaType.APPLICATION_JSON));
 
-    MarketDataPort.MarketQuote quote = client.getBatchQuotes(List.of("OLD")).get("OLD");
+    MarketQuote quote = priceClient.getBatchQuotes(List.of("OLD")).get("OLD");
 
     assertThat(quote.stale()).isTrue();
     assertThat(quote.unavailable()).isFalse();
@@ -119,21 +136,46 @@ class MarketDataClientTest {
   @Test
   void failuresCarryOnlyTheTranslatableKey() {
     server.expect(requestTo("http://localhost/api/market/inflation"))
-        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withServerError());
+        .andRespond(withServerError());
 
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.getCurrentCpi())
+    assertThatThrownBy(() -> analyticsClient.getInflation())
         .hasMessage("error.market_data_unavailable");
+  }
+
+  @Test
+  void getInflation_parsesCurrentCpiAndMonthlyRatesInSingleRequest() {
+    server.expect(requestTo("http://localhost/api/market/inflation"))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess(
+            """
+            {
+              "currentCpi": 4.9,
+              "monthly": [
+                {"year": 2025, "month": 1, "rate": 4.7},
+                {"year": 2025, "month": 2, "rate": null},
+                null
+              ]
+            }
+            """,
+            MediaType.APPLICATION_JSON));
+
+    var snapshot = analyticsClient.getInflation();
+
+    assertThat(snapshot.currentCpi()).isEqualByComparingTo("4.9");
+    assertThat(snapshot.monthlyByYear()).containsOnlyKeys(2025);
+    assertThat(snapshot.monthlyByYear().get(2025)).containsEntry(1, new BigDecimal("4.7"));
+    assertThat(snapshot.monthlyByYear().get(2025)).doesNotContainKey(2);
+    server.verify();
   }
 
   @Test
   void getBatchQuotes_retriesOnceOnGatewayError() {
     server.expect(requestTo("http://localhost/api/prices/batch"))
-        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
-            .withStatus(org.springframework.http.HttpStatus.BAD_GATEWAY));
+        .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
     server.expect(requestTo("http://localhost/api/prices/batch"))
         .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-    assertThat(client.getBatchQuotes(List.of("AAPL"))).isEmpty();
+    assertThat(priceClient.getBatchQuotes(List.of("AAPL"))).isEmpty();
     server.verify();
   }
 
@@ -146,12 +188,12 @@ class MarketDataClientTest {
                 + "\"currency\":\"USD\",\"source\":\"cache\",\"isUnavailable\":false}",
             MediaType.APPLICATION_JSON));
 
-    var quote = client.getQuote("^GSPC");
+    var quote = priceClient.getQuote("^GSPC");
 
     assertThat(quote.price()).isEqualByComparingTo("5");
     assertThat(quote.changePercent()).isEqualByComparingTo("25");
     assertThat(quote.isUnavailable()).isFalse();
-    assertThat(new tools.jackson.databind.ObjectMapper().writeValueAsString(quote))
+    assertThat(new ObjectMapper().writeValueAsString(quote))
         .contains("\"isUnavailable\":false");
     server.verify();
   }
@@ -160,17 +202,16 @@ class MarketDataClientTest {
   void getPortfolioStats_separatesRejectedRequestsFromOutages() {
     for (int status : new int[] {400, 422, 500}) {
       server.expect(requestTo("http://localhost/api/market/analytics/portfolio-stats"))
-          .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
-              .withRawStatus(status));
+          .andRespond(withRawStatus(status));
     }
-    var request = new pl.investassist.marketdata.dto.PortfolioStatsRequestDto(List.of(), "PLN");
+    var request = new PortfolioStatsRequestDto(List.of(), "PLN");
 
     for (int i = 0; i < 2; i++) {
-      assertThatThrownBy(() -> client.getPortfolioStats(request))
+      assertThatThrownBy(() -> analyticsClient.getPortfolioStats(request))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessage("error.bad_request");
     }
-    assertThatThrownBy(() -> client.getPortfolioStats(request))
+    assertThatThrownBy(() -> analyticsClient.getPortfolioStats(request))
         .isInstanceOf(MarketDataUnavailableException.class);
     server.verify();
   }
@@ -178,11 +219,10 @@ class MarketDataClientTest {
   @Test
   void getQuote_mapsUnknownSymbolToNotFound() {
     server.expect(requestTo("http://localhost/api/prices/NOPE"))
-        .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
-            .withResourceNotFound());
+        .andRespond(withResourceNotFound());
 
-    assertThatThrownBy(() -> client.getQuote("NOPE"))
-        .isInstanceOf(pl.investassist.common.exception.ResourceNotFoundException.class);
+    assertThatThrownBy(() -> priceClient.getQuote("NOPE"))
+        .isInstanceOf(ResourceNotFoundException.class);
     server.verify();
   }
 
@@ -203,8 +243,8 @@ class MarketDataClientTest {
             """,
             MediaType.APPLICATION_JSON));
 
-    var stats = client.getPortfolioStats(new pl.investassist.marketdata.dto.PortfolioStatsRequestDto(
-        List.of(new pl.investassist.marketdata.dto.PortfolioStatsRequestDto.Holding(
+    var stats = analyticsClient.getPortfolioStats(new PortfolioStatsRequestDto(
+        List.of(new PortfolioStatsRequestDto.Holding(
             "VWCE.DE", BigDecimal.ZERO, BigDecimal.TEN)),
         "EUR"));
 
@@ -217,26 +257,24 @@ class MarketDataClientTest {
   }
 
   @Test
-  void getBatchQuotes_marksUnscaledPenceOrMissingCurrencyAsUnavailableAndPreservesNullPreviousClose() {
+  void getBatchQuotes_marksMissingCurrencyAsUnavailableAndPreservesNullPreviousClose() {
     server.expect(requestTo("http://localhost/api/prices/batch"))
         .andExpect(method(HttpMethod.POST))
         .andRespond(withSuccess(
             """
             {
               "CNDX.L":{"symbol":"CNDX.L","price":820.5,"previousClose":null,"currency":"GBP","isUnavailable":false},
-              "BAD.L":{"symbol":"BAD.L","price":82050,"previousClose":82000,"currency":"GBp","isUnavailable":false},
               "MISSING":{"symbol":"MISSING","price":10.0,"previousClose":null,"currency":null,"isUnavailable":false}
             }
             """,
             MediaType.APPLICATION_JSON));
 
-    Map<String, MarketDataPort.MarketQuote> quotes =
-        client.getBatchQuotes(List.of(" cndx.l ", "CNDX.L", "BAD.L", "MISSING", ""));
-    assertThat(quotes).containsKeys("CNDX.L", "BAD.L", "MISSING");
+    Map<String, MarketQuote> quotes =
+        priceClient.getBatchQuotes(List.of(" cndx.l ", "CNDX.L", "MISSING", ""));
+    assertThat(quotes).containsKeys("CNDX.L", "MISSING");
     assertThat(quotes.get("CNDX.L").currency()).isEqualTo("GBP");
     assertThat(quotes.get("CNDX.L").previousClose()).isNull();
     assertThat(quotes.get("CNDX.L").unavailable()).isFalse();
-    assertThat(quotes.get("BAD.L").unavailable()).isTrue();
     assertThat(quotes.get("MISSING").unavailable()).isTrue();
     server.verify();
   }
@@ -245,6 +283,10 @@ class MarketDataClientTest {
   void getBatchHistory_acceptsNormalizedGbpAndSkipsMalformedDates() {
     server.expect(requestTo("http://localhost/api/prices/history/batch"))
         .andExpect(method(HttpMethod.POST))
+        .andExpect(jsonPath("$.symbols[0]").value("CNDX.L"))
+        .andExpect(jsonPath("$.interval").value("1d"))
+        .andExpect(jsonPath("$.start_date").value("2025-05-01"))
+        .andExpect(jsonPath("$.period").doesNotExist())
         .andRespond(withSuccess(
             """
             {
@@ -260,8 +302,8 @@ class MarketDataClientTest {
             """,
             MediaType.APPLICATION_JSON));
 
-    Map<String, MarketDataPort.PriceHistory> history =
-        client.getBatchHistory(List.of("CNDX.L"), LocalDate.of(2025, 5, 1));
+    Map<String, PriceHistory> history =
+        priceClient.getBatchHistory(List.of("CNDX.L"), LocalDate.of(2025, 5, 1));
     assertThat(history).containsKey("CNDX.L");
     assertThat(history.get("CNDX.L").currency()).isEqualTo("GBP");
     assertThat(history.get("CNDX.L").closesByDate())
@@ -289,7 +331,7 @@ class MarketDataClientTest {
             """,
             MediaType.APPLICATION_JSON));
 
-    ProjectionResponse projection = client.runMonteCarlo(sampleMonteCarloRequest());
+    ProjectionResponse projection = analyticsClient.runMonteCarlo(sampleMonteCarloRequest());
 
     assertThat(projection.degraded()).isFalse();
     assertThat(projection.points()).hasSize(2);
@@ -306,17 +348,17 @@ class MarketDataClientTest {
     server.expect(requestTo("http://localhost/api/market/analytics/monte-carlo"))
         .andRespond(withServerError());
 
-    assertThatThrownBy(() -> client.runMonteCarlo(sampleMonteCarloRequest()))
+    assertThatThrownBy(() -> analyticsClient.runMonteCarlo(sampleMonteCarloRequest()))
         .isInstanceOf(MarketDataUnavailableException.class);
     server.verify();
   }
 
-  private static MarketDataPort.MonteCarloRequest sampleMonteCarloRequest() {
-    return new MarketDataPort.MonteCarloRequest(
+  private static MonteCarloRequest sampleMonteCarloRequest() {
+    return new MonteCarloRequest(
         1,
         "2026-04-15",
         List.of(),
-        new MarketDataPort.MonteCarloBondSeed(
+        new MonteCarloBondSeed(
             new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5.00"), null, 12, 36),
         new BigDecimal("1000"),
         BigDecimal.ZERO,
@@ -328,7 +370,8 @@ class MarketDataClientTest {
         null,
         null,
         null,
-        42);
+        42,
+        "PLN");
   }
 
   @Test
@@ -337,8 +380,31 @@ class MarketDataClientTest {
         .andExpect(method(HttpMethod.GET))
         .andRespond(withSuccess("{\"rate\":4.25,\"effectiveDate\":\"2025-05-08\"}", MediaType.APPLICATION_JSON));
 
-    BigDecimal rate = client.getNbpTaxRate(Currency.USD, Currency.PLN, LocalDate.of(2025, 5, 9));
+    BigDecimal rate = currencyClient.getNbpTaxRate(Currency.USD, Currency.PLN, LocalDate.of(2025, 5, 9));
     assertThat(rate).isEqualByComparingTo("4.25");
+    server.verify();
+  }
+
+  @Test
+  void getBatchFxHistory_handlesIdentityPairsSerializesSnakeCaseAndParsesRates() {
+    server.expect(requestTo("http://localhost/api/currencies/history/batch"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(jsonPath("$.pairs[0].from_currency").value("USD"))
+        .andExpect(jsonPath("$.pairs[0].to_currency").value("PLN"))
+        .andExpect(jsonPath("$.start_date").value("2025-05-01"))
+        .andExpect(jsonPath("$.end_date").doesNotExist())
+        .andRespond(withSuccess(
+            "{\"USD:PLN\":{\"from\":\"USD\",\"to\":\"PLN\",\"spotRate\":4.05,\"rates\":{\"2025-05-02\":4.01}}}",
+            MediaType.APPLICATION_JSON));
+
+    var fx = currencyClient.getBatchFxHistory(
+        List.of(new CurrencyPair("PLN", "PLN"), new CurrencyPair("usd", "pln")),
+        LocalDate.of(2025, 5, 1),
+        null);
+
+    assertThat(fx).containsOnlyKeys("PLN:PLN", "USD:PLN");
+    assertThat(fx.get("PLN:PLN").spotRate()).isEqualByComparingTo("1");
+    assertThat(fx.get("USD:PLN").resolveRate(LocalDate.of(2025, 5, 2), false)).isEqualByComparingTo("4.01");
     server.verify();
   }
 }

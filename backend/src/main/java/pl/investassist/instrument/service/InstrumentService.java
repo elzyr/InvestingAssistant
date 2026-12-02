@@ -27,7 +27,8 @@ import pl.investassist.instrument.dto.CreateInstrumentRequest;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.instrument.repository.InstrumentRepository;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.ExternalInstrument;
+import pl.investassist.marketdata.port.PriceDataPort;
 
 @Service
 public class InstrumentService {
@@ -35,16 +36,16 @@ public class InstrumentService {
   private static final Logger log = LoggerFactory.getLogger(InstrumentService.class);
 
   private final InstrumentRepository instrumentRepository;
-  private final MarketDataPort marketDataClient;
+  private final PriceDataPort priceDataPort;
   private final TransactionTemplate transactionTemplate;
 
   @Autowired
   public InstrumentService(
       InstrumentRepository instrumentRepository,
-      MarketDataPort marketDataClient,
+      PriceDataPort priceDataPort,
       PlatformTransactionManager transactionManager) {
     this.instrumentRepository = instrumentRepository;
-    this.marketDataClient = marketDataClient;
+    this.priceDataPort = priceDataPort;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
   }
 
@@ -98,7 +99,7 @@ public class InstrumentService {
     }
 
     try {
-      List<InstrumentResponse> externalList = marketDataClient.searchInstruments(searchQuery).stream()
+      List<InstrumentResponse> externalList = priceDataPort.searchInstruments(searchQuery).stream()
           .map(InstrumentService::toInstrumentResponse)
           .filter(Objects::nonNull)
           .toList();
@@ -119,7 +120,7 @@ public class InstrumentService {
     return all;
   }
 
-  static InstrumentResponse toInstrumentResponse(MarketDataPort.ExternalInstrument external) {
+  static InstrumentResponse toInstrumentResponse(ExternalInstrument external) {
     if (external.symbol() == null || external.symbol().isBlank()) {
       return null;
     }

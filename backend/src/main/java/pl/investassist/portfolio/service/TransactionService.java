@@ -23,7 +23,7 @@ import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.common.util.PaginationUtils;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.service.InstrumentService;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.port.CurrencyDataPort;
 import pl.investassist.portfolio.valuation.BondValuationEngine;
 import pl.investassist.portfolio.valuation.PortfolioLedger;
 import pl.investassist.portfolio.dto.request.CreateTransactionRequest;
@@ -40,7 +40,7 @@ public class TransactionService {
   private final TransactionRepository transactionRepository;
   private final PortfolioRepository portfolioRepository;
   private final PortfolioService portfolioService;
-  private final MarketDataPort marketDataClient;
+  private final CurrencyDataPort currencyDataPort;
   private final InstrumentService instrumentService;
   private final PortfolioCacheService portfolioCacheService;
   private final TransactionTemplate transactionTemplate;
@@ -51,7 +51,7 @@ public class TransactionService {
       TransactionRepository transactionRepository,
       PortfolioRepository portfolioRepository,
       PortfolioService portfolioService,
-      MarketDataPort marketDataClient,
+      CurrencyDataPort currencyDataPort,
       InstrumentService instrumentService,
       PortfolioCacheService portfolioCacheService,
       PlatformTransactionManager transactionManager) {
@@ -59,7 +59,7 @@ public class TransactionService {
         transactionRepository,
         portfolioRepository,
         portfolioService,
-        marketDataClient,
+        currencyDataPort,
         instrumentService,
         portfolioCacheService,
         transactionManager,
@@ -70,7 +70,7 @@ public class TransactionService {
       TransactionRepository transactionRepository,
       PortfolioRepository portfolioRepository,
       PortfolioService portfolioService,
-      MarketDataPort marketDataClient,
+      CurrencyDataPort currencyDataPort,
       InstrumentService instrumentService,
       PortfolioCacheService portfolioCacheService,
       PlatformTransactionManager transactionManager,
@@ -78,7 +78,7 @@ public class TransactionService {
     this.transactionRepository = transactionRepository;
     this.portfolioRepository = portfolioRepository;
     this.portfolioService = portfolioService;
-    this.marketDataClient = marketDataClient;
+    this.currencyDataPort = currencyDataPort;
     this.instrumentService = instrumentService;
     this.portfolioCacheService = portfolioCacheService;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -364,7 +364,7 @@ public class TransactionService {
       } else if (customInstrumentToBase) {
         exchangeRate = customExchangeRateToBase;
       } else {
-        exchangeRate = marketDataClient.getExchangeRate(instrument.currency(), txCurrency, txDateSupplier.get());
+        exchangeRate = currencyDataPort.getExchangeRate(instrument.currency(), txCurrency, txDateSupplier.get());
       }
     }
     if (exchangeRate.scale() > 8) {
@@ -376,8 +376,8 @@ public class TransactionService {
     if (exchangeRateToBase == null) {
       LocalDate txDate = txDateSupplier.get();
       exchangeRateToBase = txDate != null
-          ? marketDataClient.getNbpTaxRate(txCurrency, baseCurrency, txDate)
-          : marketDataClient.getExchangeRate(txCurrency, baseCurrency, null);
+          ? currencyDataPort.getNbpTaxRate(txCurrency, baseCurrency, txDate)
+          : currencyDataPort.getExchangeRate(txCurrency, baseCurrency, null);
     }
     if (exchangeRateToBase.scale() > 8) {
       exchangeRateToBase = exchangeRateToBase.setScale(8, RoundingMode.HALF_UP);

@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import pl.investassist.marketdata.dto.PortfolioStatsRequestDto.Holding;
-import pl.investassist.marketdata.port.MarketDataPort.MonteCarloEquityHolding;
-import pl.investassist.marketdata.port.MarketDataPort.MonteCarloRequest;
+import pl.investassist.marketdata.model.MonteCarloEquityHolding;
+import pl.investassist.marketdata.model.MonteCarloRequest;
 
 class EquityHoldingsCapperTest {
 

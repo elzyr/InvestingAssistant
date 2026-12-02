@@ -1,7 +1,20 @@
 package pl.investassist.portfolio.valuation;
 
 import pl.investassist.common.enums.Currency;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.dto.MarketQuoteResponse;
+import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
+import pl.investassist.marketdata.dto.PortfolioStatsResponseDto;
+import pl.investassist.marketdata.model.CurrencyPair;
+import pl.investassist.marketdata.model.ExternalInstrument;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.InflationSnapshot;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.MonteCarloRequest;
+import pl.investassist.marketdata.model.PriceHistory;
+import pl.investassist.marketdata.port.CurrencyDataPort;
+import pl.investassist.marketdata.port.MarketAnalyticsPort;
+import pl.investassist.marketdata.port.PriceDataPort;
+import pl.investassist.marketdata.dto.ProjectionResponse;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -12,7 +25,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 
-final class FakeMarketDataPort implements MarketDataPort {
+final class FakeMarketDataPort implements PriceDataPort, CurrencyDataPort, MarketAnalyticsPort {
 
     private final Map<String, MarketQuote> quotes = new LinkedHashMap<>();
     private final Map<String, PriceHistory> histories = new LinkedHashMap<>();
@@ -99,20 +112,36 @@ final class FakeMarketDataPort implements MarketDataPort {
             Collection<CurrencyPair> pairs, LocalDate startDate, LocalDate endDate) {
         Map<String, FxSeries> out = new LinkedHashMap<>();
         for (CurrencyPair pair : pairs) {
-            if (fxSeries.containsKey(pair.key())) {
-                out.put(pair.key(), fxSeries.get(pair.key()));
+            String key = pair.from() + ":" + pair.to();
+            if (fxSeries.containsKey(key)) {
+                out.put(key, fxSeries.get(key));
             }
         }
         return out;
     }
 
     @Override
-    public BigDecimal getCurrentCpi() {
-        return currentCpi;
+    public InflationSnapshot getInflation() {
+        return new InflationSnapshot(currentCpi, monthlyInflation);
     }
 
     @Override
-    public InflationSnapshot getInflation() {
-        return new InflationSnapshot(currentCpi, monthlyInflation);
+    public NavigableMap<LocalDate, BigDecimal> getNbpReferenceRates() {
+        return new TreeMap<>();
+    }
+
+    @Override
+    public MarketQuoteResponse getQuote(String symbol) {
+        throw new UnsupportedOperationException("Single quote not supported");
+    }
+
+    @Override
+    public PortfolioStatsResponseDto getPortfolioStats(PortfolioStatsRequestDto request) {
+        throw new UnsupportedOperationException("Portfolio statistics not supported");
+    }
+
+    @Override
+    public ProjectionResponse runMonteCarlo(MonteCarloRequest request) {
+        throw new UnsupportedOperationException("Monte Carlo projection not supported");
     }
 }

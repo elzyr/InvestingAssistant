@@ -68,7 +68,7 @@ class PortfolioTimelineAndReportTest {
         var quotes = market.getBatchQuotes(List.of("SXR8.DE"));
         var histories = market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1));
         var fxSeries = market.getBatchFxHistory(
-                List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("EUR", "PLN")),
+                List.of(new pl.investassist.marketdata.model.CurrencyPair("EUR", "PLN")),
                 LocalDate.of(2026, 1, 1), NOW.toLocalDate());
 
         PortfolioValuationResponse val = ValuationEngine.evaluate(
@@ -432,12 +432,12 @@ class PortfolioTimelineAndReportTest {
         partialSell.setExchangeRateToBase(BigDecimal.ONE);
         partialSell.setExecutedAt(LocalDateTime.of(2026, 1, 15, 10, 0));
 
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("PKN.WA", new BigDecimal("200"), new BigDecimal("200"), "PLN", false));
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.PriceHistory> histories = Map.of(
-                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("PKN.WA", "PLN", List.of(
-                        new pl.investassist.marketdata.port.MarketDataPort.PricePoint(LocalDate.of(2025, 12, 31), new BigDecimal("200")),
-                        new pl.investassist.marketdata.port.MarketDataPort.PricePoint(LocalDate.of(2026, 6, 15), new BigDecimal("200")))));
+        Map<String, pl.investassist.marketdata.model.MarketQuote> quotes = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.model.MarketQuote("PKN.WA", new BigDecimal("200"), new BigDecimal("200"), "PLN", false));
+        Map<String, pl.investassist.marketdata.model.PriceHistory> histories = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.model.PriceHistory("PKN.WA", "PLN", new java.util.TreeMap<>(Map.of(
+                        LocalDate.of(2025, 12, 31), new BigDecimal("200"),
+                        LocalDate.of(2026, 6, 15), new BigDecimal("200")))));
         Map<Integer, Map<Integer, BigDecimal>> fullMonthly = new java.util.HashMap<>();
         for (int y = 2023; y <= 2026; y++) {
             Map<Integer, BigDecimal> monthsMap = new java.util.HashMap<>();
@@ -446,8 +446,8 @@ class PortfolioTimelineAndReportTest {
             }
             fullMonthly.put(y, monthsMap);
         }
-        pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot inflation =
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("4.0"), fullMonthly);
+        pl.investassist.marketdata.model.InflationSnapshot inflation =
+                new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("4.0"), fullMonthly);
 
         LocalDateTime now = LocalDateTime.of(2026, 6, 15, 12, 0);
         AnnualReportResponse report = AnnualReportEngine.build(
@@ -517,11 +517,11 @@ class PortfolioTimelineAndReportTest {
                 pf,
                 List.of(buyStockWithTranche),
                 Map.of(pkn.getId(), pkn),
-                Map.of("PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
+                Map.of("PKN.WA", new pl.investassist.marketdata.model.MarketQuote(
                         "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)),
                 Map.of(),
                 Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(null, Map.of()),
+                new pl.investassist.marketdata.model.InflationSnapshot(null, Map.of()),
                 2030,
                 TaxMode.NETTO,
                 NOW);
@@ -533,7 +533,7 @@ class PortfolioTimelineAndReportTest {
                 pf,
                 List.of(buyStockWithTranche),
                 Map.of(pkn.getId(), pkn),
-                Map.of("PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
+                Map.of("PKN.WA", new pl.investassist.marketdata.model.MarketQuote(
                         "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)),
                 Map.of(),
                 null,
@@ -587,10 +587,10 @@ class PortfolioTimelineAndReportTest {
         prices.put(LocalDate.of(2025, 11, 1), new BigDecimal("100"));
         prices.put(LocalDate.of(2025, 12, 31), new BigDecimal("120"));
         prices.put(LocalDate.of(2026, 6, 30), new BigDecimal("120"));
-        pl.investassist.marketdata.port.MarketDataPort.PriceHistory history =
-                new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("VUAA.DE", "PLN", prices);
-        pl.investassist.marketdata.port.MarketDataPort.MarketQuote quote =
-                new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
+        pl.investassist.marketdata.model.PriceHistory history =
+                new pl.investassist.marketdata.model.PriceHistory("VUAA.DE", "PLN", prices);
+        pl.investassist.marketdata.model.MarketQuote quote =
+                new pl.investassist.marketdata.model.MarketQuote(
                         "VUAA.DE", new BigDecimal("120"), new BigDecimal("120"), "PLN", false);
 
         AnnualReportResponse report = AnnualReportEngine.build(
@@ -600,7 +600,7 @@ class PortfolioTimelineAndReportTest {
                 Map.of("VUAA.DE", quote),
                 Map.of("VUAA.DE", history),
                 Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(
+                new pl.investassist.marketdata.model.InflationSnapshot(
                         new BigDecimal("3.0"), Map.of(2026, Map.of(6, new BigDecimal("3.0")))),
                 2026,
                 TaxMode.BRUTTO,
@@ -690,7 +690,7 @@ class PortfolioTimelineAndReportTest {
 
         AnnualReportResponse report = AnnualReportEngine.build(
                 p, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
+                new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
                 2026, TaxMode.NETTO, now);
 
         assertThat(timeline.points().getLast().netProfit()).isEqualByComparingTo(val.summary().netProfit());
@@ -720,7 +720,7 @@ class PortfolioTimelineAndReportTest {
                 new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), Timeframe.MAX, TaxMode.NETTO, now);
         AnnualReportResponse partialReport = AnnualReportEngine.build(
                 p, List.of(buy, partialSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
+                new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
                 2026, TaxMode.NETTO, now);
 
         assertThat(partialVal.summary().dividendsTotal()).isEqualByComparingTo("200.00");
@@ -752,7 +752,7 @@ class PortfolioTimelineAndReportTest {
                 new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), Timeframe.MAX, TaxMode.NETTO, now);
         AnnualReportResponse fullReport = AnnualReportEngine.build(
                 p, List.of(buy, fullSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
+                new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
                 2026, TaxMode.NETTO, now);
 
         assertThat(fullVal.summary().dividendsTotal()).isEqualByComparingTo("200.00");

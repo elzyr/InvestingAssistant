@@ -27,11 +27,19 @@ import pl.investassist.instrument.repository.InstrumentRepository;
 import pl.investassist.portfolio.dto.response.AnnualReportResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
-import pl.investassist.portfolio.dto.response.ProjectionResponse;
+import pl.investassist.marketdata.dto.ProjectionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.ExternalInstrument;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.InflationSnapshot;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.MonteCarloRequest;
+import pl.investassist.marketdata.model.PriceHistory;
+import pl.investassist.marketdata.port.CurrencyDataPort;
+import pl.investassist.marketdata.port.MarketAnalyticsPort;
+import pl.investassist.marketdata.port.PriceDataPort;
 import pl.investassist.portfolio.repository.TransactionRepository;
 import pl.investassist.portfolio.valuation.AnnualReportEngine;
 import pl.investassist.portfolio.valuation.TaxMode;
@@ -63,13 +71,15 @@ import static org.mockito.Mockito.when;
 
 class PortfolioCacheAndSerializationTest {
 
+    private interface TestMarketDataPorts extends PriceDataPort, CurrencyDataPort, MarketAnalyticsPort {}
+
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 4, 15, 12, 0);
 
     @Test
     void springCacheable_closesReadOnlyTxBeforeHttpAndRecomputesAcrossAnyYearAfterEvict() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
@@ -82,21 +92,22 @@ class PortfolioCacheAndSerializationTest {
         when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(portfolio.getId())).thenReturn(List.of(buy));
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
-                "SXR8.DE", new MarketDataPort.MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
+                "SXR8.DE", new MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
         when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of(
-                "SXR8.DE", new MarketDataPort.PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
+                "SXR8.DE", new PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
                         LocalDate.of(2026, 1, 1), new BigDecimal("400"))))));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                "EUR:PLN", new FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 1, 1), new BigDecimal("4.25"),
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.25"))))));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
-        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(new BigDecimal("3.0"), Map.of()));
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(new BigDecimal("3.0"), Map.of()));
 
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.registerBean(TransactionRepository.class, () -> txRepo);
             ctx.registerBean(InstrumentRepository.class, () -> instRepo);
-            ctx.registerBean(MarketDataPort.class, () -> marketDataPort);
+            ctx.registerBean(PriceDataPort.class, () -> marketDataPort);
+            ctx.registerBean(CurrencyDataPort.class, () -> marketDataPort);
+            ctx.registerBean(MarketAnalyticsPort.class, () -> marketDataPort);
             ctx.registerBean(PlatformTransactionManager.class, () -> txManager);
             ctx.register(TestCacheWiringConfig.class);
             ctx.refresh();
@@ -207,7 +218,7 @@ class PortfolioCacheAndSerializationTest {
     void analyticsServiceFutureYearReportSkipsMarketDataCallsWithInvalidDateRange() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
         when(txManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
 
@@ -221,7 +232,7 @@ class PortfolioCacheAndSerializationTest {
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
 
         AnnualReportResponse futureReport = service.getAnnualReport(portfolio, 2027, TaxMode.NETTO);
         assertThat(futureReport.year()).isEqualTo(2027);
@@ -236,14 +247,14 @@ class PortfolioCacheAndSerializationTest {
     void analyticsServiceSkipsHttpOnEmptyPortfolioUsesOpenLotsEarliestFxDateAndUnwrapsCompletionException() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
         when(txManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
 
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
 
         when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(portfolio.getId())).thenReturn(List.of());
         var emptyVal = service.getValuation(portfolio, TaxMode.NETTO);
@@ -270,11 +281,11 @@ class PortfolioCacheAndSerializationTest {
                 .thenReturn(List.of(buyClosed, sellClosed, buyOpen));
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(closedEur, openUsd));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
-                "NVDA", new MarketDataPort.MarketQuote("NVDA", new BigDecimal("110"), new BigDecimal("105"), "USD", false)));
+                "NVDA", new MarketQuote("NVDA", new BigDecimal("110"), new BigDecimal("105"), "USD", false)));
         when(marketDataPort.getInflation()).thenReturn(
-                new MarketDataPort.InflationSnapshot(new BigDecimal("3.2"), Map.of()));
+                new InflationSnapshot(new BigDecimal("3.2"), Map.of()));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "USD:PLN", new MarketDataPort.FxSeries("USD", "PLN", new BigDecimal("4.05"), new TreeMap<>(Map.of(
+                "USD:PLN", new FxSeries("USD", "PLN", new BigDecimal("4.05"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.05"))))));
 
         var valuation = service.getValuation(portfolio, TaxMode.NETTO);
@@ -297,7 +308,7 @@ class PortfolioCacheAndSerializationTest {
         assertThat(degraded.positions().getFirst().isPriceUnavailable()).isTrue();
 
         org.mockito.Mockito.doReturn(Map.of(
-                "NVDA", new MarketDataPort.MarketQuote("NVDA", new BigDecimal("110"), new BigDecimal("105"), "USD", false)))
+                "NVDA", new MarketQuote("NVDA", new BigDecimal("110"), new BigDecimal("105"), "USD", false)))
                 .when(marketDataPort).getBatchQuotes(anyCollection());
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any()))
                 .thenThrow(new MarketDataUnavailableException("FX service down"));
@@ -310,7 +321,7 @@ class PortfolioCacheAndSerializationTest {
     void springCacheable_doesNotCacheDegradedValuation() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
@@ -324,14 +335,16 @@ class PortfolioCacheAndSerializationTest {
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenThrow(new MarketDataUnavailableException("Down"));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                "EUR:PLN", new FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 1, 1), new BigDecimal("4.25"))))));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(new BigDecimal("3.0"), Map.of()));
 
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.registerBean(TransactionRepository.class, () -> txRepo);
             ctx.registerBean(InstrumentRepository.class, () -> instRepo);
-            ctx.registerBean(MarketDataPort.class, () -> marketDataPort);
+            ctx.registerBean(PriceDataPort.class, () -> marketDataPort);
+            ctx.registerBean(CurrencyDataPort.class, () -> marketDataPort);
+            ctx.registerBean(MarketAnalyticsPort.class, () -> marketDataPort);
             ctx.registerBean(PlatformTransactionManager.class, () -> txManager);
             ctx.register(TestCacheWiringConfig.class);
             ctx.refresh();
@@ -341,7 +354,7 @@ class PortfolioCacheAndSerializationTest {
             assertThat(first.isDegraded()).isTrue();
 
             org.mockito.Mockito.doReturn(Map.of(
-                    "SXR8.DE", new MarketDataPort.MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)))
+                    "SXR8.DE", new MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)))
                     .when(marketDataPort).getBatchQuotes(anyCollection());
 
             PortfolioValuationResponse second = analytics.getValuation(portfolio, TaxMode.NETTO);
@@ -354,7 +367,7 @@ class PortfolioCacheAndSerializationTest {
     void springCacheable_doesNotCacheDegradedTimelineOrAnnualReport() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
@@ -369,16 +382,17 @@ class PortfolioCacheAndSerializationTest {
         when(marketDataPort.getBatchQuotes(anyCollection())).thenThrow(new MarketDataUnavailableException("Down"));
         when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of());
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                "EUR:PLN", new FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2026, 1, 1), new BigDecimal("4.25"),
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.25"))))));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
-        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(new BigDecimal("3.0"), Map.of()));
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(new BigDecimal("3.0"), Map.of()));
 
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.registerBean(TransactionRepository.class, () -> txRepo);
             ctx.registerBean(InstrumentRepository.class, () -> instRepo);
-            ctx.registerBean(MarketDataPort.class, () -> marketDataPort);
+            ctx.registerBean(PriceDataPort.class, () -> marketDataPort);
+            ctx.registerBean(CurrencyDataPort.class, () -> marketDataPort);
+            ctx.registerBean(MarketAnalyticsPort.class, () -> marketDataPort);
             ctx.registerBean(PlatformTransactionManager.class, () -> txManager);
             ctx.register(TestCacheWiringConfig.class);
             ctx.refresh();
@@ -388,7 +402,7 @@ class PortfolioCacheAndSerializationTest {
             analytics.getAnnualReport(portfolio, 2026, TaxMode.NETTO);
 
             org.mockito.Mockito.doReturn(Map.of(
-                    "SXR8.DE", new MarketDataPort.MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)))
+                    "SXR8.DE", new MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)))
                     .when(marketDataPort).getBatchQuotes(anyCollection());
 
             PortfolioTimelineResponse recoveredTimeline = analytics.getTimeline(portfolio, Timeframe.YTD, TaxMode.NETTO);
@@ -404,7 +418,7 @@ class PortfolioCacheAndSerializationTest {
     void springCacheable_doesNotCacheDegradedTimelineOrPriorYearReportWhenBatchHistoryFails() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
@@ -417,21 +431,22 @@ class PortfolioCacheAndSerializationTest {
         when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(portfolio.getId())).thenReturn(List.of(buy));
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
-                "SXR8.DE", new MarketDataPort.MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
+                "SXR8.DE", new MarketQuote("SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
         when(marketDataPort.getBatchHistory(anyCollection(), any()))
                 .thenThrow(new MarketDataUnavailableException("History down"));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                "EUR:PLN", new FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2025, 1, 1), new BigDecimal("4.25"),
                         LocalDate.of(2025, 12, 31), new BigDecimal("4.25"),
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.25"))))));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
-        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(new BigDecimal("3.0"), Map.of()));
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(new BigDecimal("3.0"), Map.of()));
 
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.registerBean(TransactionRepository.class, () -> txRepo);
             ctx.registerBean(InstrumentRepository.class, () -> instRepo);
-            ctx.registerBean(MarketDataPort.class, () -> marketDataPort);
+            ctx.registerBean(PriceDataPort.class, () -> marketDataPort);
+            ctx.registerBean(CurrencyDataPort.class, () -> marketDataPort);
+            ctx.registerBean(MarketAnalyticsPort.class, () -> marketDataPort);
             ctx.registerBean(PlatformTransactionManager.class, () -> txManager);
             ctx.register(TestCacheWiringConfig.class);
             ctx.refresh();
@@ -452,7 +467,7 @@ class PortfolioCacheAndSerializationTest {
                     LocalDate.of(2025, 12, 31), new BigDecimal("430"),
                     LocalDate.of(2026, 4, 14), new BigDecimal("445")));
             org.mockito.Mockito.doReturn(Map.of(
-                    "SXR8.DE", new MarketDataPort.PriceHistory("SXR8.DE", "EUR", prices)))
+                    "SXR8.DE", new PriceHistory("SXR8.DE", "EUR", prices)))
                     .when(marketDataPort).getBatchHistory(anyCollection(), any());
 
             PortfolioTimelineResponse recoveredTimeline =
@@ -472,13 +487,13 @@ class PortfolioCacheAndSerializationTest {
     void getValuation_fetchesCpiAndNbpRatesForClosedBondPositions() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
         when(txManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
 
         Portfolio coiPortfolio = samplePortfolio(UUID.randomUUID());
         Instrument coi = sampleInstrument("PL_BOND", InstrumentType.BOND, Currency.PLN);
@@ -495,7 +510,7 @@ class PortfolioCacheAndSerializationTest {
         when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(coiPortfolio.getId()))
                 .thenReturn(List.of(coiBuy, coiSell));
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(coi));
-        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(
                 new BigDecimal("3.00"),
                 Map.of(2024, Map.of(11, new BigDecimal("4.75")))));
         when(marketDataPort.getNbpReferenceRates()).thenReturn(new TreeMap<>());
@@ -544,7 +559,7 @@ class PortfolioCacheAndSerializationTest {
     void redisSerialization_restoresEveryCachedValueType() {
         TransactionRepository txRepo = mock(TransactionRepository.class);
         InstrumentRepository instRepo = mock(InstrumentRepository.class);
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
         when(txManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
 
@@ -563,24 +578,23 @@ class PortfolioCacheAndSerializationTest {
                 .thenReturn(List.of(etfBuy, bondBuy));
         when(instRepo.findAllById(anyCollection())).thenReturn(List.of(etf, bond));
         when(marketDataPort.getBatchQuotes(anyCollection())).thenReturn(Map.of(
-                "SXR8.DE", new MarketDataPort.MarketQuote(
+                "SXR8.DE", new MarketQuote(
                         "SXR8.DE", new BigDecimal("450"), new BigDecimal("445"), "EUR", false)));
         when(marketDataPort.getBatchHistory(anyCollection(), any())).thenReturn(Map.of(
-                "SXR8.DE", new MarketDataPort.PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
+                "SXR8.DE", new PriceHistory("SXR8.DE", "EUR", new TreeMap<>(Map.of(
                         LocalDate.of(2025, 1, 10), new BigDecimal("400"),
                         LocalDate.of(2025, 12, 31), new BigDecimal("430"),
                         LocalDate.of(2026, 4, 14), new BigDecimal("445"))))));
         when(marketDataPort.getBatchFxHistory(anyCollection(), any(), any())).thenReturn(Map.of(
-                "EUR:PLN", new MarketDataPort.FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
+                "EUR:PLN", new FxSeries("EUR", "PLN", new BigDecimal("4.25"), new TreeMap<>(Map.of(
                         LocalDate.of(2025, 1, 1), new BigDecimal("4.20"),
                         LocalDate.of(2026, 4, 15), new BigDecimal("4.25"))))));
-        when(marketDataPort.getCurrentCpi()).thenReturn(new BigDecimal("3.0"));
-        when(marketDataPort.getInflation()).thenReturn(new MarketDataPort.InflationSnapshot(
+        when(marketDataPort.getInflation()).thenReturn(new InflationSnapshot(
                 new BigDecimal("3.0"), Map.of(2025, Map.of(12, new BigDecimal("3.1")))));
         when(marketDataPort.getNbpReferenceRates()).thenReturn(new TreeMap<>());
 
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort,
+                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort,
                 Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC), txManager);
 
         PortfolioValuationResponse valuation = service.getValuation(portfolio, TaxMode.NETTO);
@@ -610,7 +624,7 @@ class PortfolioCacheAndSerializationTest {
         assertRoundTrip(manager, CacheConfig.CACHE_EXCHANGE_RATES_HISTORICAL, new BigDecimal("4"));
         assertRoundTrip(manager, CacheConfig.CACHE_INSTRUMENT_SEARCH, search);
         assertRoundTrip(manager, CacheConfig.CACHE_INSTRUMENT_SEARCH, new ArrayList<>(List.of(
-                new MarketDataPort.ExternalInstrument("SXR8.DE", "iShares", "ETF", "EUR"))));
+                new ExternalInstrument("SXR8.DE", "iShares", "ETF", "EUR"))));
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_VALUATION, valuation);
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_TIMELINE, timeline);
         assertRoundTrip(manager, CacheConfig.CACHE_PORTFOLIO_REPORT, report);
@@ -634,7 +648,7 @@ class PortfolioCacheAndSerializationTest {
     @Test
     @SuppressWarnings("unchecked")
     void projectionReadsValuationThroughProxyAndSendsPortfolioBaseCurrency() {
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
         org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
                 mock(org.springframework.beans.factory.ObjectProvider.class);
@@ -645,7 +659,8 @@ class PortfolioCacheAndSerializationTest {
                 new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
                         portfolio.getId(), "EUR", TaxMode.NETTO, null, List.of(), null));
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                mock(TransactionRepository.class), mock(InstrumentRepository.class), marketDataPort,
+                mock(TransactionRepository.class), mock(InstrumentRepository.class),
+                marketDataPort, marketDataPort, marketDataPort,
                 Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
                 mock(PlatformTransactionManager.class), provider);
 
@@ -655,8 +670,8 @@ class PortfolioCacheAndSerializationTest {
                     default -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
                 }));
 
-        ArgumentCaptor<MarketDataPort.MonteCarloRequest> request =
-                ArgumentCaptor.forClass(MarketDataPort.MonteCarloRequest.class);
+        ArgumentCaptor<MonteCarloRequest> request =
+                ArgumentCaptor.forClass(MonteCarloRequest.class);
         verify(marketDataPort).runMonteCarlo(request.capture());
         assertThat(request.getValue().baseCurrency()).isEqualTo("EUR");
         verify(proxy).getValuation(portfolio, TaxMode.NETTO);
@@ -665,7 +680,7 @@ class PortfolioCacheAndSerializationTest {
     @Test
     @SuppressWarnings("unchecked")
     void projectionCapsHoldingsAndWarnsAboutIt() {
-        MarketDataPort marketDataPort = mock(MarketDataPort.class);
+        TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
         PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
         org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
                 mock(org.springframework.beans.factory.ObjectProvider.class);
@@ -682,9 +697,10 @@ class PortfolioCacheAndSerializationTest {
                 new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
                         portfolio.getId(), "PLN", TaxMode.NETTO, null, List.of(), seed));
         when(marketDataPort.runMonteCarlo(any())).thenReturn(
-                new pl.investassist.portfolio.dto.response.ProjectionResponse(List.of(), List.of(), null));
+                new pl.investassist.marketdata.dto.ProjectionResponse(List.of(), List.of(), null));
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                mock(TransactionRepository.class), mock(InstrumentRepository.class), marketDataPort,
+                mock(TransactionRepository.class), mock(InstrumentRepository.class),
+                marketDataPort, marketDataPort, marketDataPort,
                 Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
                 mock(PlatformTransactionManager.class), provider);
 
@@ -695,8 +711,8 @@ class PortfolioCacheAndSerializationTest {
                     default -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
                 }));
 
-        ArgumentCaptor<MarketDataPort.MonteCarloRequest> sent =
-                ArgumentCaptor.forClass(MarketDataPort.MonteCarloRequest.class);
+        ArgumentCaptor<MonteCarloRequest> sent =
+                ArgumentCaptor.forClass(MonteCarloRequest.class);
         verify(marketDataPort).runMonteCarlo(sent.capture());
         assertThat(sent.getValue().equityHoldings()).hasSize(50);
         assertThat(projection.proxyWarnings()).singleElement().asString().contains("50 largest of 51");
@@ -732,11 +748,14 @@ class PortfolioCacheAndSerializationTest {
         PortfolioAnalyticsService portfolioAnalyticsService(
                 TransactionRepository transactionRepository,
                 InstrumentRepository instrumentRepository,
-                MarketDataPort marketDataPort,
+                PriceDataPort priceDataPort,
+                CurrencyDataPort currencyDataPort,
+                MarketAnalyticsPort marketAnalyticsPort,
                 PlatformTransactionManager transactionManager) {
             Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
             return new PortfolioAnalyticsService(
-                    transactionRepository, instrumentRepository, marketDataPort, fixedClock, transactionManager);
+                    transactionRepository, instrumentRepository,
+                    priceDataPort, currencyDataPort, marketAnalyticsPort, fixedClock, transactionManager);
         }
     }
 

@@ -1,4 +1,4 @@
-package pl.investassist.portfolio.dto.response;
+package pl.investassist.marketdata.dto;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -12,7 +12,6 @@ public record ProjectionResponse(
     ProjectionSummaryDto summary,
     @JsonIgnore boolean degraded) {
 
-  // Neither the market-data payload nor the cached JSON carries "degraded"
   @JsonCreator
   public ProjectionResponse(
       List<ProjectionPointDto> points, List<String> proxyWarnings, ProjectionSummaryDto summary) {

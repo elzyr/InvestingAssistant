@@ -11,7 +11,7 @@ import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.Valuati
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.CurrencyPair;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -99,7 +99,7 @@ class PortfolioValuationTest {
                 List.of(buy),
                 Map.of(sxr8.getId(), sxr8),
                 market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchFxHistory(List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("EUR", "PLN")),
+                market.getBatchFxHistory(List.of(new pl.investassist.marketdata.model.CurrencyPair("EUR", "PLN")),
                         LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
                 new BigDecimal("4.0"),
                 TaxMode.NETTO,
@@ -148,7 +148,7 @@ class PortfolioValuationTest {
                 Map.of(cndx.getId(), cndx),
                 market.getBatchQuotes(List.of("CNDX.L")),
                 market.getBatchFxHistory(
-                        List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("GBP", "PLN")),
+                        List.of(new pl.investassist.marketdata.model.CurrencyPair("GBP", "PLN")),
                         LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
                 new BigDecimal("3.5"),
                 TaxMode.BRUTTO,
@@ -584,8 +584,8 @@ class PortfolioValuationTest {
         div.setExchangeRateToBase(BigDecimal.ONE);
         div.setExecutedAt(LocalDateTime.of(2026, 3, 15, 10, 0));
 
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("PKN.WA", new BigDecimal("80"), new BigDecimal("80"), "PLN", false));
+        Map<String, pl.investassist.marketdata.model.MarketQuote> quotes = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.model.MarketQuote("PKN.WA", new BigDecimal("80"), new BigDecimal("80"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
                 pf,
@@ -627,8 +627,8 @@ class PortfolioValuationTest {
         buy.setExecutedAt(LocalDateTime.of(2026, 1, 10, 10, 0));
         buy.setSeriesName("TRANCHE-A");
 
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "CDR.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("CDR.WA", new BigDecimal("200"), new BigDecimal("195"), "PLN", false));
+        Map<String, pl.investassist.marketdata.model.MarketQuote> quotes = Map.of(
+                "CDR.WA", new pl.investassist.marketdata.model.MarketQuote("CDR.WA", new BigDecimal("200"), new BigDecimal("195"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
                 pf,
@@ -753,14 +753,13 @@ class PortfolioValuationTest {
     void series_lookupBeforeFirstPointReturnsNull() {
         var prices = new java.util.TreeMap<java.time.LocalDate, java.math.BigDecimal>();
         prices.put(java.time.LocalDate.of(2026, 2, 1), new java.math.BigDecimal("100.00"));
-        var history = new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("CDR.WA", "PLN", prices);
+        var history = new pl.investassist.marketdata.model.PriceHistory("CDR.WA", "PLN", prices);
         assertThat(history.resolveCloseOnOrBefore(java.time.LocalDate.of(2026, 1, 15), null)).isNull();
         assertThat(history.resolveCloseOnOrBefore(java.time.LocalDate.of(2026, 2, 1), null)).isEqualByComparingTo("100.00");
 
         var fxRates = new java.util.TreeMap<java.time.LocalDate, java.math.BigDecimal>();
         fxRates.put(java.time.LocalDate.of(2026, 2, 1), new java.math.BigDecimal("4.20"));
-        var fxSeries = new pl.investassist.marketdata.port.MarketDataPort.FxSeries("EUR", "PLN", new java.math.BigDecimal("4.25"), fxRates);
-        assertThat(fxSeries.resolveRateOnOrBefore(java.time.LocalDate.of(2026, 1, 15), null)).isNull();
+        var fxSeries = new pl.investassist.marketdata.model.FxSeries("EUR", "PLN", new java.math.BigDecimal("4.25"), fxRates);
         assertThat(fxSeries.resolveRate(java.time.LocalDate.of(2026, 1, 15), false)).isNull();
         assertThat(fxSeries.resolveRate(java.time.LocalDate.of(2026, 1, 15), true)).isEqualByComparingTo("4.25");
     }
@@ -823,7 +822,7 @@ class PortfolioValuationTest {
                 Map.of(nvda.getId(), nvda),
                 market.getBatchQuotes(List.of("NVDA")),
                 market.getBatchFxHistory(
-                        List.of(new MarketDataPort.CurrencyPair("PLN", "USD")),
+                        List.of(new CurrencyPair("PLN", "USD")),
                         NOW.minusDays(50).toLocalDate(), NOW.toLocalDate()),
                 new BigDecimal("3.0"),
                 TaxMode.NETTO,

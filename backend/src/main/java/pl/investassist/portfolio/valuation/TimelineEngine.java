@@ -6,7 +6,9 @@ import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.ProfitCo
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.TimelinePointDto;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.FxSeries;
+import pl.investassist.marketdata.model.MarketQuote;
+import pl.investassist.marketdata.model.PriceHistory;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepGroupContributor;
 import pl.investassist.portfolio.valuation.PortfolioStepValuator.StepValuationResult;
 
@@ -54,9 +56,9 @@ public final class TimelineEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             Timeframe requestedTimeframe,
             TaxMode requestedTaxMode,
@@ -70,9 +72,9 @@ public final class TimelineEngine {
             Portfolio portfolio,
             List<Transaction> transactions,
             Map<UUID, Instrument> instruments,
-            Map<String, MarketDataPort.MarketQuote> quotes,
-            Map<String, MarketDataPort.PriceHistory> histories,
-            Map<String, MarketDataPort.FxSeries> fxSeriesByPair,
+            Map<String, MarketQuote> quotes,
+            Map<String, PriceHistory> histories,
+            Map<String, FxSeries> fxSeriesByPair,
             BigDecimal currentCpiPct,
             Map<Integer, Map<Integer, BigDecimal>> monthlyCpiByYear,
             java.util.NavigableMap<LocalDate, BigDecimal> nbpReferenceRates,
