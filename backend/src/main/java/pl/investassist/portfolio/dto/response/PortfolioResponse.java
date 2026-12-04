@@ -14,9 +14,6 @@ public record PortfolioResponse(
     LocalDateTime createdAt) {
 
   public static PortfolioResponse from(Portfolio portfolio) {
-    if (portfolio == null) {
-      return null;
-    }
     return new PortfolioResponse(
         portfolio.getId(),
         portfolio.getUserId(),

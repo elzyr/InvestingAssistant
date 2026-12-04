@@ -28,13 +28,10 @@ describe('valuationFormatters', () => {
       taxMode: 'NETTO',
       summary: {
         totalValue: 10961,
-        grossTotalValue: 11065,
         dailyChange: 45,
         dailyChangePct: 0.41,
         totalInvested: 10000,
         grossProfit: 1200,
-        realizedProfit: 0,
-        dividendsTotal: 0,
         netProfit: 1096,
         netProfitPct: 10.96,
         taxPaid: 104,
@@ -44,21 +41,9 @@ describe('valuationFormatters', () => {
         realReturnPct: 7.5,
         realXirrPct: 9.1,
         targetRealReturnPct: null,
-        currentCpiPct: 2.5,
         positionsCount: 2,
       },
       positions: [],
-      projectionSeed: {
-        startTotalValue: 10961,
-        startBondValue: 0,
-        startEquityValue: 10961,
-        startInvestedCapital: 10000,
-        weightedEquityYieldPct: 8.0,
-        weightedBondYieldPct: 0,
-        currentCpiPct: 2.5,
-        belkaTaxRate: 0.19,
-        equityWeights: [],
-      },
     };
 
     const summary = formatValuationSummary(resp, t);
@@ -75,13 +60,10 @@ describe('valuationFormatters', () => {
       taxMode: 'BRUTTO',
       summary: {
         totalValue: 2000,
-        grossTotalValue: 2000,
         dailyChange: 0,
         dailyChangePct: 0,
         totalInvested: 1800,
         grossProfit: 200,
-        realizedProfit: 0,
-        dividendsTotal: 0,
         netProfit: 200,
         netProfitPct: 11.11,
         taxPaid: 0,
@@ -91,7 +73,6 @@ describe('valuationFormatters', () => {
         realReturnPct: null,
         realXirrPct: null,
         targetRealReturnPct: null,
-        currentCpiPct: 2.5,
         positionsCount: 2,
       },
       positions: [
@@ -161,17 +142,6 @@ describe('valuationFormatters', () => {
           subPositions: [],
         },
       ],
-      projectionSeed: {
-        startTotalValue: 2000,
-        startBondValue: 1055,
-        startEquityValue: 945,
-        startInvestedCapital: 1800,
-        weightedEquityYieldPct: 8.0,
-        weightedBondYieldPct: 6.5,
-        currentCpiPct: 2.5,
-        belkaTaxRate: 0.19,
-        equityWeights: [],
-      },
     };
 
     const summary = formatValuationSummary(resp, t);

@@ -8,6 +8,7 @@ import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto;
+import pl.investassist.portfolio.dto.response.SubPositionsType;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,17 +97,15 @@ class PortfolioValuationTest {
                 .withCurrentCpi(new BigDecimal("4.0"));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                p,
-                List.of(buy),
-                Map.of(sxr8.getId(), sxr8),
-                market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchFxHistory(List.of(new pl.investassist.marketdata.model.CurrencyPair("EUR", "PLN")),
-                        LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
-                new BigDecimal("4.0"),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(sxr8.getId(), sxr8))
+                        .quotes(market.getBatchQuotes(List.of("SXR8.DE")))
+                        .fx(market.getBatchFxHistory(List.of(new pl.investassist.marketdata.model.CurrencyPair("EUR", "PLN")),
+                        LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)))
+                        .cpi(new BigDecimal("4.0"))
+                        .now(NOW)
+                        .build());
 
-        assertThat(resp.summary().grossTotalValue()).isEqualByComparingTo("4730.00");
         assertThat(resp.summary().totalInvested()).isEqualByComparingTo("4250.00");
         assertThat(resp.summary().taxPaid()).isEqualByComparingTo("91.20");
         assertThat(resp.summary().totalValue()).isEqualByComparingTo("4638.80");
@@ -143,19 +143,18 @@ class PortfolioValuationTest {
         market.withQuote("CNDX.L", 1100.0, 1090.0, "GBP");
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                p,
-                List.of(buy),
-                Map.of(cndx.getId(), cndx),
-                market.getBatchQuotes(List.of("CNDX.L")),
-                market.getBatchFxHistory(
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(cndx.getId(), cndx))
+                        .quotes(market.getBatchQuotes(List.of("CNDX.L")))
+                        .fx(market.getBatchFxHistory(
                         List.of(new pl.investassist.marketdata.model.CurrencyPair("GBP", "PLN")),
-                        LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)),
-                new BigDecimal("3.5"),
-                TaxMode.BRUTTO,
-                NOW);
+                        LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)))
+                        .cpi(new BigDecimal("3.5"))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build());
 
         assertThat(resp.positions().getFirst().quoteCurrency()).isEqualTo("GBP");
-        assertThat(resp.summary().grossTotalValue()).isEqualByComparingTo("5610.00");
         assertThat(resp.summary().netProfit()).isEqualByComparingTo("610.00");
     }
 
@@ -174,30 +173,23 @@ class PortfolioValuationTest {
                 .withQuote("CDR.WA", 80.0, 80.0, "PLN");
 
         PortfolioValuationResponse netto = ValuationEngine.evaluate(
-                p,
-                List.of(buyWin, divWin, buyLose),
-                Map.of(winner.getId(), winner, loser.getId(), loser),
-                market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")),
-                Map.of(),
-                null,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buyWin, divWin, buyLose))
+                        .instruments(Map.of(winner.getId(), winner, loser.getId(), loser))
+                        .quotes(market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")))
+                        .now(NOW)
+                        .build());
 
         assertThat(netto.summary().taxPaid()).isEqualByComparingTo("19.00");
-        assertThat(netto.summary().dividendsTotal()).isEqualByComparingTo("100.00");
         assertThat(netto.summary().netProfit()).isEqualByComparingTo("81.00");
         assertThat(netto.summary().totalValue()).isEqualByComparingTo("1500.00");
-        assertThat(netto.projectionSeed().belkaTaxRate()).isEqualByComparingTo("0.19");
 
         PortfolioValuationResponse brutto = ValuationEngine.evaluate(
-                p,
-                List.of(buyWin, divWin, buyLose),
-                Map.of(winner.getId(), winner, loser.getId(), loser),
-                market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")),
-                Map.of(),
-                null,
-                TaxMode.BRUTTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buyWin, divWin, buyLose))
+                        .instruments(Map.of(winner.getId(), winner, loser.getId(), loser))
+                        .quotes(market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build());
 
         assertThat(brutto.summary().taxPaid()).isEqualByComparingTo("0.00");
         assertThat(brutto.summary().netProfit()).isEqualByComparingTo("100.00");
@@ -225,17 +217,30 @@ class PortfolioValuationTest {
         var histories = market.getBatchHistory(List.of("VWCE.DE"), LocalDate.of(2026, 2, 1));
 
         PortfolioValuationResponse val = ValuationEngine.evaluate(
-                p, List.of(buy, partialSell), instMap, quotes, Map.of(), new BigDecimal("3.0"), TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(instMap)
+                        .quotes(quotes)
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
         var timeline = TimelineEngine.build(
-                p, List.of(buy, partialSell), instMap, quotes, histories, Map.of(),
-                new BigDecimal("3.0"), Timeframe.MAX, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(instMap)
+                        .quotes(quotes)
+                        .histories(histories)
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build(), Timeframe.MAX);
         var report = AnnualReportEngine.build(
-                p, List.of(buy, partialSell), instMap, quotes, histories, Map.of(),
-                market.getInflation(), 2026, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(instMap)
+                        .quotes(quotes)
+                        .histories(histories)
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
         assertThat(val.summary().totalInvested()).isEqualByComparingTo("600.00");
-        assertThat(val.summary().grossTotalValue()).isEqualByComparingTo("960.00");
-        assertThat(val.summary().realizedProfit()).isEqualByComparingTo("200.00");
         assertThat(val.summary().grossProfit()).isEqualByComparingTo("560.00");
         assertThat(val.summary().taxPaid()).isEqualByComparingTo("106.40");
         assertThat(val.summary().netProfit()).isEqualByComparingTo("453.60");
@@ -255,14 +260,11 @@ class PortfolioValuationTest {
         FakeMarketDataPort market = new FakeMarketDataPort().withQuote("SXR8.DE", 450.0, 445.0, "EUR");
 
         assertThatThrownBy(() -> ValuationEngine.evaluate(
-                p,
-                List.of(buy),
-                Map.of(sxr8.getId(), sxr8),
-                market.getBatchQuotes(List.of("SXR8.DE")),
-                Map.of(),
-                null,
-                TaxMode.NETTO,
-                NOW))
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(sxr8.getId(), sxr8))
+                        .quotes(market.getBatchQuotes(List.of("SXR8.DE")))
+                        .now(NOW)
+                        .build()))
                 .isInstanceOf(MarketDataUnavailableException.class)
                 .hasMessageContaining("EUR -> PLN");
     }
@@ -273,33 +275,34 @@ class PortfolioValuationTest {
         Instrument vendor = instrument("VENDOR", "Vendor Corp", InstrumentType.STOCK, Currency.USD);
         Instrument spots = instrument("SPOTS", "Spots ETF", InstrumentType.ETF, Currency.USD);
 
-        assertThat(BondValuationEngine.isBond(coin, null)).isFalse();
-        assertThat(BondValuationEngine.isBond(vendor, null)).isFalse();
-        assertThat(BondValuationEngine.isBond(spots, null)).isFalse();
-        assertThat(BondValuationEngine.isBond(null, "AAPL")).isFalse();
-        assertThat(BondValuationEngine.isBond(null, "SP500")).isFalse();
-        assertThat(BondValuationEngine.isBond(null, "EDO0634")).isTrue();
+        assertThat(BondFamily.isBondPosition(coin, null, false)).isFalse();
+        assertThat(BondFamily.isBondPosition(vendor, null, false)).isFalse();
+        assertThat(BondFamily.isBondPosition(spots, null, false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "AAPL", false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "SP500", false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "COIN", false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "ROST", false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "DORM", false)).isFalse();
+        assertThat(BondFamily.isBond(null, null, "EDO0634", false)).isTrue();
 
         LocalDateTime purchase = LocalDateTime.of(2024, 6, 15, 0, 0);
-        double firstYearAnniversaryPrice = BondValuationEngine.calculateUnitPrice(
-                purchase,
-                new BigDecimal("6.80"),
-                new BigDecimal("1.50"),
-                new BigDecimal("3.60"),
-                LocalDateTime.of(2025, 6, 15, 12, 0),
+        Map<Integer, Map<Integer, BigDecimal>> cpi360 = Map.of(
+                2025, Map.of(4, new BigDecimal("3.60")),
+                2026, Map.of(4, new BigDecimal("3.60")));
+        var firstYearAnniversary = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), 120),
                 "EDO0634",
-                120);
-        assertThat(firstYearAnniversaryPrice).isCloseTo(106.80, org.assertj.core.data.Offset.offset(0.01));
+                LocalDate.of(2025, 6, 15),
+                ValuationFixtures.rates(cpi360, new TreeMap<>()));
+        assertThat(firstYearAnniversary.unitPriceNative()).isCloseTo(106.80, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(firstYearAnniversary.annualRatePct()).isCloseTo(5.10, org.assertj.core.data.Offset.offset(0.01));
 
-        double secondYearAnniversaryNullCpi = BondValuationEngine.calculateUnitPrice(
-                purchase,
-                new BigDecimal("6.80"),
-                new BigDecimal("1.50"),
-                null,
-                LocalDateTime.of(2026, 6, 15, 12, 0),
+        var secondYearAnniversaryNullCpi = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), 120),
                 "EDO0634",
-                120);
-        assertThat(secondYearAnniversaryNullCpi).isCloseTo(106.80, org.assertj.core.data.Offset.offset(0.01));
+                LocalDate.of(2026, 6, 15),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()));
+        assertThat(secondYearAnniversaryNullCpi.unitPriceNative()).isCloseTo(106.80, org.assertj.core.data.Offset.offset(0.01));
     }
 
     @Test
@@ -315,41 +318,46 @@ class PortfolioValuationTest {
         edo2024.setTermMonths(120);
 
         PortfolioValuationResponse withoutCpi = ValuationEngine.evaluate(
-                p, List.of(edo2024), Map.of(edo.getId(), edo), Map.of(), Map.of(), null, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(edo2024))
+                        .instruments(Map.of(edo.getId(), edo))
+                        .now(NOW)
+                        .build());
         assertThat(withoutCpi.positions()).hasSize(1);
         assertThat(withoutCpi.positions().getFirst().isCpiUnavailable()).isTrue();
 
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpi = Map.of(2025, Map.of(4, new BigDecimal("3.6")));
         PortfolioValuationResponse withCpi = ValuationEngine.evaluate(
-                p, List.of(edo2024), Map.of(edo.getId(), edo), Map.of(), Map.of(),
-                new BigDecimal("3.6"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(edo2024))
+                        .instruments(Map.of(edo.getId(), edo))
+                        .cpi(new BigDecimal("3.6"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(NOW)
+                        .build());
         assertThat(withCpi.positions()).hasSize(1);
         assertThat(withCpi.positions().getFirst().isCpiUnavailable()).isFalse();
     }
 
     @Test
     void metricsCalculatorComputesExactXirrTwrAndShortWindowFallback() {
-        List<MetricsCalculator.CashFlow> multiFlows = List.of(
-                new MetricsCalculator.CashFlow(-1000.0, LocalDateTime.of(2024, 1, 1, 0, 0)),
-                new MetricsCalculator.CashFlow(-1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)),
-                new MetricsCalculator.CashFlow(2310.0, LocalDateTime.of(2026, 1, 1, 0, 0)));
-        Double xirr = MetricsCalculator.solveXirr(multiFlows, 0.1);
+        List<CashFlow> multiFlows = List.of(
+                new CashFlow(-1000.0, LocalDateTime.of(2024, 1, 1, 0, 0)),
+                new CashFlow(-1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)),
+                new CashFlow(2310.0, LocalDateTime.of(2026, 1, 1, 0, 0)));
+        Double xirr = Xirr.solve(multiFlows, 0.1);
         assertThat(xirr).isNotNull();
         assertThat(xirr).isCloseTo(0.10, org.assertj.core.data.Offset.offset(0.002));
 
-        MetricsCalculator.XirrResult shortHolding = MetricsCalculator.calculateHoldingXirr(
-                List.of(new MetricsCalculator.CashFlow(-1000.0, LocalDateTime.of(2026, 6, 1, 0, 0))),
-                1050.0,
-                NOW,
-                30);
-        assertThat(shortHolding.xirr()).isNull();
+        Double shortHolding = Xirr.forHolding(
+                List.of(new CashFlow(-1000.0, LocalDateTime.of(2026, 6, 1, 0, 0))),
+                1050.0, NOW);
+        assertThat(shortHolding).isNull();
 
-        double twr = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(1000.0, 1100.0, 0.0),
-                new MetricsCalculator.TwrPeriod(1100.0, 2200.0, 1000.0)));
+        double twr = ValuationFixtures.twr(
+                new double[] {1000.0, 1100.0, 0.0},
+                new double[] {1100.0, 2200.0, 1000.0});
         assertThat(twr).isCloseTo(1.1 * (2200.0 / 2100.0) - 1.0, org.assertj.core.data.Offset.offset(1e-6));
 
-        MetricsCalculator.FxDecomposition decomp = MetricsCalculator.calculateFxDecomposition(100.0, 110.0, 4.0, 4.2);
+        ValuationPositions.FxSplit decomp = ValuationPositions.fxDecomposition(100.0, 110.0, 4.0, 4.2);
         assertThat(decomp).isNotNull();
         assertThat(decomp.marketReturnPct()).isCloseTo(10.0, org.assertj.core.data.Offset.offset(1e-6));
         assertThat(decomp.fxReturnPct()).isCloseTo(5.0, org.assertj.core.data.Offset.offset(1e-6));
@@ -374,27 +382,24 @@ class PortfolioValuationTest {
         edo2025.setBondMargin(new BigDecimal("1.50"));
         edo2025.setTermMonths(120);
 
-        PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                p,
-                List.of(edo2024, edo2025),
-                Map.of(edo.getId(), edo),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.6"),
-                TaxMode.NETTO,
-                NOW);
+        ValuationInput input = ValuationFixtures.input(p, List.of(edo2024, edo2025))
+                .instruments(Map.of(edo.getId(), edo))
+                .cpi(new BigDecimal("3.6"))
+                .now(NOW)
+                .build();
+        PortfolioValuationResponse resp = ValuationEngine.evaluate(input);
 
         assertThat(resp.positions()).hasSize(1);
         ValuationPositionDto bondPos = resp.positions().getFirst();
         assertThat(bondPos.bondFamily()).isEqualTo("EDO");
-        assertThat(bondPos.subPositionsType()).isEqualTo("BONDS_YEARLY");
+        assertThat(bondPos.subPositionsType()).isEqualTo(SubPositionsType.BONDS_YEARLY);
         assertThat(bondPos.subPositions()).hasSize(2);
         assertThat(bondPos.subPositions().get(0).label()).isEqualTo("EDO0635");
         assertThat(bondPos.subPositions().get(0).date()).isEqualTo(LocalDate.of(2025, 6, 15));
         assertThat(bondPos.subPositions().get(1).label()).isEqualTo("EDO0634");
         assertThat(bondPos.subPositions().get(1).date()).isEqualTo(LocalDate.of(2024, 6, 15));
         assertThat(bondPos.valueBase()).isGreaterThan(new BigDecimal("3000.00"));
-        assertThat(resp.projectionSeed().startBondValue()).isEqualByComparingTo(bondPos.valueBase());
+        assertThat(ValuationEngine.evaluateWithSeed(input).seed().startBondValue()).isEqualByComparingTo(bondPos.valueBase());
     }
 
     @Test
@@ -455,19 +460,15 @@ class PortfolioValuationTest {
         buyOpen.setTermMonths(120);
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf,
-                List.of(buyClosed, sellClosed, buyOpen),
-                Map.of(closedEdo.getId(), closedEdo, openEdo.getId(), openEdo),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyClosed, sellClosed, buyOpen))
+                        .instruments(Map.of(closedEdo.getId(), closedEdo, openEdo.getId(), openEdo))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
 
         assertThat(resp.positions()).hasSize(1);
         ValuationPositionDto edo = resp.positions().getFirst();
         assertThat(edo.bondFamily()).isEqualTo("EDO");
-        assertThat(edo.realizedProfitBase()).isEqualByComparingTo("100.00");
         assertThat(edo.xirrPct()).isNotNull();
     }
 
@@ -511,27 +512,20 @@ class PortfolioValuationTest {
 
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpi = Map.of(2025, Map.of(11, new BigDecimal("3.0")));
         PortfolioValuationResponse netto = ValuationEngine.evaluate(
-                pf,
-                List.of(buy, partialSell),
-                Map.of(bond.getId(), bond),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                monthlyCpi,
-                new java.util.TreeMap<>(),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buy, partialSell))
+                        .instruments(Map.of(bond.getId(), bond))
+                        .cpi(new BigDecimal("3.0"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(NOW)
+                        .build());
         PortfolioValuationResponse brutto = ValuationEngine.evaluate(
-                pf,
-                List.of(buy, partialSell),
-                Map.of(bond.getId(), bond),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                monthlyCpi,
-                new java.util.TreeMap<>(),
-                TaxMode.BRUTTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buy, partialSell))
+                        .instruments(Map.of(bond.getId(), bond))
+                        .cpi(new BigDecimal("3.0"))
+                        .monthlyCpi(monthlyCpi)
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build());
 
         ValuationPositionDto nettoPos = netto.positions().getFirst();
         ValuationPositionDto bruttoPos = brutto.positions().getFirst();
@@ -542,12 +536,11 @@ class PortfolioValuationTest {
         BigDecimal settledTax = netto.summary().taxPaid().subtract(openTax);
         assertThat(settledTax).isEqualByComparingTo("38.00");
 
-        List<MetricsCalculator.CashFlow> expectedNetFlows = List.of(
-                new MetricsCalculator.CashFlow(-2000.0, buy.getExecutedAt()),
-                new MetricsCalculator.CashFlow(1200.0, partialSell.getExecutedAt()),
-                new MetricsCalculator.CashFlow(-settledTax.doubleValue(), partialSell.getExecutedAt()));
-        BigDecimal expectedXirr = ValuationSupport.toXirrPct(
-                MetricsCalculator.calculateHoldingXirr(expectedNetFlows, netto.summary().totalValue().doubleValue(), NOW, 30));
+        List<CashFlow> expectedNetFlows = List.of(
+                new CashFlow(-2000.0, buy.getExecutedAt()),
+                new CashFlow(1200.0, partialSell.getExecutedAt()),
+                new CashFlow(-settledTax.doubleValue(), partialSell.getExecutedAt()));
+        BigDecimal expectedXirr = Rounding.ratioToPercent(Xirr.forHolding(expectedNetFlows, netto.summary().totalValue().doubleValue(), NOW));
         assertThat(nettoPos.xirrPct()).isCloseTo(expectedXirr, org.assertj.core.data.Offset.offset(new BigDecimal("0.05")));
     }
 
@@ -588,17 +581,14 @@ class PortfolioValuationTest {
                 "PKN.WA", new pl.investassist.marketdata.model.MarketQuote("PKN.WA", new BigDecimal("80"), new BigDecimal("80"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf,
-                List.of(buy, div),
-                Map.of(pkn.getId(), pkn),
-                quotes,
-                Map.of(),
-                new BigDecimal("3.0"),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buy, div))
+                        .instruments(Map.of(pkn.getId(), pkn))
+                        .quotes(quotes)
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
 
         assertThat(resp.summary().taxPaid()).isEqualByComparingTo("19.00");
-        assertThat(resp.summary().dividendsTotal()).isEqualByComparingTo("100.00");
         assertThat(resp.summary().grossProfit()).isEqualByComparingTo("-100.00");
         assertThat(resp.summary().netProfit()).isEqualByComparingTo("-119.00");
         assertThat(resp.summary().totalValue()).isEqualByComparingTo("800.00");
@@ -631,14 +621,12 @@ class PortfolioValuationTest {
                 "CDR.WA", new pl.investassist.marketdata.model.MarketQuote("CDR.WA", new BigDecimal("200"), new BigDecimal("195"), "PLN", false));
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf,
-                List.of(buy),
-                Map.of(cdr.getId(), cdr),
-                quotes,
-                Map.of(),
-                null,
-                TaxMode.BRUTTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buy))
+                        .instruments(Map.of(cdr.getId(), cdr))
+                        .quotes(quotes)
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build());
 
         assertThat(resp.positions()).hasSize(1);
         ValuationPositionDto pos = resp.positions().getFirst();
@@ -649,13 +637,13 @@ class PortfolioValuationTest {
 
     @Test
     void calculateTwrUsesUniformSubPeriodFormulaAndTreatsZeroSubReturnAsTotalLoss() {
-        double exactFlowMatch = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(1000.0, 500.0, 500.0)));
+        double exactFlowMatch = ValuationFixtures.twr(
+                new double[] {1000.0, 500.0, 500.0});
         assertThat(exactFlowMatch).isCloseTo(-2.0 / 3.0, org.assertj.core.data.Offset.offset(1e-6));
 
-        double withZeroPeriod = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(1000.0, 1200.0, 0.0),
-                new MetricsCalculator.TwrPeriod(100.0, 0.0, 0.0)));
+        double withZeroPeriod = ValuationFixtures.twr(
+                new double[] {1000.0, 1200.0, 0.0},
+                new double[] {100.0, 0.0, 0.0});
         assertThat(withZeroPeriod).isCloseTo(-1.0, org.assertj.core.data.Offset.offset(1e-9));
     }
 
@@ -681,59 +669,41 @@ class PortfolioValuationTest {
         divCoi.setSeriesName("COI0629");
 
         PortfolioValuationResponse scopedResp = ValuationEngine.evaluate(
-                pf,
-                List.of(buyEdo, buyCoi, divCoi),
-                Map.of(plBond.getId(), plBond),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyEdo, buyCoi, divCoi))
+                        .instruments(Map.of(plBond.getId(), plBond))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
 
         ValuationPositionDto coiPos = scopedResp.positions().stream()
                 .filter(p -> "COI".equals(p.bondFamily())).findFirst().orElseThrow();
         ValuationPositionDto edoPos = scopedResp.positions().stream()
                 .filter(p -> "EDO".equals(p.bondFamily())).findFirst().orElseThrow();
 
-        assertThat(coiPos.dividendsBase()).isEqualByComparingTo("100.00");
-        assertThat(edoPos.dividendsBase()).isEqualByComparingTo("0.00");
         assertThat(coiPos.xirrPct()).isGreaterThan(edoPos.xirrPct());
-        assertThat(scopedResp.summary().dividendsTotal()).isEqualByComparingTo("100.00");
 
         PortfolioTimelineResponse timeline = TimelineEngine.build(
-                pf,
-                List.of(buyEdo, buyCoi, divCoi),
-                Map.of(plBond.getId(), plBond),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                Timeframe.MAX,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyEdo, buyCoi, divCoi))
+                        .instruments(Map.of(plBond.getId(), plBond))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build(), Timeframe.MAX);
         assertThat(timeline.contributors()).extracting(PortfolioTimelineResponse.ProfitContributorDto::symbol)
                 .containsExactlyInAnyOrder("COI", "EDO");
         assertThat(timeline.contributors()).noneMatch(c -> c.name().startsWith("Obligacje "));
 
         Transaction divUnscoped = tx(pf, plBond.getId(), TransactionType.DIVIDEND, 1, 30.0, Currency.PLN, 1.0, 30.0, NOW.minusMonths(1));
         PortfolioValuationResponse mixedResp = ValuationEngine.evaluate(
-                pf,
-                List.of(buyEdo, buyCoi, divCoi, divUnscoped),
-                Map.of(plBond.getId(), plBond),
-                Map.of(),
-                Map.of(),
-                new BigDecimal("3.0"),
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyEdo, buyCoi, divCoi, divUnscoped))
+                        .instruments(Map.of(plBond.getId(), plBond))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
 
         ValuationPositionDto coiMixed = mixedResp.positions().stream()
                 .filter(p -> "COI".equals(p.bondFamily())).findFirst().orElseThrow();
         ValuationPositionDto edoMixed = mixedResp.positions().stream()
                 .filter(p -> "EDO".equals(p.bondFamily())).findFirst().orElseThrow();
-        assertThat(coiMixed.dividendsBase().add(edoMixed.dividendsBase())).isEqualByComparingTo("130.00");
-        assertThat(edoMixed.dividendsBase()).isGreaterThan(BigDecimal.ZERO);
-        assertThat(edoMixed.dividendsBase()).isLessThan(new BigDecimal("30.00"));
-        assertThat(mixedResp.summary().dividendsTotal()).isEqualByComparingTo("130.00");
     }
 
     @Test
@@ -743,10 +713,10 @@ class PortfolioValuationTest {
         eimi.setAssetCategory(pl.investassist.instrument.enums.AssetCategory.EMERGING_MARKETS);
         Instrument bond = instrument("EDO", "Obligacje", InstrumentType.BOND, Currency.PLN);
 
-        assertThat(ValuationSupport.resolveCategoryCode(team, null, false)).isEqualTo("OTHER");
-        assertThat(ValuationSupport.resolveCategoryCode(eimi, null, false))
+        assertThat(HoldingValuer.categoryCode(team, null, false)).isEqualTo("OTHER");
+        assertThat(HoldingValuer.categoryCode(eimi, null, false))
                 .isEqualTo(pl.investassist.instrument.enums.AssetCategory.EMERGING_MARKETS.name());
-        assertThat(ValuationSupport.resolveCategoryCode(bond, null, true)).isEqualTo("TREASURY_BONDS");
+        assertThat(HoldingValuer.categoryCode(bond, null, true)).isEqualTo("TREASURY_BONDS");
     }
 
     @Test
@@ -782,28 +752,19 @@ class PortfolioValuationTest {
         divUs.setWithholdingTaxPct(new BigDecimal("15.00"));
 
         PortfolioValuationResponse netto = ValuationEngine.evaluate(
-                pf,
-                List.of(buyLose21, sellLose21, buyWin22, sellWin22, divUs),
-                Map.of(win.getId(), win, lose.getId(), lose, us.getId(), us),
-                Map.of(),
-                Map.of(),
-                null,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyLose21, sellLose21, buyWin22, sellWin22, divUs))
+                        .instruments(Map.of(win.getId(), win, lose.getId(), lose, us.getId(), us))
+                        .now(NOW)
+                        .build());
         assertThat(netto.summary().taxPaid()).isEqualByComparingTo("38.00");
-        assertThat(netto.projectionSeed().belkaTaxRate()).isEqualByComparingTo("0.19");
 
         PortfolioValuationResponse brutto = ValuationEngine.evaluate(
-                pf,
-                List.of(buyLose21, sellLose21, buyWin22, sellWin22, divUs),
-                Map.of(win.getId(), win, lose.getId(), lose, us.getId(), us),
-                Map.of(),
-                Map.of(),
-                null,
-                TaxMode.BRUTTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyLose21, sellLose21, buyWin22, sellWin22, divUs))
+                        .instruments(Map.of(win.getId(), win, lose.getId(), lose, us.getId(), us))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build());
         assertThat(brutto.summary().taxPaid()).isEqualByComparingTo("0.00");
-        assertThat(brutto.projectionSeed().belkaTaxRate()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -817,55 +778,69 @@ class PortfolioValuationTest {
                 .withFx("PLN", "USD", 0.25, Map.of());
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf,
-                List.of(buy),
-                Map.of(nvda.getId(), nvda),
-                market.getBatchQuotes(List.of("NVDA")),
-                market.getBatchFxHistory(
+                ValuationFixtures.input(pf, List.of(buy))
+                        .instruments(Map.of(nvda.getId(), nvda))
+                        .quotes(market.getBatchQuotes(List.of("NVDA")))
+                        .fx(market.getBatchFxHistory(
                         List.of(new CurrencyPair("PLN", "USD")),
-                        NOW.minusDays(50).toLocalDate(), NOW.toLocalDate()),
-                new BigDecimal("3.0"),
-                TaxMode.NETTO,
-                NOW);
+                        NOW.minusDays(50).toLocalDate(), NOW.toLocalDate()))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build());
 
         ValuationPositionDto pos = resp.positions().getFirst();
         assertThat(pos.valueBase()).isEqualByComparingTo("880.00");
-        assertThat(pos.dailyChangeBase()).isEqualByComparingTo("80.00");
         assertThat(pos.dailyChangePct()).isEqualByComparingTo("10.00");
         assertThat(resp.summary().taxPaid()).isEqualByComparingTo("15.20");
         assertThat(resp.summary().netProfit()).isEqualByComparingTo("64.80");
 
         LocalDateTime purchase = LocalDateTime.of(2024, 1, 10, 10, 0);
-        double edoTwoYears = BondValuationEngine.calculateUnitPrice(
-                purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), new BigDecimal("3.60"),
-                purchase.plusYears(2), "EDO0134", 120);
+        Map<Integer, Map<Integer, BigDecimal>> cpi360 = Map.of(
+                2024, Map.of(11, new BigDecimal("3.60")),
+                2025, Map.of(11, new BigDecimal("3.60")));
+        double edoTwoYears = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), 120),
+                "EDO0134",
+                purchase.toLocalDate().plusYears(2),
+                ValuationFixtures.rates(cpi360, new TreeMap<>()))
+                .unitPriceNative();
         assertThat(edoTwoYears).isCloseTo(100.0 * 1.068 * 1.051, org.assertj.core.data.Offset.offset(0.01));
 
         java.util.NavigableMap<LocalDate, BigDecimal> nbpRates = new java.util.TreeMap<>();
         nbpRates.put(LocalDate.of(2024, 1, 1), new BigDecimal("5.75"));
 
-        BondValuationEngine.LotValuation rorSixMonths = BondValuationEngine.evaluateLot(
-                purchase, new BigDecimal("5.75"), BigDecimal.ZERO, Map.of(), nbpRates,
-                purchase.plusMonths(6), "ROR0125", 12);
-        double rorTotal = rorSixMonths.unitPriceNative() + rorSixMonths.completedCoupons().stream()
-                .mapToDouble(BondValuationEngine.CompletedCoupon::grossCouponNative).sum();
+        BondFamily.LotPricing rorSixMonths = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("5.75"), BigDecimal.ZERO, 12),
+                "ROR0125",
+                purchase.toLocalDate().plusMonths(6),
+                ValuationFixtures.rates(Map.of(), nbpRates));
+        double rorTotal = rorSixMonths.unitPriceNative() + rorSixMonths.coupons().stream()
+                .mapToDouble(BondFamily.Coupon::grossNative).sum();
         assertThat(rorSixMonths.unitPriceNative()).isCloseTo(100.0, org.assertj.core.data.Offset.offset(0.001));
         assertThat(rorTotal).isGreaterThan(102.5).isLessThan(103.5);
 
-        BondValuationEngine.LotValuation dorHalfYear = BondValuationEngine.evaluateLot(
-                purchase, new BigDecimal("5.90"), new BigDecimal("0.15"), Map.of(), nbpRates,
-                purchase.plusMonths(6), "DOR0126", 24);
-        double dorTotal = dorHalfYear.unitPriceNative() + dorHalfYear.completedCoupons().stream()
-                .mapToDouble(BondValuationEngine.CompletedCoupon::grossCouponNative).sum();
+        BondFamily.LotPricing dorHalfYear = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("5.90"), new BigDecimal("0.15"), 24),
+                "DOR0126",
+                purchase.toLocalDate().plusMonths(6),
+                ValuationFixtures.rates(Map.of(), nbpRates));
+        double dorTotal = dorHalfYear.unitPriceNative() + dorHalfYear.coupons().stream()
+                .mapToDouble(BondFamily.Coupon::grossNative).sum();
         assertThat(dorHalfYear.unitPriceNative()).isCloseTo(100.0, org.assertj.core.data.Offset.offset(0.001));
         assertThat(dorTotal).isGreaterThan(102.5).isLessThan(103.5);
 
-        double otsMaturity = BondValuationEngine.calculateUnitPrice(
-                purchase, new BigDecimal("3.00"), null, null,
-                purchase.plusMonths(6), "OTS0424", 3);
-        double otsAtThreeMonths = BondValuationEngine.calculateUnitPrice(
-                purchase, new BigDecimal("3.00"), null, null,
-                purchase.plusMonths(3), "OTS0424", 3);
+        double otsMaturity = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("3.00"), null, 3),
+                "OTS0424",
+                purchase.toLocalDate().plusMonths(6),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()))
+                .unitPriceNative();
+        double otsAtThreeMonths = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("3.00"), null, 3),
+                "OTS0424",
+                purchase.toLocalDate().plusMonths(3),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()))
+                .unitPriceNative();
         assertThat(otsMaturity).isCloseTo(otsAtThreeMonths, org.assertj.core.data.Offset.offset(0.001));
         assertThat(otsAtThreeMonths).isCloseTo(100.75, org.assertj.core.data.Offset.offset(0.001));
     }
@@ -876,15 +851,11 @@ class PortfolioValuationTest {
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpi = Map.of(
                 2025, Map.of(4, new BigDecimal("4.00"), 5, new BigDecimal("9.99")),
                 2026, Map.of(4, new BigDecimal("2.50")));
-        BondValuationEngine.LotValuation val = BondValuationEngine.evaluateLot(
-                purchase,
-                new BigDecimal("6.80"),
-                new BigDecimal("1.50"),
-                monthlyCpi,
-                new java.util.TreeMap<>(),
-                LocalDateTime.of(2026, 6, 15, 0, 0),
+        BondFamily.LotPricing val = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), 120),
                 "EDO0634",
-                120);
+                LocalDate.of(2026, 6, 15),
+                ValuationFixtures.rates(monthlyCpi, new TreeMap<>()));
         assertThat(val.rateUnavailable()).isFalse();
         assertThat(val.unitPriceNative()).isCloseTo(100.0 * 1.068 * 1.055, org.assertj.core.data.Offset.offset(0.01));
     }
@@ -902,15 +873,16 @@ class PortfolioValuationTest {
 
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpi = Map.of(2026, Map.of(5, new BigDecimal("3.00")));
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(),
-                TaxMode.NETTO, LocalDateTime.of(2026, 6, 15, 12, 0));
+                ValuationFixtures.input(pf, List.of(buy))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(LocalDateTime.of(2026, 6, 15, 12, 0))
+                        .build());
 
         assertThat(resp.positions()).hasSize(1);
         ValuationPositionDto pos = resp.positions().getFirst();
         assertThat(pos.valueBase()).isEqualByComparingTo("1000.00");
-        assertThat(pos.dividendsBase()).isEqualByComparingTo("62.50");
-        assertThat(resp.summary().dividendsTotal()).isEqualByComparingTo("62.50");
         assertThat(resp.summary().taxPaid()).isEqualByComparingTo("11.88");
     }
 
@@ -921,36 +893,42 @@ class PortfolioValuationTest {
         nbpRates.put(LocalDate.of(2025, 1, 1), new BigDecimal("5.75"));
         nbpRates.put(LocalDate.of(2025, 2, 1), new BigDecimal("5.25"));
 
-        BondValuationEngine.LotValuation ror = BondValuationEngine.evaluateLot(
-                purchase, new BigDecimal("5.95"), BigDecimal.ZERO, Map.of(), nbpRates,
-                LocalDateTime.of(2025, 3, 10, 0, 0), "ROR0126", 12);
+        BondFamily.LotPricing ror = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("5.95"), BigDecimal.ZERO, 12),
+                "ROR0126",
+                LocalDate.of(2025, 3, 10),
+                ValuationFixtures.rates(Map.of(), nbpRates));
         assertThat(ror.rateUnavailable()).isFalse();
         assertThat(ror.unitPriceNative()).isCloseTo(100.0, org.assertj.core.data.Offset.offset(0.001));
-        assertThat(ror.completedCoupons()).hasSize(2);
+        assertThat(ror.coupons()).hasSize(2);
         double expectedM1 = 100.0 * 0.0595 * (31.0 / 365.0);
         double expectedM2 = 100.0 * 0.0525 * (28.0 / 365.0);
-        assertThat(ror.completedCoupons().get(0).grossCouponNative()).isCloseTo(expectedM1, org.assertj.core.data.Offset.offset(0.001));
-        assertThat(ror.completedCoupons().get(1).grossCouponNative()).isCloseTo(expectedM2, org.assertj.core.data.Offset.offset(0.001));
+        assertThat(ror.coupons().get(0).grossNative()).isCloseTo(expectedM1, org.assertj.core.data.Offset.offset(0.001));
+        assertThat(ror.coupons().get(1).grossNative()).isCloseTo(expectedM2, org.assertj.core.data.Offset.offset(0.001));
 
-        BondValuationEngine.LotValuation dorMissing = BondValuationEngine.evaluateLot(
-                purchase, new BigDecimal("6.10"), new BigDecimal("0.15"), Map.of(), new java.util.TreeMap<>(),
-                LocalDateTime.of(2025, 3, 10, 0, 0), "DOR0127", 24);
+        BondFamily.LotPricing dorMissing = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.10"), new BigDecimal("0.15"), 24),
+                "DOR0127",
+                LocalDate.of(2025, 3, 10),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()));
         assertThat(dorMissing.rateUnavailable()).isTrue();
     }
 
     @Test
     void bondMissingRateAndUnknownSeries() {
-        BondValuationEngine.LotValuation unknown = BondValuationEngine.evaluateLot(
-                LocalDateTime.of(2025, 1, 1, 0, 0), new BigDecimal("6.0"), null,
-                Map.of(), new java.util.TreeMap<>(), LocalDateTime.of(2025, 6, 1, 0, 0),
-                "XYZ0130", null);
+        BondFamily.LotPricing unknown = BondFamily.priceLot(
+                ValuationFixtures.bondLot(LocalDateTime.of(2025, 1, 1, 0, 0), new BigDecimal("6.0"), null, null),
+                "XYZ0130",
+                LocalDate.of(2025, 6, 1),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()));
         assertThat(unknown.rateUnavailable()).isTrue();
         assertThat(unknown.unitPriceNative()).isCloseTo(100.0, org.assertj.core.data.Offset.offset(0.001));
 
-        BondValuationEngine.LotValuation genericSymbol = BondValuationEngine.evaluateLot(
-                LocalDateTime.of(2026, 10, 9, 12, 0), new BigDecimal("4.40"), null,
-                Map.of(), new java.util.TreeMap<>(), LocalDateTime.of(2026, 11, 14, 12, 0),
-                "PL_BOND", 36);
+        BondFamily.LotPricing genericSymbol = BondFamily.priceLot(
+                ValuationFixtures.bondLot(LocalDateTime.of(2026, 10, 9, 12, 0), new BigDecimal("4.40"), null, 36),
+                "PL_BOND",
+                LocalDate.of(2026, 11, 14),
+                ValuationFixtures.rates(Map.of(), new TreeMap<>()));
         assertThat(genericSymbol.rateUnavailable()).isFalse();
         assertThat(genericSymbol.unitPriceNative()).isGreaterThan(100.0);
     }
@@ -966,8 +944,10 @@ class PortfolioValuationTest {
         buy.setTermMonths(36);
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf, List.of(buy), Map.of(bond.getId(), bond), Map.of(), Map.of(),
-                null, TaxMode.NETTO, LocalDateTime.of(2026, 3, 17, 12, 0));
+                ValuationFixtures.input(pf, List.of(buy))
+                        .instruments(Map.of(bond.getId(), bond))
+                        .now(LocalDateTime.of(2026, 3, 17, 12, 0))
+                        .build());
         assertThat(resp.positions()).hasSize(1);
         PortfolioValuationResponse.ValuationSubPositionDto sub = resp.positions().getFirst().subPositions().getFirst();
         assertThat(sub.label()).isEqualTo("TOS0329");
@@ -977,25 +957,23 @@ class PortfolioValuationTest {
 
     @Test
     void xirr_datesSettledTaxOnEventDateAndReturnsNullUnder30Days() {
-        List<MetricsCalculator.CashFlow> baseFlows = List.of(
-                new MetricsCalculator.CashFlow(-1000.0, NOW.minusDays(365)));
-        List<MetricsCalculator.CashFlow> taxedFlows = ValuationSupport.withSettledTaxFlow(
+        List<CashFlow> baseFlows = List.of(
+                new CashFlow(-1000.0, NOW.minusDays(365)));
+        List<CashFlow> taxedFlows = Xirr.withTaxOutflow(
                 baseFlows, new BigDecimal("50.00"), NOW.minusDays(180));
         assertThat(taxedFlows).hasSize(2);
         assertThat(taxedFlows.get(1).amount()).isEqualTo(-50.0);
         assertThat(taxedFlows.get(1).date()).isEqualTo(NOW.minusDays(180));
 
-        MetricsCalculator.XirrResult grossXirr = MetricsCalculator.calculateHoldingXirr(baseFlows, 1200.0, NOW, 30);
-        MetricsCalculator.XirrResult netXirr = MetricsCalculator.calculateHoldingXirr(taxedFlows, 1200.0, NOW, 30);
-        assertThat(grossXirr.xirr()).isNotNull();
-        assertThat(netXirr.xirr()).isNotNull().isLessThan(grossXirr.xirr());
+        Double grossXirr = Xirr.forHolding(baseFlows, 1200.0, NOW);
+        Double netXirr = Xirr.forHolding(taxedFlows, 1200.0, NOW);
+        assertThat(grossXirr).isNotNull();
+        assertThat(netXirr).isNotNull().isLessThan(grossXirr);
 
-        MetricsCalculator.XirrResult shortWindow = MetricsCalculator.calculateHoldingXirr(
-                List.of(new MetricsCalculator.CashFlow(-1000.0, NOW.minusDays(10))),
-                1050.0,
-                NOW,
-                30);
-        assertThat(shortWindow.xirr()).isNull();
+        Double shortWindow = Xirr.forHolding(
+                List.of(new CashFlow(-1000.0, NOW.minusDays(10))),
+                1050.0, NOW);
+        assertThat(shortWindow).isNull();
     }
 
     @Test
@@ -1015,21 +993,19 @@ class PortfolioValuationTest {
         LocalDateTime evalDate = LocalDateTime.of(2026, 6, 15, 12, 0);
 
         PortfolioValuationResponse held = ValuationEngine.evaluate(
-                pf, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, evalDate);
+                ValuationFixtures.input(pf, List.of(buy))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(evalDate)
+                        .build());
 
         ValuationPositionDto heldPos = held.positions().getFirst();
-        assertThat(held.summary().dividendsTotal()).isEqualByComparingTo("200.00");
 
-        double openTax = held.summary().grossTotalValue().subtract(held.summary().totalValue()).doubleValue();
-        double settledCouponTax = held.summary().taxPaid().doubleValue() - openTax;
-        assertThat(settledCouponTax).isCloseTo(38.00, org.assertj.core.data.Offset.offset(0.01));
-
-        List<MetricsCalculator.CashFlow> singleTaxedFlows = List.of(
-                new MetricsCalculator.CashFlow(-2000.0, LocalDateTime.of(2025, 1, 10, 10, 0)),
-                new MetricsCalculator.CashFlow(162.0, LocalDateTime.of(2026, 1, 10, 0, 0)));
-        BigDecimal expectedXirr = ValuationSupport.toXirrPct(
-                MetricsCalculator.calculateHoldingXirr(singleTaxedFlows, held.summary().totalValue().doubleValue(), evalDate, 30));
+        List<CashFlow> singleTaxedFlows = List.of(
+                new CashFlow(-2000.0, LocalDateTime.of(2025, 1, 10, 10, 0)),
+                new CashFlow(162.0, LocalDateTime.of(2026, 1, 10, 0, 0)));
+        BigDecimal expectedXirr = Rounding.ratioToPercent(Xirr.forHolding(singleTaxedFlows, held.summary().totalValue().doubleValue(), evalDate));
 
         assertThat(held.summary().xirrPct()).isCloseTo(expectedXirr, org.assertj.core.data.Offset.offset(new BigDecimal("0.05")));
         assertThat(heldPos.xirrPct()).isCloseTo(expectedXirr, org.assertj.core.data.Offset.offset(new BigDecimal("0.05")));
@@ -1038,10 +1014,12 @@ class PortfolioValuationTest {
                 LocalDateTime.of(2026, 3, 1, 10, 0));
         partialSell.setSeriesName("COI0129");
         PortfolioValuationResponse afterPartial = ValuationEngine.evaluate(
-                pf, List.of(buy, partialSell), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, evalDate);
-        assertThat(afterPartial.summary().dividendsTotal()).isEqualByComparingTo("200.00");
-        assertThat(afterPartial.positions().getFirst().dividendsBase()).isEqualByComparingTo("200.00");
+                ValuationFixtures.input(pf, List.of(buy, partialSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(evalDate)
+                        .build());
         assertThat(afterPartial.summary().taxPaid()).isEqualByComparingTo("41.65");
         assertThat(afterPartial.summary().netProfit()).isEqualByComparingTo("177.58");
 
@@ -1049,10 +1027,13 @@ class PortfolioValuationTest {
                 LocalDateTime.of(2026, 3, 1, 10, 0));
         fullSell.setSeriesName("COI0129");
         PortfolioValuationResponse afterFull = ValuationEngine.evaluate(
-                pf, List.of(buy, fullSell), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, evalDate);
+                ValuationFixtures.input(pf, List.of(buy, fullSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(evalDate)
+                        .build());
         assertThat(afterFull.positions()).isEmpty();
-        assertThat(afterFull.summary().dividendsTotal()).isEqualByComparingTo("200.00");
         assertThat(afterFull.summary().taxPaid()).isEqualByComparingTo("38.00");
         assertThat(afterFull.summary().netProfit()).isEqualByComparingTo("162.00");
     }
@@ -1063,15 +1044,11 @@ class PortfolioValuationTest {
         Map<Integer, Map<Integer, BigDecimal>> monthlyCpi = Map.of(
                 2025, Map.of(3, new BigDecimal("4.00"), 4, new BigDecimal("9.99")));
 
-        BondValuationEngine.LotValuation val = BondValuationEngine.evaluateLot(
-                purchase,
-                new BigDecimal("6.80"),
-                new BigDecimal("1.50"),
-                monthlyCpi,
-                new java.util.TreeMap<>(),
-                LocalDateTime.of(2026, 5, 1, 0, 0),
+        BondFamily.LotPricing val = BondFamily.priceLot(
+                ValuationFixtures.bondLot(purchase, new BigDecimal("6.80"), new BigDecimal("1.50"), 120),
                 "EDO0534",
-                120);
+                LocalDate.of(2026, 5, 1),
+                ValuationFixtures.rates(monthlyCpi, new TreeMap<>()));
 
         assertThat(val.rateUnavailable()).isFalse();
         assertThat(val.unitPriceNative()).isCloseTo(112.674, org.assertj.core.data.Offset.offset(0.01));
@@ -1087,8 +1064,11 @@ class PortfolioValuationTest {
 
         FakeMarketDataPort market = new FakeMarketDataPort().withQuote("AAPL", 100.0, 100.0, "PLN");
         PortfolioValuationResponse resp15 = ValuationEngine.evaluate(
-                pf, List.of(buy, div15), Map.of(us.getId(), us), market.getBatchQuotes(List.of("AAPL")),
-                Map.of(), null, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(pf, List.of(buy, div15))
+                        .instruments(Map.of(us.getId(), us))
+                        .quotes(market.getBatchQuotes(List.of("AAPL")))
+                        .now(NOW)
+                        .build());
 
         assertThat(resp15.summary().taxPaid()).isEqualByComparingTo("19.00");
         assertThat(resp15.summary().netProfit()).isEqualByComparingTo("81.00");
@@ -1097,12 +1077,45 @@ class PortfolioValuationTest {
         Transaction div30 = tx(pf, us.getId(), TransactionType.DIVIDEND, 1, 100.0, Currency.PLN, 1.0, 100.0, NOW.minusMonths(1));
         div30.setWithholdingTaxPct(new BigDecimal("30.00"));
         PortfolioValuationResponse resp30 = ValuationEngine.evaluate(
-                pf, List.of(buy, div30), Map.of(us.getId(), us), market.getBatchQuotes(List.of("AAPL")),
-                Map.of(), null, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(pf, List.of(buy, div30))
+                        .instruments(Map.of(us.getId(), us))
+                        .quotes(market.getBatchQuotes(List.of("AAPL")))
+                        .now(NOW)
+                        .build());
 
         assertThat(resp30.summary().taxPaid()).isEqualByComparingTo("30.00");
         assertThat(resp30.summary().netProfit()).isEqualByComparingTo("70.00");
         assertThat(resp30.positions().getFirst().profitBase()).isEqualByComparingTo("70.00");
+    }
+
+    @Test
+    void equityXirrDatesDisposalTaxOnLastSaleNotOnLaterDividend() {
+        Portfolio pf = portfolio(Currency.PLN);
+        Instrument stock = instrument("PKN.WA", "Orlen", InstrumentType.STOCK, Currency.PLN);
+        LocalDateTime buyDate = NOW.minusMonths(12);
+        LocalDateTime saleDate = NOW.minusMonths(6);
+        LocalDateTime dividendDate = NOW.minusMonths(2);
+        Transaction buy = tx(pf, stock.getId(), TransactionType.BUY, 10, 100.0, Currency.PLN, 1.0, 1000.0, buyDate);
+        Transaction sell = tx(pf, stock.getId(), TransactionType.SELL, 5, 120.0, Currency.PLN, 1.0, 600.0, saleDate);
+        Transaction dividend =
+                tx(pf, stock.getId(), TransactionType.DIVIDEND, 1, 50.0, Currency.PLN, 1.0, 50.0, dividendDate);
+
+        PortfolioValuationResponse response = ValuationEngine.evaluate(
+                ValuationFixtures.input(pf, List.of(buy, sell, dividend))
+                        .instruments(Map.of(stock.getId(), stock))
+                        .quotes(new FakeMarketDataPort().withQuote("PKN.WA", 100.0, 100.0, "PLN")
+                                .getBatchQuotes(List.of("PKN.WA")))
+                        .now(NOW)
+                        .build());
+
+        List<CashFlow> expectedFlows = List.of(
+                new CashFlow(-1000.0, buyDate),
+                new CashFlow(600.0, saleDate),
+                new CashFlow(50.0, dividendDate),
+                new CashFlow(-9.5, dividendDate),
+                new CashFlow(-19.0, saleDate));
+        BigDecimal expectedXirr = Rounding.ratioToPercent(Xirr.forHolding(expectedFlows, 500.0, NOW));
+        assertThat(response.positions().getFirst().xirrPct()).isEqualByComparingTo(expectedXirr);
     }
 
     @Test
@@ -1126,10 +1139,10 @@ class PortfolioValuationTest {
         sellBondGain.setSeriesName("EDO0135");
 
         PortfolioValuationResponse resp = ValuationEngine.evaluate(
-                pf,
-                List.of(buyStock, sellStockLoss, buyBond, sellBondGain),
-                Map.of(stock.getId(), stock, bond.getId(), bond),
-                Map.of(), Map.of(), null, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(pf, List.of(buyStock, sellStockLoss, buyBond, sellBondGain))
+                        .instruments(Map.of(stock.getId(), stock, bond.getId(), bond))
+                        .now(NOW)
+                        .build());
 
         assertThat(resp.summary().taxPaid()).isEqualByComparingTo("38.00");
     }

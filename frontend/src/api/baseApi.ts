@@ -55,7 +55,6 @@ export const baseApi = createApi({
     'Transactions',
     'Instruments',
     'AnnualReport',
-    'PortfolioStats',
     'Projection',
     'ExpenseStatus',
     'ExpenseStatements',

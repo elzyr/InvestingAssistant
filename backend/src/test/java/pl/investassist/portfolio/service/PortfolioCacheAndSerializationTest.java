@@ -41,10 +41,8 @@ import pl.investassist.marketdata.port.CurrencyDataPort;
 import pl.investassist.marketdata.port.MarketAnalyticsPort;
 import pl.investassist.marketdata.port.PriceDataPort;
 import pl.investassist.portfolio.repository.TransactionRepository;
-import pl.investassist.portfolio.valuation.AnnualReportEngine;
 import pl.investassist.portfolio.valuation.TaxMode;
 import pl.investassist.portfolio.valuation.Timeframe;
-import pl.investassist.portfolio.valuation.TimelineEngine;
 import pl.investassist.portfolio.valuation.ValuationEngine;
 
 import java.math.BigDecimal;
@@ -62,7 +60,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -155,18 +152,20 @@ class PortfolioCacheAndSerializationTest {
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
+        when(valueOps.increment(expectedKey))
                 .thenReturn(1L, 3L)
                 .thenThrow(new RuntimeException("Redis timeout"));
         when(valueOps.get(expectedKey)).thenReturn("3");
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
         service.evictPortfolio(portfolioId);
-        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("1"), eq("86400"));
+        verify(valueOps).increment(expectedKey);
+        verify(redisTemplate).expire(expectedKey, java.time.Duration.ofHours(24));
         assertThat(service.isCacheEnabled(portfolioId)).isTrue();
 
         service.evictPortfolio(portfolioId);
-        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("2"), eq("86400"));
+        verify(valueOps, times(2)).increment(expectedKey);
+        verify(redisTemplate, times(2)).expire(expectedKey, java.time.Duration.ofHours(24));
         assertThat(service.versionOf(portfolioId)).isEqualTo("3");
 
         service.evictPortfolio(portfolioId);
@@ -175,43 +174,41 @@ class PortfolioCacheAndSerializationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void portfolioCacheServiceVersionOfTakesMaxOfLocalAndExpiredRedisRemote() {
+    void portfolioCacheServiceVersionOfBypassesCacheOnRedisReadErrorAndRecoversOnEvict() {
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
-                .thenReturn(5L);
-        when(valueOps.get(expectedKey)).thenReturn("1");
+        when(valueOps.get(expectedKey))
+                .thenThrow(new RuntimeException("Redis read timeout"))
+                .thenReturn("2");
+        when(valueOps.increment(expectedKey)).thenReturn(2L);
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
+        assertThat(service.versionOf(portfolioId)).isEqualTo("0");
+        assertThat(service.isCacheEnabled(portfolioId)).isFalse();
+
         service.evictPortfolio(portfolioId);
-        assertThat(service.versionOf(portfolioId)).isEqualTo("5");
+        assertThat(service.isCacheEnabled(portfolioId)).isTrue();
+        assertThat(service.versionOf(portfolioId)).isEqualTo("2");
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void evictPortfolio_whenRedisFailsAndLaterResetsBelowLocal_maintainsMonotonicVersions() {
+    void portfolioCacheServiceBypassesWhenRedisIncrementReturnsNull() {
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
 
         UUID portfolioId = UUID.randomUUID();
         String expectedKey = CacheConfig.KEY_PREFIX + "portfolioVersion::" + portfolioId;
-        when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), any(), any()))
-                .thenThrow(new RuntimeException("Redis connection lost"))
-                .thenReturn(2L);
+        when(valueOps.increment(expectedKey)).thenReturn(null);
 
         PortfolioCacheService service = new PortfolioCacheService(redisTemplate);
         service.evictPortfolio(portfolioId);
-        assertThat(service.versionOf(portfolioId)).isEqualTo("1");
-
-        service.evictPortfolio(portfolioId);
-        verify(redisTemplate).execute(any(org.springframework.data.redis.core.script.RedisScript.class), eq(List.of(expectedKey)), eq("2"), eq("86400"));
-        when(valueOps.get(expectedKey)).thenReturn("2");
-        assertThat(service.versionOf(portfolioId)).isEqualTo("2");
+        assertThat(service.isCacheEnabled(portfolioId)).isFalse();
     }
 
     @Test
@@ -232,7 +229,9 @@ class PortfolioCacheAndSerializationTest {
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo,
+                new MarketSnapshotLoader(marketDataPort, marketDataPort, marketDataPort),
+                fixedClock, txManager);
 
         AnnualReportResponse futureReport = service.getAnnualReport(portfolio, 2027, TaxMode.NETTO);
         assertThat(futureReport.year()).isEqualTo(2027);
@@ -254,7 +253,9 @@ class PortfolioCacheAndSerializationTest {
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo,
+                new MarketSnapshotLoader(marketDataPort, marketDataPort, marketDataPort),
+                fixedClock, txManager);
 
         when(txRepo.findAllByPortfolioIdOrderByExecutedAtAsc(portfolio.getId())).thenReturn(List.of());
         var emptyVal = service.getValuation(portfolio, TaxMode.NETTO);
@@ -458,8 +459,8 @@ class PortfolioCacheAndSerializationTest {
             AnnualReportResponse degradedPriorReport =
                     analytics.getAnnualReport(portfolio, 2025, TaxMode.NETTO);
 
-            assertThat(degradedTimeline.isDegraded()).isTrue();
-            assertThat(degradedPriorReport.isDegraded()).isTrue();
+            assertThat(degradedTimeline.degraded()).isTrue();
+            assertThat(degradedPriorReport.degraded()).isTrue();
             verify(marketDataPort, times(1)).getBatchQuotes(anyCollection());
 
             TreeMap<LocalDate, BigDecimal> prices = new TreeMap<>(Map.of(
@@ -475,8 +476,8 @@ class PortfolioCacheAndSerializationTest {
             AnnualReportResponse recoveredPriorReport =
                     analytics.getAnnualReport(portfolio, 2025, TaxMode.NETTO);
 
-            assertThat(recoveredTimeline.isDegraded()).isFalse();
-            assertThat(recoveredPriorReport.isDegraded()).isFalse();
+            assertThat(recoveredTimeline.degraded()).isFalse();
+            assertThat(recoveredPriorReport.degraded()).isFalse();
             assertThat(recoveredPriorReport.ytdPortfolioValue()).isEqualByComparingTo("1799.48");
             verify(marketDataPort, times(4)).getBatchHistory(anyCollection(), any());
             verify(marketDataPort, times(2)).getBatchQuotes(anyCollection());
@@ -493,7 +494,9 @@ class PortfolioCacheAndSerializationTest {
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort, fixedClock, txManager);
+                txRepo, instRepo,
+                new MarketSnapshotLoader(marketDataPort, marketDataPort, marketDataPort),
+                fixedClock, txManager);
 
         Portfolio coiPortfolio = samplePortfolio(UUID.randomUUID());
         Instrument coi = sampleInstrument("PL_BOND", InstrumentType.BOND, Currency.PLN);
@@ -519,7 +522,6 @@ class PortfolioCacheAndSerializationTest {
         verify(marketDataPort, times(1)).getInflation();
         verify(marketDataPort, times(1)).getNbpReferenceRates();
         assertThat(coiValuation.isDegraded()).isFalse();
-        assertThat(coiValuation.summary().dividendsTotal()).isEqualByComparingTo("125.00");
         assertThat(coiValuation.summary().taxPaid()).isEqualByComparingTo("23.75");
         assertThat(coiValuation.summary().netProfit()).isEqualByComparingTo("101.25");
         assertThat(coiValuation.summary().xirrPct()).isNotNull().isPositive();
@@ -549,8 +551,6 @@ class PortfolioCacheAndSerializationTest {
         verify(marketDataPort, times(2)).getInflation();
         verify(marketDataPort, times(2)).getNbpReferenceRates();
         assertThat(rorValuation.isDegraded()).isFalse();
-        assertThat(rorValuation.summary().dividendsTotal())
-                .isCloseTo(new BigDecimal("8.07"), org.assertj.core.data.Offset.offset(new BigDecimal("0.02")));
         assertThat(rorValuation.summary().netProfit())
                 .isCloseTo(new BigDecimal("6.54"), org.assertj.core.data.Offset.offset(new BigDecimal("0.02")));
     }
@@ -594,7 +594,8 @@ class PortfolioCacheAndSerializationTest {
         when(marketDataPort.getNbpReferenceRates()).thenReturn(new TreeMap<>());
 
         PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                txRepo, instRepo, marketDataPort, marketDataPort, marketDataPort,
+                txRepo, instRepo,
+                new MarketSnapshotLoader(marketDataPort, marketDataPort, marketDataPort),
                 Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC), txManager);
 
         PortfolioValuationResponse valuation = service.getValuation(portfolio, TaxMode.NETTO);
@@ -612,7 +613,9 @@ class PortfolioCacheAndSerializationTest {
                 List.of("proxy"),
                 new ProjectionResponse.ProjectionSummaryDto(
                         new BigDecimal("1.10"), new BigDecimal("2.20"), new BigDecimal("3.30"),
-                        new BigDecimal("1.00"), null));
+                        new BigDecimal("1.00"), null),
+                new ProjectionResponse.ProjectionInputsDto(new BigDecimal("500"), 0.5, null),
+                null);
         List<InstrumentResponse> search = new ArrayList<>(List.of(
                 new InstrumentResponse(null, "SXR8.DE", "iShares", InstrumentType.ETF, Currency.EUR)));
 
@@ -645,24 +648,28 @@ class PortfolioCacheAndSerializationTest {
         assertThat(restored).as(cacheName).isExactlyInstanceOf(value.getClass()).isEqualTo(value);
     }
 
+    private static PortfolioAnalyticsService.ProjectionBasis basis(
+            Portfolio portfolio, String currency, List<ValuationEngine.EquityWeight> weights) {
+        return new PortfolioAnalyticsService.ProjectionBasis(
+                new PortfolioValuationResponse(portfolio.getId(), currency, TaxMode.NETTO, null, List.of()),
+                new ValuationEngine.ProjectionSeed(
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, weights,
+                        new ValuationEngine.BondComposition(BigDecimal.ZERO, BigDecimal.ZERO, null, null)),
+                null);
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void projectionReadsValuationThroughProxyAndSendsPortfolioBaseCurrency() {
         TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
-        PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
-        org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
-                mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(provider.getIfAvailable(any())).thenReturn(proxy);
+        PortfolioAnalyticsService analyticsProxy = mock(PortfolioAnalyticsService.class);
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
         portfolio.setBaseCurrency(Currency.EUR);
-        when(proxy.getValuation(portfolio, TaxMode.NETTO)).thenReturn(
-                new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
-                        portfolio.getId(), "EUR", TaxMode.NETTO, null, List.of(), null));
-        PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                mock(TransactionRepository.class), mock(InstrumentRepository.class),
-                marketDataPort, marketDataPort, marketDataPort,
-                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
-                mock(PlatformTransactionManager.class), provider);
+        when(analyticsProxy.getProjectionBasis(portfolio, TaxMode.NETTO)).thenReturn(basis(
+                portfolio, "EUR", List.of()));
+        PortfolioProjectionService service = new PortfolioProjectionService(
+                analyticsProxy, marketDataPort,
+                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC));
 
         service.getProjection(portfolio, mock(pl.investassist.portfolio.dto.request.ProjectionRequest.class,
                 invocation -> switch (invocation.getMethod().getName()) {
@@ -674,35 +681,23 @@ class PortfolioCacheAndSerializationTest {
                 ArgumentCaptor.forClass(MonteCarloRequest.class);
         verify(marketDataPort).runMonteCarlo(request.capture());
         assertThat(request.getValue().baseCurrency()).isEqualTo("EUR");
-        verify(proxy).getValuation(portfolio, TaxMode.NETTO);
+        verify(analyticsProxy).getProjectionBasis(portfolio, TaxMode.NETTO);
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void projectionCapsHoldingsAndWarnsAboutIt() {
         TestMarketDataPorts marketDataPort = mock(TestMarketDataPorts.class);
-        PortfolioAnalyticsService proxy = mock(PortfolioAnalyticsService.class);
-        org.springframework.beans.factory.ObjectProvider<PortfolioAnalyticsService> provider =
-                mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(provider.getIfAvailable(any())).thenReturn(proxy);
+        PortfolioAnalyticsService analyticsProxy = mock(PortfolioAnalyticsService.class);
         Portfolio portfolio = samplePortfolio(UUID.randomUUID());
-        var seed = mock(pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ProjectionSeedDto.class);
-        var weight = mock(
-                pl.investassist.portfolio.dto.response.PortfolioValuationResponse.EquityWeightDto.class);
-        when(weight.symbol()).thenReturn("S");
-        when(weight.valueBase()).thenReturn(new BigDecimal("100"));
-        when(weight.weightPct()).thenReturn(new BigDecimal("1.96"));
-        when(seed.equityWeights()).thenReturn(java.util.Collections.nCopies(51, weight));
-        when(proxy.getValuation(portfolio, TaxMode.NETTO)).thenReturn(
-                new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
-                        portfolio.getId(), "PLN", TaxMode.NETTO, null, List.of(), seed));
+        var weights = java.util.Collections.nCopies(51, new ValuationEngine.EquityWeight(
+                "S", null, null, "PLN", new BigDecimal("100"), new BigDecimal("1.96")));
+        when(analyticsProxy.getProjectionBasis(portfolio, TaxMode.NETTO)).thenReturn(basis(
+                portfolio, "PLN", weights));
         when(marketDataPort.runMonteCarlo(any())).thenReturn(
-                new pl.investassist.marketdata.dto.ProjectionResponse(List.of(), List.of(), null));
-        PortfolioAnalyticsService service = new PortfolioAnalyticsService(
-                mock(TransactionRepository.class), mock(InstrumentRepository.class),
-                marketDataPort, marketDataPort, marketDataPort,
-                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC),
-                mock(PlatformTransactionManager.class), provider);
+                new pl.investassist.marketdata.dto.ProjectionResponse(List.of(), List.of(), null, null, null));
+        PortfolioProjectionService service = new PortfolioProjectionService(
+                analyticsProxy, marketDataPort,
+                Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC));
 
         var projection = service.getProjection(portfolio, mock(
                 pl.investassist.portfolio.dto.request.ProjectionRequest.class,
@@ -725,7 +720,7 @@ class PortfolioCacheAndSerializationTest {
         when(position.isCpiUnavailable()).thenReturn(true);
 
         assertThat(new pl.investassist.portfolio.dto.response.PortfolioValuationResponse(
-                UUID.randomUUID(), "PLN", TaxMode.NETTO, null, List.of(position), null).isDegraded()).isTrue();
+                UUID.randomUUID(), "PLN", TaxMode.NETTO, null, List.of(position)).isDegraded()).isTrue();
     }
 
     @Configuration
@@ -755,7 +750,8 @@ class PortfolioCacheAndSerializationTest {
             Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T12:00:00Z"), ZoneOffset.UTC);
             return new PortfolioAnalyticsService(
                     transactionRepository, instrumentRepository,
-                    priceDataPort, currencyDataPort, marketAnalyticsPort, fixedClock, transactionManager);
+                    new MarketSnapshotLoader(priceDataPort, currencyDataPort, marketAnalyticsPort),
+                    fixedClock, transactionManager);
         }
     }
 

@@ -10,59 +10,130 @@ import java.util.TreeMap;
 
 public final class TaxPolicy {
 
-  public static final BigDecimal BELKA_RATE_BD = new BigDecimal("0.19");
+  public static final BigDecimal BELKA_RATE = new BigDecimal("0.19");
   private static final BigDecimal HALF = new BigDecimal("0.50");
-  private static final BigDecimal HUNDRED = new BigDecimal("100");
-
-  private TaxPolicy() {}
-
-  public static boolean shouldApplyTax(TaxMode taxMode) {
-    return taxMode == null || taxMode == TaxMode.NETTO;
-  }
-
-  public record CapitalDisposalEvent(LocalDateTime executedAt, BigDecimal profitBase, boolean bond) {
-    public CapitalDisposalEvent(LocalDateTime executedAt, BigDecimal profitBase) {
-      this(executedAt, profitBase, false);
-    }
-  }
-
-  public record Art30aPayoutEvent(
-      LocalDateTime executedAt, BigDecimal grossBase, BigDecimal withholdingTaxPct) {}
-
-  public record PortfolioTaxResult(
-      BigDecimal settledCapitalTax,
-      BigDecimal settledArt30aTax,
-      BigDecimal settledTax,
-      BigDecimal hypotheticalOpenTax,
-      BigDecimal totalTax,
-      List<MetricsCalculator.CashFlow> settledTaxFlows) {}
+  private static final int LOSS_CARRY_YEARS = 5;
 
   private static final class LossBucket {
-    final int year;
-    final BigDecimal originalLoss;
-    BigDecimal remainingLoss;
+    private final int year;
+    private final BigDecimal originalLoss;
+    private BigDecimal remainingLoss;
 
-    LossBucket(int year, BigDecimal originalLoss) {
+    private LossBucket(int year, BigDecimal originalLoss) {
       this.year = year;
       this.originalLoss = originalLoss;
       this.remainingLoss = originalLoss;
     }
   }
 
-  public static BigDecimal computeBelka(BigDecimal grossProfit, boolean skipTax) {
-    if (skipTax || grossProfit == null || grossProfit.compareTo(BigDecimal.ZERO) <= 0) {
-      return BigDecimal.ZERO;
+  private TaxPolicy() {}
+
+  record Disposal(LocalDateTime executedAt, BigDecimal profitBase, boolean bond) {}
+
+  record InterestPayout(LocalDateTime executedAt, BigDecimal grossBase, BigDecimal withholdingTaxPct) {}
+
+  record OpenGains(
+      BigDecimal grossValue, BigDecimal costBase, BigDecimal bondTaxableGain, BigDecimal bondNetGain) {}
+
+  record PortfolioTax(
+      BigDecimal settledCapitalTax,
+      BigDecimal settledArt30aTax,
+      BigDecimal settledTax,
+      BigDecimal hypotheticalOpenTax,
+      BigDecimal totalTax,
+      List<CashFlow> settledTaxFlows) {
+
+    static PortfolioTax none() {
+      return new PortfolioTax(
+          BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of());
     }
-    return grossProfit.multiply(BELKA_RATE_BD);
   }
 
-  public static BigDecimal computePositionOpenTax(
-      BigDecimal grossValue, BigDecimal costBase, boolean skipTax) {
-    if (skipTax || grossValue == null || grossValue.compareTo(BigDecimal.ZERO) <= 0) {
+  record PositionTax(
+      BigDecimal grossProfit,
+      BigDecimal openTax,
+      BigDecimal settledTax,
+      BigDecimal totalTax,
+      BigDecimal netProfit,
+      BigDecimal netValue) {}
+
+  static BigDecimal belka(BigDecimal grossProfit) {
+    if (grossProfit == null || grossProfit.signum() <= 0) {
       return BigDecimal.ZERO;
     }
-    BigDecimal unrealized = grossValue.subtract(costBase != null ? costBase : BigDecimal.ZERO);
-    return computeBelka(unrealized, false).min(grossValue);
+    return grossProfit.multiply(BELKA_RATE);
+  }
+
+  static BigDecimal belka(BigDecimal grossProfit, boolean taxApplies) {
+    return taxApplies ? belka(grossProfit) : BigDecimal.ZERO;
+  }
+
+  static BigDecimal positionOpenTax(BigDecimal grossValue, BigDecimal costBase, boolean taxApplies) {
+    if (!taxApplies || grossValue.signum() <= 0) {
+      return BigDecimal.ZERO;
+    }
+    return belka(grossValue.subtract(costBase)).min(grossValue);
+  }
+
+  static BigDecimal art30aTax(BigDecimal grossBase, BigDecimal withholdingTaxPct) {
+    if (grossBase == null || grossBase.signum() <= 0) {
+      return BigDecimal.ZERO;
+    }
+    return grossBase.multiply(BELKA_RATE.max(normalizeWhtRate(withholdingTaxPct)));
+  }
+
+  static PortfolioTax portfolioTax(
+      List<Disposal> disposals,
+      List<InterestPayout> payouts,
+      OpenGains openGains,
+      int liquidationYear) {
+    List<CashFlow> settledTaxFlows = new ArrayList<>();
+    BigDecimal art30aTax = bondDisposalTax(disposals, settledTaxFlows);
+
+    TreeMap<Integer, BigDecimal> capitalByYear = capitalProfitByYear(disposals, liquidationYear);
+    Map<Integer, LocalDateTime> latestDisposalByYear = latestDisposalByYear(disposals);
+    BigDecimal settledCapitalTax = BigDecimal.ZERO;
+    for (Map.Entry<Integer, BigDecimal> entry : capitalTaxByYear(capitalByYear).entrySet()) {
+      settledCapitalTax = settledCapitalTax.add(entry.getValue());
+      LocalDateTime taxDate = latestDisposalByYear.get(entry.getKey());
+      if (taxDate != null) {
+        settledTaxFlows.add(new CashFlow(-entry.getValue().doubleValue(), taxDate));
+      }
+    }
+
+    art30aTax = art30aTax.add(payoutTax(payouts, settledTaxFlows));
+    BigDecimal settledTax = settledCapitalTax.add(art30aTax);
+    BigDecimal openTax = hypotheticalOpenTax(openGains, capitalByYear, settledCapitalTax, liquidationYear);
+    return new PortfolioTax(
+        settledCapitalTax,
+        art30aTax,
+        settledTax,
+        openTax,
+        settledTax.add(openTax),
+        List.copyOf(settledTaxFlows));
+  }
+
+  static PositionTax positionTax(
+      BigDecimal valueBase,
+      BigDecimal investedBase,
+      BigDecimal realizedProfitBase,
+      BigDecimal dividendsBase,
+      BigDecimal explicitDividendTax,
+      boolean taxApplies) {
+    BigDecimal grossProfit = valueBase.subtract(investedBase).add(realizedProfitBase).add(dividendsBase);
+    BigDecimal openTax = positionOpenTax(valueBase, investedBase, taxApplies);
+    BigDecimal dividendTax = !taxApplies
+        ? BigDecimal.ZERO
+        : (explicitDividendTax != null ? explicitDividendTax : belka(dividendsBase));
+    BigDecimal settledTax = belka(realizedProfitBase, taxApplies).add(dividendTax);
+    BigDecimal totalTax = openTax.add(settledTax);
+    return new PositionTax(
+        grossProfit,
+        openTax,
+        settledTax,
+        totalTax,
+        grossProfit.subtract(totalTax),
+        valueBase.subtract(openTax).max(BigDecimal.ZERO));
   }
 
   private static BigDecimal normalizeWhtRate(BigDecimal withholdingTaxPct) {
@@ -70,109 +141,90 @@ public final class TaxPolicy {
       return BigDecimal.ZERO;
     }
     return withholdingTaxPct
-        .divide(HUNDRED, 6, RoundingMode.HALF_UP)
+        .divide(Rounding.HUNDRED, 6, RoundingMode.HALF_UP)
         .max(BigDecimal.ZERO)
         .min(BigDecimal.ONE);
   }
 
-  public static BigDecimal computeArt30aTotalTax(
-      BigDecimal grossBase, BigDecimal withholdingTaxPct, boolean skipTax) {
-    if (skipTax || grossBase == null || grossBase.compareTo(BigDecimal.ZERO) <= 0) {
-      return BigDecimal.ZERO;
-    }
-    BigDecimal effectiveRate = BELKA_RATE_BD.max(normalizeWhtRate(withholdingTaxPct));
-    return grossBase.multiply(effectiveRate);
-  }
-
-  public static PortfolioTaxResult computePortfolioTax(
-      List<CapitalDisposalEvent> disposals,
-      List<Art30aPayoutEvent> payouts,
-      BigDecimal openGrossTotal,
-      BigDecimal openCostTotal,
-      boolean skipTax) {
-    return computePortfolioTax(
-        disposals, payouts, openGrossTotal, openCostTotal, BigDecimal.ZERO, null, skipTax);
-  }
-
-  public static PortfolioTaxResult computePortfolioTax(
-      List<CapitalDisposalEvent> disposals,
-      List<Art30aPayoutEvent> payouts,
-      BigDecimal openGrossTotal,
-      BigDecimal openCostTotal,
-      BigDecimal openBondGain,
-      Integer liquidationYear,
-      boolean skipTax) {
-    if (skipTax) {
-      return new PortfolioTaxResult(
-          BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of());
-    }
-
-    TreeMap<Integer, BigDecimal> capitalByYear = new TreeMap<>();
-    TreeMap<Integer, LocalDateTime> latestDisposalByYear = new TreeMap<>();
-    List<MetricsCalculator.CashFlow> settledTaxFlows = new ArrayList<>();
-    BigDecimal settledArt30aTax = BigDecimal.ZERO;
-    if (disposals != null) {
-      for (CapitalDisposalEvent d : disposals) {
-        if (d.profitBase() == null) continue;
-        if (d.bond()) {
-          BigDecimal bondTax = computeBelka(d.profitBase(), false);
-          if (bondTax.compareTo(BigDecimal.ZERO) > 0) {
-            settledArt30aTax = settledArt30aTax.add(bondTax);
-            if (d.executedAt() != null) {
-              settledTaxFlows.add(new MetricsCalculator.CashFlow(-bondTax.doubleValue(), d.executedAt()));
-            }
-          }
-          continue;
-        }
-        int year = d.executedAt() != null ? d.executedAt().getYear() : 1970;
-        capitalByYear.merge(year, d.profitBase(), BigDecimal::add);
-        if (d.executedAt() != null) {
-          latestDisposalByYear.merge(year, d.executedAt(), (a, b) -> a.isAfter(b) ? a : b);
+  private static BigDecimal bondDisposalTax(List<Disposal> disposals, List<CashFlow> taxFlows) {
+    BigDecimal total = BigDecimal.ZERO;
+    for (Disposal disposal : disposals) {
+      if (!disposal.bond() || disposal.profitBase() == null) {
+        continue;
+      }
+      BigDecimal bondTax = belka(disposal.profitBase());
+      if (bondTax.signum() > 0) {
+        total = total.add(bondTax);
+        if (disposal.executedAt() != null) {
+          taxFlows.add(new CashFlow(-bondTax.doubleValue(), disposal.executedAt()));
         }
       }
     }
+    return total;
+  }
 
-    BigDecimal settledCapitalTax = BigDecimal.ZERO;
-    for (Map.Entry<Integer, BigDecimal> entry : capitalTaxByYear(capitalByYear).entrySet()) {
-      int year = entry.getKey();
-      BigDecimal yearCapitalTax = entry.getValue();
-      settledCapitalTax = settledCapitalTax.add(yearCapitalTax);
-      LocalDateTime taxDate = latestDisposalByYear.getOrDefault(year, LocalDateTime.of(year, 12, 31, 23, 59));
-      settledTaxFlows.add(new MetricsCalculator.CashFlow(-yearCapitalTax.doubleValue(), taxDate));
-    }
-
-    if (payouts != null) {
-      for (Art30aPayoutEvent p : payouts) {
-        BigDecimal payoutTax = computeArt30aTotalTax(p.grossBase(), p.withholdingTaxPct(), false);
-        settledArt30aTax = settledArt30aTax.add(payoutTax);
-        if (payoutTax.compareTo(BigDecimal.ZERO) > 0 && p.executedAt() != null) {
-          settledTaxFlows.add(new MetricsCalculator.CashFlow(-payoutTax.doubleValue(), p.executedAt()));
-        }
+  private static BigDecimal payoutTax(List<InterestPayout> payouts, List<CashFlow> taxFlows) {
+    BigDecimal total = BigDecimal.ZERO;
+    for (InterestPayout payout : payouts) {
+      BigDecimal payoutTax = art30aTax(payout.grossBase(), payout.withholdingTaxPct());
+      total = total.add(payoutTax);
+      if (payoutTax.signum() > 0 && payout.executedAt() != null) {
+        taxFlows.add(new CashFlow(-payoutTax.doubleValue(), payout.executedAt()));
       }
     }
+    return total;
+  }
 
-    BigDecimal settledTax = settledCapitalTax.add(settledArt30aTax);
-    BigDecimal safeGross = openGrossTotal != null ? openGrossTotal.max(BigDecimal.ZERO) : BigDecimal.ZERO;
-    BigDecimal safeCost = openCostTotal != null ? openCostTotal : BigDecimal.ZERO;
-    BigDecimal bondGain = openBondGain != null ? openBondGain : BigDecimal.ZERO;
-    BigDecimal capitalGain = safeGross.subtract(safeCost).subtract(bondGain).max(BigDecimal.ZERO);
+  private static TreeMap<Integer, BigDecimal> capitalProfitByYear(
+      List<Disposal> disposals, int liquidationYear) {
+    TreeMap<Integer, BigDecimal> byYear = new TreeMap<>();
+    for (Disposal disposal : disposals) {
+      if (disposal.bond() || disposal.profitBase() == null) {
+        continue;
+      }
+      int year = disposal.executedAt() != null ? disposal.executedAt().getYear() : liquidationYear;
+      byYear.merge(year, disposal.profitBase(), BigDecimal::add);
+    }
+    return byYear;
+  }
+
+  private static Map<Integer, LocalDateTime> latestDisposalByYear(List<Disposal> disposals) {
+    Map<Integer, LocalDateTime> byYear = new TreeMap<>();
+    for (Disposal disposal : disposals) {
+      if (!disposal.bond() && disposal.profitBase() != null && disposal.executedAt() != null) {
+        byYear.merge(
+            disposal.executedAt().getYear(),
+            disposal.executedAt(),
+            (first, second) -> first.isAfter(second) ? first : second);
+      }
+    }
+    return byYear;
+  }
+
+  private static BigDecimal hypotheticalOpenTax(
+      OpenGains openGains,
+      TreeMap<Integer, BigDecimal> capitalByYear,
+      BigDecimal settledCapitalTax,
+      int liquidationYear) {
+    BigDecimal grossValue = openGains.grossValue().max(BigDecimal.ZERO);
+    BigDecimal bondTaxableGain = openGains.bondTaxableGain().max(BigDecimal.ZERO);
+    BigDecimal capitalGain = grossValue
+        .subtract(openGains.costBase())
+        .subtract(openGains.bondNetGain())
+        .max(BigDecimal.ZERO);
     // Art. 30a bond interest cannot be offset by capital losses
-    BigDecimal hypotheticalOpenTax =
-        computeBelka(bondGain, false).add(computeBelka(capitalGain, false)).min(safeGross);
-    if (liquidationYear != null) {
+    BigDecimal openTax =
+        belka(bondTaxableGain).add(belka(capitalGain)).min(grossValue);
+    if (capitalGain.signum() > 0) {
       TreeMap<Integer, BigDecimal> liquidated = new TreeMap<>(capitalByYear);
       liquidated.merge(liquidationYear, capitalGain, BigDecimal::add);
-      BigDecimal extraTax =
-          capitalTaxByYear(liquidated).values().stream()
-              .reduce(BigDecimal.ZERO, BigDecimal::add)
-              .subtract(settledCapitalTax);
-      BigDecimal lossRelief = computeBelka(capitalGain, false).subtract(extraTax).max(BigDecimal.ZERO);
-      hypotheticalOpenTax = hypotheticalOpenTax.subtract(lossRelief).max(BigDecimal.ZERO);
+      BigDecimal extraTax = capitalTaxByYear(liquidated).values().stream()
+          .reduce(BigDecimal.ZERO, BigDecimal::add)
+          .subtract(settledCapitalTax);
+      BigDecimal lossRelief = belka(capitalGain).subtract(extraTax).max(BigDecimal.ZERO);
+      openTax = openTax.subtract(lossRelief).max(BigDecimal.ZERO);
     }
-    BigDecimal totalTax = settledTax.add(hypotheticalOpenTax);
-
-    return new PortfolioTaxResult(
-        settledCapitalTax, settledArt30aTax, settledTax, hypotheticalOpenTax, totalTax, List.copyOf(settledTaxFlows));
+    return openTax;
   }
 
   private static TreeMap<Integer, BigDecimal> capitalTaxByYear(TreeMap<Integer, BigDecimal> capitalByYear) {
@@ -181,73 +233,37 @@ public final class TaxPolicy {
     for (Map.Entry<Integer, BigDecimal> entry : capitalByYear.entrySet()) {
       int year = entry.getKey();
       BigDecimal netGain = entry.getValue();
-      int cmp = netGain.compareTo(BigDecimal.ZERO);
-      if (cmp < 0) {
+      if (netGain.signum() < 0) {
         losses.add(new LossBucket(year, netGain.abs()));
-      } else if (cmp > 0) {
-        BigDecimal remainingGain = netGain;
-        for (LossBucket bucket : losses) {
-          if (bucket.year >= year - 5
-              && bucket.year < year
-              && bucket.remainingLoss.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal maxAnnual = bucket.originalLoss.multiply(HALF);
-            BigDecimal available = bucket.remainingLoss.min(maxAnnual).min(remainingGain);
-            if (available.compareTo(BigDecimal.ZERO) > 0) {
-              bucket.remainingLoss = bucket.remainingLoss.subtract(available);
-              remainingGain = remainingGain.subtract(available);
-              if (remainingGain.compareTo(BigDecimal.ZERO) <= 0) {
-                break;
-              }
-            }
-          }
-        }
-        BigDecimal yearCapitalTax = computeBelka(remainingGain, false);
-        if (yearCapitalTax.compareTo(BigDecimal.ZERO) > 0) {
-          taxByYear.put(year, yearCapitalTax);
+      } else if (netGain.signum() > 0) {
+        BigDecimal yearTax = belka(offsetWithLosses(netGain, year, losses));
+        if (yearTax.signum() > 0) {
+          taxByYear.put(year, yearTax);
         }
       }
     }
     return taxByYear;
   }
 
-  public record PositionTaxBreakdown(
-      BigDecimal grossProfit,
-      BigDecimal openTax,
-      BigDecimal settledTax,
-      BigDecimal totalTax,
-      BigDecimal netProfit,
-      BigDecimal netValue) {}
-
-  public static PositionTaxBreakdown computePositionTax(
-      BigDecimal valueBase,
-      BigDecimal investedBase,
-      BigDecimal realizedProfitBase,
-      BigDecimal dividendsBase,
-      boolean taxExempt) {
-    return computePositionTax(valueBase, investedBase, realizedProfitBase, dividendsBase, null, taxExempt);
-  }
-
-  public static PositionTaxBreakdown computePositionTax(
-      BigDecimal valueBase,
-      BigDecimal investedBase,
-      BigDecimal realizedProfitBase,
-      BigDecimal dividendsBase,
-      BigDecimal explicitDividendTax,
-      boolean taxExempt) {
-    BigDecimal val = valueBase != null ? valueBase : BigDecimal.ZERO;
-    BigDecimal inv = investedBase != null ? investedBase : BigDecimal.ZERO;
-    BigDecimal real = realizedProfitBase != null ? realizedProfitBase : BigDecimal.ZERO;
-    BigDecimal divs = dividendsBase != null ? dividendsBase : BigDecimal.ZERO;
-    BigDecimal grossProfit = val.subtract(inv).add(real).add(divs);
-    BigDecimal openTax = computePositionOpenTax(val, inv, taxExempt);
-    BigDecimal divTax =
-        taxExempt
-            ? BigDecimal.ZERO
-            : (explicitDividendTax != null ? explicitDividendTax : computeBelka(divs, false));
-    BigDecimal settledTax = computeBelka(real, taxExempt).add(divTax);
-    BigDecimal totalTax = openTax.add(settledTax);
-    BigDecimal netProfit = grossProfit.subtract(totalTax);
-    BigDecimal netValue = val.subtract(openTax).max(BigDecimal.ZERO);
-    return new PositionTaxBreakdown(grossProfit, openTax, settledTax, totalTax, netProfit, netValue);
+  private static BigDecimal offsetWithLosses(BigDecimal gain, int year, List<LossBucket> losses) {
+    BigDecimal remainingGain = gain;
+    for (LossBucket bucket : losses) {
+      boolean usable = bucket.year >= year - LOSS_CARRY_YEARS
+          && bucket.year < year
+          && bucket.remainingLoss.signum() > 0;
+      if (!usable) {
+        continue;
+      }
+      BigDecimal maxAnnual = bucket.originalLoss.multiply(HALF);
+      BigDecimal available = bucket.remainingLoss.min(maxAnnual).min(remainingGain);
+      if (available.signum() > 0) {
+        bucket.remainingLoss = bucket.remainingLoss.subtract(available);
+        remainingGain = remainingGain.subtract(available);
+        if (remainingGain.signum() <= 0) {
+          break;
+        }
+      }
+    }
+    return remainingGain;
   }
 }

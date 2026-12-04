@@ -62,7 +62,7 @@ class PortfolioServiceTest {
     UUID userId = UUID.randomUUID();
     Portfolio p1 = buildPortfolio(UUID.randomUUID(), userId, "Core", Currency.PLN);
     Portfolio p2 = buildPortfolio(UUID.randomUUID(), userId, "Global", Currency.EUR);
-    when(portfolioRepository.findAllByUserId(userId)).thenReturn(List.of(p1, p2));
+    when(portfolioRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(List.of(p1, p2));
 
     List<PortfolioResponse> result = portfolioService.getAllPortfolios(userId);
 

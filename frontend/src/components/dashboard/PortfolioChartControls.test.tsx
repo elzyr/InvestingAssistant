@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { PortfolioStatsResponse } from '../../types/analytics.types.ts'
+import type { EtfStatsDto } from '../../types/valuation.types.ts'
 import { PortfolioChartControls } from './PortfolioChartControls.tsx'
 
-const stats = { weightedReturn: 0.0712, weightedTer: 0.002, weightedVolatility: 0.15 } as PortfolioStatsResponse
+const stats: EtfStatsDto = { returnPct: 7.12, terPct: 0.2, volatilityPct: 15 }
 
 function renderControls(overrides: Partial<React.ComponentProps<typeof PortfolioChartControls>> = {}) {
   const props: React.ComponentProps<typeof PortfolioChartControls> = {

@@ -6,7 +6,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { useDismissibleError } from '../hooks/useDismissibleError.ts';
 import { useLastValueFor } from '../hooks/useLastValueFor.ts';
 import { getApiErrorMessage } from '../api/baseApi.ts';
-import { useGetPortfolioStatsQuery, useGetProjectionQuery } from '../api/portfolioApi.ts';
+import { useGetProjectionQuery } from '../api/portfolioApi.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { CreatePortfolioModal } from '../components/portfolio/CreatePortfolioModal.tsx';
@@ -26,7 +26,6 @@ import {
   mapProjectionResponseToChartPoints,
 } from '../utils/projectionChartMapper.ts';
 import { roundOneDecimal } from '../utils/reportsFormatters.ts';
-import { computeAverageMonthlyDca } from '../utils/dcaDefaults.ts';
 import type {
   TaxMode,
   TimeframeOption,
@@ -67,7 +66,6 @@ export const DashboardPage = () => {
     portfolioId: string | null;
     value: number | null;
   } | null>(null);
-  const [nowTimestamp] = useState(() => Date.now());
 
   const {
     activePortfolioId,
@@ -88,42 +86,15 @@ export const DashboardPage = () => {
   const [activeFilter, setActiveFilter] = useState<AssetFilterType>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('value');
 
-  const equityStatsArg = useMemo(() => {
-    const equities = valuation?.projectionSeed?.equityWeights || [];
-    if (!activePortfolioId || equities.length === 0) return skipToken;
-    return {
-      portfolioId: activePortfolioId,
-      baseCurrency,
-      holdings: equities.map((ew) => ({ symbol: ew.symbol, weight: 0, value: ew.valueBase })),
-    };
-  }, [activePortfolioId, baseCurrency, valuation]);
-
-  const statsQuery = useGetPortfolioStatsQuery(equityStatsArg);
-  const empiricalStats = statsQuery.currentData ?? null;
-
-  const totalPortfolioCost = valuation?.summary?.totalInvested ?? 0;
-
-  const defaultDca = useMemo(
-    () => computeAverageMonthlyDca(transactions, totalPortfolioCost, nowTimestamp),
-    [transactions, totalPortfolioCost, nowTimestamp]
-  );
-
-  const monthlyDca =
+  const monthlyDcaOverride =
     userMonthlyDcaOverride && userMonthlyDcaOverride.portfolioId === activePortfolioId
       ? userMonthlyDcaOverride.value
-      : defaultDca;
+      : null;
 
-  const defaultDcaBondShare = useMemo(() => {
-    const seed = valuation?.projectionSeed;
-    if (!seed || seed.startTotalValue <= 0) return 0.5;
-    const share = seed.startBondValue / seed.startTotalValue;
-    return Math.min(1, Math.max(0, Number(share.toFixed(2))));
-  }, [valuation]);
-
-  const dcaBondShare =
+  const dcaBondShareOverride =
     userDcaBondShareOverride && userDcaBondShareOverride.portfolioId === activePortfolioId
       ? userDcaBondShareOverride.value
-      : defaultDcaBondShare;
+      : null;
 
   const targetGoal =
     targetGoalOverride && targetGoalOverride.portfolioId === activePortfolioId
@@ -142,8 +113,9 @@ export const DashboardPage = () => {
       portfolioId: activePortfolioId,
       request: {
         horizonYears,
-        monthlyDca,
-        dcaEquityShare: Number((1 - dcaBondShare).toFixed(4)),
+        monthlyDca: monthlyDcaOverride,
+        dcaEquityShare:
+          dcaBondShareOverride != null ? Number((1 - dcaBondShareOverride).toFixed(4)) : null,
         taxMode,
         realMode: inflationAdjustMode === 'REAL',
         bondRollover,
@@ -154,8 +126,8 @@ export const DashboardPage = () => {
   }, [
     activePortfolioId,
     projectionHorizon,
-    monthlyDca,
-    dcaBondShare,
+    monthlyDcaOverride,
+    dcaBondShareOverride,
     taxMode,
     inflationAdjustMode,
     bondRollover,
@@ -169,6 +141,12 @@ export const DashboardPage = () => {
       : (projectionRequest ?? skipToken)
   );
   const lastProjection = useLastValueFor(activePortfolioId, projectionQuery.currentData);
+  const projectionInputs = lastProjection?.inputs ?? null;
+  const empiricalStats = lastProjection?.etfStats ?? null;
+  const monthlyDca = monthlyDcaOverride ?? projectionInputs?.monthlyDca ?? 0;
+  const dcaBondShare =
+    dcaBondShareOverride ??
+    (projectionInputs ? Number((1 - projectionInputs.dcaEquityShare).toFixed(2)) : 0.5);
   const [projectionError, dismissProjectionError] = useDismissibleError(
     projectionQuery.isError ? getApiErrorMessage(projectionQuery.error, 'errors.generalError') : null,
     projectionQuery.error
@@ -199,12 +177,12 @@ export const DashboardPage = () => {
     const future = mapProjectionResponseToChartPoints(activeProjection, {
       locale: i18n.language,
       weightedTer:
-        empiricalStats?.weightedTer != null
-          ? Math.round(empiricalStats.weightedTer * 10000) / 100
+        empiricalStats?.terPct != null
+          ? Math.round(empiricalStats.terPct * 100) / 100
           : undefined,
       diversifiedVolatility:
-        empiricalStats?.weightedVolatility != null
-          ? roundOneDecimal(empiricalStats.weightedVolatility * 100)
+        empiricalStats?.volatilityPct != null
+          ? roundOneDecimal(empiricalStats.volatilityPct)
           : undefined,
     });
     return [...historicalPoints, ...future];
@@ -259,7 +237,6 @@ export const DashboardPage = () => {
         onRefresh={() => {
           refreshData();
           if (!projectionQuery.isUninitialized) void projectionQuery.refetch();
-          if (!statsQuery.isUninitialized) void statsQuery.refetch();
         }}
         onAddTransaction={() => {
           if (activePortfolioId) setIsModalOpen(true);
