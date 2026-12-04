@@ -17,10 +17,6 @@ public enum Timeframe {
     this.code = code;
   }
 
-  public static Timeframe orDefault(Timeframe timeframe) {
-    return timeframe != null ? timeframe : YTD;
-  }
-
   public static Timeframe fromParam(String raw) {
     if (raw == null || raw.isBlank()) {
       return YTD;

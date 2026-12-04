@@ -6,7 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,9 +22,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -28,6 +31,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import pl.investassist.common.enums.Currency;
 import pl.investassist.instrument.enums.InstrumentType;
+import pl.investassist.common.exception.AccessDeniedException;
 import pl.investassist.common.exception.ResourceNotFoundException;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.service.InstrumentService;
@@ -71,17 +75,38 @@ class TransactionServiceTest {
   private UUID instrumentId;
   private Portfolio portfolio;
 
+  private static TransactionService serviceWith(
+      TransactionRepository transactionRepository,
+      PortfolioRepository portfolioRepository,
+      PortfolioService portfolioService,
+      CurrencyDataPort currencyDataPort,
+      Clock clock,
+      InstrumentService instrumentService,
+      PortfolioCacheService portfolioCacheService,
+      PlatformTransactionManager transactionManager) {
+    return new TransactionService(
+        transactionRepository,
+        portfolioRepository,
+        portfolioService,
+        currencyDataPort,
+        instrumentService,
+        portfolioCacheService,
+        transactionManager,
+        clock);
+  }
+
   @BeforeEach
   void setUp() {
     lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
         .thenReturn(new SimpleTransactionStatus());
     lenient().doNothing().when(transactionManager).commit(any());
 
-    transactionService = new TransactionService(
+    transactionService = serviceWith(
         transactionRepository,
         portfolioRepository,
         portfolioService,
         currencyDataPort,
+        Clock.system(ZoneId.of("Europe/Warsaw")),
         instrumentService,
         portfolioCacheService,
         transactionManager);
@@ -103,7 +128,7 @@ class TransactionServiceTest {
     when(instrumentService.getInstrument(instrumentId))
         .thenThrow(new ResourceNotFoundException("Instrument not found with UUID: " + instrumentId));
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -137,7 +162,7 @@ class TransactionServiceTest {
       return tx;
     });
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -190,7 +215,7 @@ class TransactionServiceTest {
       return tx;
     });
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("100"),
@@ -224,7 +249,7 @@ class TransactionServiceTest {
       return tx;
     });
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -265,7 +290,7 @@ class TransactionServiceTest {
     });
 
     TransactionType dividendType = TransactionType.valueOf("DIVIDEND");
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         dividendType,
         new BigDecimal("10"),
@@ -309,10 +334,10 @@ class TransactionServiceTest {
     org.springframework.test.util.ReflectionTestUtils.setField(tx, "exchangeRateToBase", new BigDecimal("4.0000"));
 
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(eq(portfolioId), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(java.util.List.of(tx)));
+    when(transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(portfolioId))
+        .thenReturn(List.of(tx));
 
-    java.util.List<TransactionResponse> responses = transactionService.getTransactions(userId, portfolioId, null, null);
+    List<TransactionResponse> responses = transactionService.getTransactions(userId, portfolioId);
 
     assertThat(responses).hasSize(1);
     assertThat(responses.get(0)).extracting("exchangeRateToBase").isEqualTo(new BigDecimal("4.0000"));
@@ -326,11 +351,11 @@ class TransactionServiceTest {
     tx.setInstrumentId(instrumentId);
     tx.setSeriesName("EDO1034");
 
-    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     when(transactionRepository.findByIdAndPortfolioId(txId, portfolioId)).thenReturn(Optional.of(tx));
 
     transactionService.deleteTransaction(userId, portfolioId, txId);
 
+    verify(portfolioService, never()).validateAndGetPortfolioEntity(any(), any());
     verify(transactionRepository).delete(tx);
   }
 
@@ -356,7 +381,7 @@ class TransactionServiceTest {
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 
-    CreateTransactionRequest updateRequest = new CreateTransactionRequest(
+    CreateTransactionRequest updateRequest = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -387,7 +412,7 @@ class TransactionServiceTest {
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("100"),
@@ -428,7 +453,7 @@ class TransactionServiceTest {
         .thenReturn(new BigDecimal("4.2000"));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 
-    CreateTransactionRequest updateRequest = new CreateTransactionRequest(
+    CreateTransactionRequest updateRequest = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -452,19 +477,19 @@ class TransactionServiceTest {
   void createTransactionRequest_validationEnforcesBounds() {
     Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
-    CreateTransactionRequest negativeRate = new CreateTransactionRequest(
+    CreateTransactionRequest negativeRate = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 1, 1, 10, 0),
         "EDO1034", new BigDecimal("-1.0"), new BigDecimal("1.5"), 120, new BigDecimal("1000"));
     assertThat(validator.validate(negativeRate)).isNotEmpty();
 
-    CreateTransactionRequest negativeBaseAmount = new CreateTransactionRequest(
+    CreateTransactionRequest negativeBaseAmount = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 1, 1, 10, 0),
         "EDO1034", new BigDecimal("6.5"), new BigDecimal("1.5"), 120, new BigDecimal("-1000"));
     assertThat(validator.validate(negativeBaseAmount)).isNotEmpty();
 
-    CreateTransactionRequest negativeMargin = new CreateTransactionRequest(
+    CreateTransactionRequest negativeMargin = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 1, 1, 10, 0),
         "EDO1034", new BigDecimal("6.5"), new BigDecimal("-0.5"), 120, new BigDecimal("1000"));
@@ -485,7 +510,7 @@ class TransactionServiceTest {
   }
 
   @Test
-  void getTransactions_withPageAndSize_usesDatabasePageable() {
+  void getTransactions_returnsOrderedListFromRepository() {
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
 
     Transaction tx = new Transaction();
@@ -498,17 +523,12 @@ class TransactionServiceTest {
     tx.setCurrency(Currency.PLN);
     tx.setExecutedAt(LocalDateTime.now());
 
-    org.springframework.data.domain.Page<Transaction> paged =
-        new org.springframework.data.domain.PageImpl<>(java.util.List.of(tx));
+    when(transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(portfolioId))
+        .thenReturn(List.of(tx));
 
-    when(transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(
-        eq(portfolioId), any(Pageable.class)))
-        .thenReturn(paged);
-
-    java.util.List<TransactionResponse> result = transactionService.getTransactions(userId, portfolioId, 0, 10);
+    List<TransactionResponse> result = transactionService.getTransactions(userId, portfolioId);
     assertThat(result).hasSize(1);
-    verify(transactionRepository).findAllByPortfolioIdOrderByExecutedAtDesc(
-        eq(portfolioId), any(Pageable.class));
+    verify(transactionRepository).findAllByPortfolioIdOrderByExecutedAtDesc(portfolioId);
   }
 
   @Test
@@ -518,7 +538,7 @@ class TransactionServiceTest {
     when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.DIVIDEND,
         new BigDecimal("10"),
@@ -537,23 +557,12 @@ class TransactionServiceTest {
   }
 
   @Test
-  void getTransactions_whenInvalidPagination_throwsIllegalArgumentException() {
-    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-
-    assertThatThrownBy(() -> transactionService.getTransactions(userId, portfolioId, -1, 10))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> transactionService.getTransactions(userId, portfolioId, 0, 101))
-        .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
   void deleteTransaction_acquiresPortfolioLockBeforeLoadingTransaction() {
     UUID txId = UUID.randomUUID();
     Transaction tx = new Transaction();
     tx.setId(txId);
     tx.setInstrumentId(instrumentId);
 
-    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     when(transactionRepository.findByIdAndPortfolioId(txId, portfolioId)).thenReturn(Optional.of(tx));
 
     transactionService.deleteTransaction(userId, portfolioId, txId);
@@ -572,7 +581,7 @@ class TransactionServiceTest {
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 
-    CreateTransactionRequest request = new CreateTransactionRequest(
+    CreateTransactionRequest request = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -612,7 +621,7 @@ class TransactionServiceTest {
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(priorBuy));
 
-    CreateTransactionRequest sellTooMuch = new CreateTransactionRequest(
+    CreateTransactionRequest sellTooMuch = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("110"),
@@ -625,6 +634,47 @@ class TransactionServiceTest {
     assertThatThrownBy(() -> transactionService.createTransaction(userId, portfolioId, sellTooMuch))
         .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
     verify(transactionRepository, never()).save(any());
+  }
+
+  @Test
+  void deleteTransaction_whenGenericBondSymbolWithoutSeries_scopesBySeriesLikeLedger() {
+    InstrumentResponse instrument =
+        new InstrumentResponse(instrumentId, "PL_BOND", "Polish bonds", null, Currency.PLN);
+    UUID unseriesedBuyId = UUID.randomUUID();
+    Transaction seriesBuy =
+        bondLedgerTx(TransactionType.BUY, "LEGACY", "10", LocalDateTime.of(2025, 1, 10, 10, 0));
+    Transaction unseriesedBuy =
+        bondLedgerTx(TransactionType.BUY, null, "10", LocalDateTime.of(2025, 1, 11, 10, 0));
+    unseriesedBuy.setId(unseriesedBuyId);
+    Transaction unseriesedSell =
+        bondLedgerTx(TransactionType.SELL, null, "10", LocalDateTime.of(2025, 2, 10, 10, 0));
+
+    when(instrumentService.getInstrument(instrumentId)).thenReturn(instrument);
+    when(transactionRepository.findByIdAndPortfolioId(unseriesedBuyId, portfolioId))
+        .thenReturn(Optional.of(unseriesedBuy));
+    when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
+        .thenReturn(java.util.List.of(seriesBuy, unseriesedBuy, unseriesedSell));
+
+    assertThatThrownBy(() -> transactionService.deleteTransaction(userId, portfolioId, unseriesedBuyId))
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
+    verify(transactionRepository, never()).delete(any());
+  }
+
+  private Transaction bondLedgerTx(
+      TransactionType type, String series, String quantity, LocalDateTime executedAt) {
+    Transaction tx = new Transaction();
+    tx.setId(UUID.randomUUID());
+    tx.setPortfolio(portfolio);
+    tx.setInstrumentId(instrumentId);
+    tx.setTransactionType(type);
+    tx.setQuantity(new BigDecimal(quantity));
+    tx.setPrice(new BigDecimal("100"));
+    tx.setCommission(BigDecimal.ZERO);
+    tx.setCurrency(Currency.PLN);
+    tx.setBaseAmount(new BigDecimal(quantity).multiply(new BigDecimal("100")));
+    tx.setSeriesName(series);
+    tx.setExecutedAt(executedAt);
+    return tx;
   }
 
   @Test
@@ -654,7 +704,8 @@ class TransactionServiceTest {
     sellTx.setBaseAmount(new BigDecimal("480"));
     sellTx.setExecutedAt(LocalDateTime.of(2025, 2, 10, 10, 0));
 
-    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
+    when(instrumentService.getInstrument(instrumentId)).thenReturn(new InstrumentResponse(
+        instrumentId, "VUAA", "Vanguard S&P 500", InstrumentType.ETF, Currency.PLN));
     when(transactionRepository.findByIdAndPortfolioId(buyId, portfolioId)).thenReturn(Optional.of(buyTx));
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(buyTx, sellTx));
@@ -699,7 +750,7 @@ class TransactionServiceTest {
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(buyTx, sellTx));
 
-    CreateTransactionRequest reduceBuy = new CreateTransactionRequest(
+    CreateTransactionRequest reduceBuy = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -750,7 +801,7 @@ class TransactionServiceTest {
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(buyTx, sellTx));
 
-    CreateTransactionRequest increaseSell = new CreateTransactionRequest(
+    CreateTransactionRequest increaseSell = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("120"),
@@ -800,7 +851,7 @@ class TransactionServiceTest {
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(buyTx, sellTx));
 
-    CreateTransactionRequest moveBuyLater = new CreateTransactionRequest(
+    CreateTransactionRequest moveBuyLater = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100"),
@@ -828,8 +879,9 @@ class TransactionServiceTest {
     when(localTxManager.getTransaction(any()))
         .thenAnswer(inv -> new org.springframework.transaction.support.SimpleTransactionStatus());
 
-    TransactionService localService = new TransactionService(
-        localTxRepo, localPfRepo, localPfService, localMarketData, localInstService, localCacheService, localTxManager);
+    TransactionService localService = serviceWith(
+        localTxRepo, localPfRepo, localPfService, localMarketData, Clock.system(ZoneId.of("Europe/Warsaw")),
+        localInstService, localCacheService, localTxManager);
 
     UUID userId = UUID.randomUUID();
     UUID portfolioId = UUID.randomUUID();
@@ -870,7 +922,7 @@ class TransactionServiceTest {
       return t;
     });
 
-    CreateTransactionRequest sellWithoutSeries = new CreateTransactionRequest(
+    CreateTransactionRequest sellWithoutSeries = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("110"),
@@ -916,7 +968,7 @@ class TransactionServiceTest {
       return tx;
     });
 
-    CreateTransactionRequest createReq = new CreateTransactionRequest(
+    CreateTransactionRequest createReq = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("425.00"),
@@ -951,7 +1003,7 @@ class TransactionServiceTest {
     when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
         .thenReturn(java.util.List.of(existing));
 
-    CreateTransactionRequest updateReq = new CreateTransactionRequest(
+    CreateTransactionRequest updateReq = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("430.00"),
@@ -996,7 +1048,7 @@ class TransactionServiceTest {
       return tx;
     });
 
-    CreateTransactionRequest sellReq = new CreateTransactionRequest(
+    CreateTransactionRequest sellReq = txRequest(
         instrumentId,
         TransactionType.SELL,
         new BigDecimal("100.00"),
@@ -1011,7 +1063,7 @@ class TransactionServiceTest {
     assertThat(sellRes.exchangeRateToBase()).isEqualByComparingTo("1");
     assertThat(sellRes.baseAmount()).isEqualByComparingTo("95.00");
 
-    CreateTransactionRequest divReq = new CreateTransactionRequest(
+    CreateTransactionRequest divReq = txRequest(
         instrumentId,
         TransactionType.DIVIDEND,
         new BigDecimal("50.00"),
@@ -1069,7 +1121,7 @@ class TransactionServiceTest {
         .thenReturn(java.util.List.of(existingBuy, existingSell));
     when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
 
-    CreateTransactionRequest updateReq = new CreateTransactionRequest(
+    CreateTransactionRequest updateReq = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("150.00"),
@@ -1092,7 +1144,7 @@ class TransactionServiceTest {
     when(instrumentService.getInstrument(instrumentId)).thenReturn(bondInst);
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
 
-    CreateTransactionRequest unknownSeries = new CreateTransactionRequest(
+    CreateTransactionRequest unknownSeries = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 6, 1, 10, 0),
         "XYZ0130", new BigDecimal("6.0"), new BigDecimal("1.5"), 120, null);
@@ -1100,7 +1152,7 @@ class TransactionServiceTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("XYZ0130");
 
-    CreateTransactionRequest mismatchedTerm = new CreateTransactionRequest(
+    CreateTransactionRequest mismatchedTerm = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 6, 1, 10, 0),
         "EDO0635", new BigDecimal("6.0"), new BigDecimal("1.5"), 48, null);
@@ -1251,7 +1303,7 @@ class TransactionServiceTest {
     CreateTransactionRequest clearFeeReq = new CreateTransactionRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100.00"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.USD, LocalDateTime.of(2025, 1, 15, 10, 0),
-        null, null, null, null, null, null, null, null, BigDecimal.ZERO);
+        null, null, null, null, null, null, null, BigDecimal.ZERO);
     TransactionResponse cleared = transactionService.updateTransaction(userId, portfolioId, buyId, clearFeeReq);
     assertThat(cleared.fxFeePct()).isEqualByComparingTo("0.00");
     assertThat(cleared.baseAmount()).isEqualByComparingTo("4000.0000");
@@ -1259,7 +1311,7 @@ class TransactionServiceTest {
     CreateTransactionRequest applyFeeReq = new CreateTransactionRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100.00"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.USD, LocalDateTime.of(2025, 1, 15, 10, 0),
-        null, null, null, null, null, null, null, null, new BigDecimal("0.50"));
+        null, null, null, null, null, null, null, new BigDecimal("0.50"));
     TransactionResponse reapplied = transactionService.updateTransaction(userId, portfolioId, buyId, applyFeeReq);
     assertThat(reapplied.fxFeePct()).isEqualByComparingTo("0.50");
     assertThat(reapplied.baseAmount()).isEqualByComparingTo("4020.0000");
@@ -1287,7 +1339,7 @@ class TransactionServiceTest {
     CreateTransactionRequest sellFeeReq = new CreateTransactionRequest(
         instrumentId, TransactionType.SELL, new BigDecimal("100.00"), new BigDecimal("10"),
         BigDecimal.ZERO, Currency.USD, LocalDateTime.of(2025, 2, 15, 10, 0),
-        null, null, null, null, null, null, null, null, new BigDecimal("0.50"));
+        null, null, null, null, null, null, null, new BigDecimal("0.50"));
     TransactionResponse sellUpdated = transactionService.updateTransaction(userId, portfolioId, sellId, sellFeeReq);
     assertThat(sellUpdated.fxFeePct()).isEqualByComparingTo("0.50");
     assertThat(sellUpdated.baseAmount()).isEqualByComparingTo("3980.0000");
@@ -1302,7 +1354,7 @@ class TransactionServiceTest {
         .buildValidatorFactory()
         .getValidator();
 
-    CreateTransactionRequest warsawNoonToday = new CreateTransactionRequest(
+    CreateTransactionRequest warsawNoonToday = txRequest(
         instrumentId,
         TransactionType.BUY,
         new BigDecimal("100.00"),
@@ -1313,6 +1365,125 @@ class TransactionServiceTest {
         null, null, null, null, null);
 
     assertThat(utcMorningValidator.validate(warsawNoonToday)).isEmpty();
+  }
+
+  @Test
+  void deleteTransaction_whenPortfolioOwnedByAnotherUser_throwsAccessDeniedWithoutDeleting() {
+    UUID intruderId = UUID.randomUUID();
+    UUID txId = UUID.randomUUID();
+
+    assertThatThrownBy(() -> transactionService.deleteTransaction(intruderId, portfolioId, txId))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(transactionRepository, never()).findByIdAndPortfolioId(any(), any());
+    verify(transactionRepository, never()).delete(any());
+  }
+
+  @Test
+  void createTransaction_whenExecutedAtNull_resolvesFxForClockDate() {
+    Clock fixedClock = Clock.fixed(Instant.parse("2026-04-15T10:00:00Z"), ZoneOffset.UTC);
+    TransactionService clockedService = serviceWith(
+        transactionRepository, portfolioRepository, portfolioService,
+        currencyDataPort, fixedClock,
+        instrumentService, portfolioCacheService, transactionManager);
+    InstrumentResponse usdEtf = new InstrumentResponse(
+        instrumentId, "CSPX.L", "iShares", InstrumentType.ETF, Currency.USD);
+    when(instrumentService.getInstrument(instrumentId)).thenReturn(usdEtf);
+    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
+    when(currencyDataPort.getNbpTaxRate(Currency.USD, Currency.PLN, LocalDate.of(2026, 4, 15)))
+        .thenReturn(new BigDecimal("4.0000"));
+    when(transactionRepository.save(any(Transaction.class))).thenAnswer(i -> i.getArgument(0));
+
+    CreateTransactionRequest req = txRequest(
+        instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("2"),
+        BigDecimal.ZERO, Currency.USD, null, null, null, null, null, null);
+
+    TransactionResponse resp = clockedService.createTransaction(userId, portfolioId, req);
+    assertThat(resp.executedAt()).isEqualTo(LocalDateTime.of(2026, 4, 15, 10, 0));
+    verify(currencyDataPort).getNbpTaxRate(Currency.USD, Currency.PLN, LocalDate.of(2026, 4, 15));
+  }
+
+  @Test
+  void updateTransaction_whenValidationFails_doesNotMutateManagedEntity() {
+    UUID buyId = UUID.randomUUID();
+    Transaction buyTx = new Transaction();
+    buyTx.setId(buyId);
+    buyTx.setPortfolio(portfolio);
+    buyTx.setInstrumentId(instrumentId);
+    buyTx.setTransactionType(TransactionType.BUY);
+    buyTx.setQuantity(new BigDecimal("10"));
+    buyTx.setPrice(new BigDecimal("100"));
+    buyTx.setCommission(BigDecimal.ZERO);
+    buyTx.setCurrency(Currency.PLN);
+    buyTx.setBaseAmount(new BigDecimal("1000"));
+    buyTx.setExecutedAt(LocalDateTime.of(2025, 1, 10, 10, 0));
+
+    Transaction sellTx = new Transaction();
+    sellTx.setId(UUID.randomUUID());
+    sellTx.setPortfolio(portfolio);
+    sellTx.setInstrumentId(instrumentId);
+    sellTx.setTransactionType(TransactionType.SELL);
+    sellTx.setQuantity(new BigDecimal("8"));
+    sellTx.setPrice(new BigDecimal("120"));
+    sellTx.setCommission(BigDecimal.ZERO);
+    sellTx.setCurrency(Currency.PLN);
+    sellTx.setBaseAmount(new BigDecimal("960"));
+    sellTx.setExecutedAt(LocalDateTime.of(2025, 2, 10, 10, 0));
+
+    InstrumentResponse etf = new InstrumentResponse(
+        instrumentId, "VUAA", "Vanguard S&P 500", InstrumentType.ETF, Currency.PLN);
+    when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
+    when(instrumentService.getInstrument(instrumentId)).thenReturn(etf);
+    when(transactionRepository.findByIdAndPortfolioId(buyId, portfolioId)).thenReturn(Optional.of(buyTx));
+    when(transactionRepository.findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId))
+        .thenReturn(List.of(buyTx, sellTx));
+
+    CreateTransactionRequest invalidReduce = txRequest(
+        instrumentId, TransactionType.BUY, new BigDecimal("105"), new BigDecimal("5"),
+        BigDecimal.ZERO, Currency.PLN, LocalDateTime.of(2025, 1, 10, 10, 0),
+        null, null, null, null, null);
+
+    assertThatThrownBy(() -> transactionService.updateTransaction(userId, portfolioId, buyId, invalidReduce))
+        .isInstanceOf(pl.investassist.portfolio.exception.InsufficientPositionException.class);
+    assertThat(buyTx.getQuantity()).isEqualByComparingTo("10");
+    assertThat(buyTx.getPrice()).isEqualByComparingTo("100");
+  }
+
+  private static CreateTransactionRequest txRequest(
+      UUID instrumentId,
+      TransactionType transactionType,
+      BigDecimal price,
+      BigDecimal quantity,
+      BigDecimal commission,
+      Currency currency,
+      LocalDateTime executedAt,
+      String seriesName,
+      BigDecimal bondRate,
+      BigDecimal bondMargin,
+      Integer termMonths,
+      BigDecimal baseAmount) {
+    return txRequest(
+        instrumentId, transactionType, price, quantity, commission, currency,
+        executedAt, seriesName, bondRate, bondMargin, termMonths, baseAmount, null);
+  }
+
+  private static CreateTransactionRequest txRequest(
+      UUID instrumentId,
+      TransactionType transactionType,
+      BigDecimal price,
+      BigDecimal quantity,
+      BigDecimal commission,
+      Currency currency,
+      LocalDateTime executedAt,
+      String seriesName,
+      BigDecimal bondRate,
+      BigDecimal bondMargin,
+      Integer termMonths,
+      BigDecimal baseAmount,
+      BigDecimal exchangeRateToBase) {
+    return new CreateTransactionRequest(
+        instrumentId, transactionType, price, quantity, commission, currency,
+        executedAt, seriesName, bondRate, bondMargin, termMonths, baseAmount,
+        exchangeRateToBase, null, null);
   }
 
   @Test

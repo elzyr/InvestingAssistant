@@ -5,27 +5,21 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import java.util.function.Function;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import pl.investassist.common.enums.Currency;
-import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.common.exception.ResourceNotFoundException;
-import pl.investassist.common.util.PaginationUtils;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.service.InstrumentService;
 import pl.investassist.marketdata.port.CurrencyDataPort;
-import pl.investassist.portfolio.valuation.BondValuationEngine;
-import pl.investassist.portfolio.valuation.PortfolioLedger;
 import pl.investassist.portfolio.dto.request.CreateTransactionRequest;
 import pl.investassist.portfolio.dto.response.TransactionResponse;
 import pl.investassist.portfolio.entity.Portfolio;
@@ -33,9 +27,17 @@ import pl.investassist.portfolio.entity.Transaction;
 import pl.investassist.portfolio.enums.TransactionType;
 import pl.investassist.portfolio.repository.PortfolioRepository;
 import pl.investassist.portfolio.repository.TransactionRepository;
+import pl.investassist.portfolio.valuation.BondFamily;
+import pl.investassist.portfolio.valuation.Position;
+import pl.investassist.portfolio.valuation.TransactionAmounts;
 
 @Service
 public class TransactionService {
+
+  private record HoldingScope(UUID instrumentId, boolean bond, String series) {}
+
+  private record Financials(
+      BigDecimal exchangeRate, BigDecimal baseAmount, BigDecimal exchangeRateToBase) {}
 
   private final TransactionRepository transactionRepository;
   private final PortfolioRepository portfolioRepository;
@@ -45,26 +47,6 @@ public class TransactionService {
   private final PortfolioCacheService portfolioCacheService;
   private final TransactionTemplate transactionTemplate;
   private final Clock clock;
-
-  @Autowired
-  public TransactionService(
-      TransactionRepository transactionRepository,
-      PortfolioRepository portfolioRepository,
-      PortfolioService portfolioService,
-      CurrencyDataPort currencyDataPort,
-      InstrumentService instrumentService,
-      PortfolioCacheService portfolioCacheService,
-      PlatformTransactionManager transactionManager) {
-    this(
-        transactionRepository,
-        portfolioRepository,
-        portfolioService,
-        currencyDataPort,
-        instrumentService,
-        portfolioCacheService,
-        transactionManager,
-        Clock.system(ZoneId.of("Europe/Warsaw")));
-  }
 
   TransactionService(
       TransactionRepository transactionRepository,
@@ -82,192 +64,99 @@ public class TransactionService {
     this.instrumentService = instrumentService;
     this.portfolioCacheService = portfolioCacheService;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
-    this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    this.clock = clock;
   }
 
   public TransactionResponse createTransaction(
       UUID userId, UUID portfolioId, CreateTransactionRequest request) {
-
-    InstrumentResponse foundInstrument = instrumentService.getInstrument(request.instrumentId());
+    InstrumentResponse instrument = instrumentService.getInstrument(request.instrumentId());
     Portfolio portfolio = portfolioService.validateAndGetPortfolioEntity(userId, portfolioId);
     validateCommissionNotExceedingGross(request);
 
-    LocalDate txDate = request.executedAt() != null ? request.executedAt().toLocalDate() : null;
-    ResolvedFinancials financials = resolveFinancials(
-        foundInstrument, portfolio, request.transactionType(), request.currency(), request.price(),
-        request.quantity(), request.commission(), request.baseAmount(), request.exchangeRateToBase(),
-        request.instrumentToTxRate(), request.fxFeePct(), () -> txDate);
-    String normalizedSeries = BondValuationEngine.normalizeSeries(request.seriesName());
-    validateBondRequest(foundInstrument, normalizedSeries, request);
+    LocalDateTime executedAt =
+        request.executedAt() != null ? request.executedAt() : LocalDateTime.now(clock);
+    Financials financials =
+        resolveFinancials(instrument, portfolio, request, executedAt.toLocalDate());
+    String series = BondFamily.normalizeSeries(request.seriesName());
+    validateBondRequest(instrument, series, request);
 
     return executePortfolioWrite(portfolioId, lockedPortfolio -> {
-      LocalDateTime executedAt = request.executedAt() != null ? request.executedAt() : LocalDateTime.now(clock);
-      Transaction transaction = applyTransactionChanges(
-          new Transaction(), lockedPortfolio, request, financials, normalizedSeries, executedAt);
-
+      Transaction transaction =
+          copyRequestInto(new Transaction(), lockedPortfolio, request, financials, series);
+      transaction.setExecutedAt(executedAt);
       if (request.transactionType() == TransactionType.SELL) {
-        validateSeriesHoldings(
-            portfolioId, foundInstrument.id(), foundInstrument, normalizedSeries, null, transaction);
+        validateNewSell(portfolioId, instrument, transaction);
       }
-
-      Transaction savedTransaction = transactionRepository.save(transaction);
-      return TransactionResponse.from(savedTransaction);
+      return TransactionResponse.from(transactionRepository.save(transaction));
     });
   }
 
   public TransactionResponse updateTransaction(
       UUID userId, UUID portfolioId, UUID transactionId, CreateTransactionRequest request) {
-
     Portfolio portfolio = portfolioService.validateAndGetPortfolioEntity(userId, portfolioId);
-    InstrumentResponse foundInstrument = instrumentService.getInstrument(request.instrumentId());
+    InstrumentResponse instrument = instrumentService.getInstrument(request.instrumentId());
     validateCommissionNotExceedingGross(request);
 
-    Supplier<LocalDate> txDateSupplier = request.executedAt() != null
-        ? () -> request.executedAt().toLocalDate()
-        : new Supplier<>() {
-            private LocalDate cached;
-
-            @Override
-            public LocalDate get() {
-              if (cached == null) {
-                cached = transactionRepository.findByIdAndPortfolioId(transactionId, portfolioId)
-                    .map(Transaction::getExecutedAt)
-                    .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + transactionId))
-                    .toLocalDate();
-              }
-              return cached;
-            }
-          };
-    ResolvedFinancials financials = resolveFinancials(
-        foundInstrument, portfolio, request.transactionType(), request.currency(), request.price(),
-        request.quantity(), request.commission(), request.baseAmount(), request.exchangeRateToBase(),
-        request.instrumentToTxRate(), request.fxFeePct(), txDateSupplier);
-    String newSeries = BondValuationEngine.normalizeSeries(request.seriesName());
-    validateBondRequest(foundInstrument, newSeries, request);
+    LocalDate transactionDate = request.executedAt() != null
+        ? request.executedAt().toLocalDate()
+        : findTransaction(portfolioId, transactionId).getExecutedAt().toLocalDate();
+    Financials financials =
+        resolveFinancials(instrument, portfolio, request, transactionDate);
+    String series = BondFamily.normalizeSeries(request.seriesName());
+    validateBondRequest(instrument, series, request);
 
     return executePortfolioWrite(portfolioId, lockedPortfolio -> {
-      Transaction transaction = transactionRepository.findByIdAndPortfolioId(transactionId, portfolioId)
-          .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + transactionId));
-
-      UUID oldInstrumentId = transaction.getInstrumentId();
-      String oldSeries = BondValuationEngine.normalizeSeries(transaction.getSeriesName());
-      TransactionType oldType = transaction.getTransactionType();
-      boolean oldHasBondMetadata = BondValuationEngine.hasBondMetadata(transaction);
-
-      applyTransactionChanges(
-          transaction, lockedPortfolio, request, financials, newSeries, transaction.getExecutedAt());
-
-      boolean sameInstrument = oldInstrumentId.equals(request.instrumentId());
-      boolean sameInstrumentAndSeries;
-      if (!sameInstrument) {
-        sameInstrumentAndSeries = false;
-      } else {
-        InstrumentType sharedType = foundInstrument != null ? foundInstrument.type() : null;
-        String effectiveOldSeries = BondValuationEngine.isBond(sharedType, oldSeries, oldHasBondMetadata)
-            ? oldSeries
-            : null;
-        String effectiveNewSeries = BondValuationEngine.isBond(
-            sharedType, newSeries, BondValuationEngine.hasBondMetadata(transaction))
-            ? newSeries
-            : null;
-        sameInstrumentAndSeries = Objects.equals(effectiveOldSeries, effectiveNewSeries);
+      Transaction transaction = findTransaction(portfolioId, transactionId);
+      if (request.executedAt() == null
+          && !transaction.getExecutedAt().toLocalDate().equals(transactionDate)) {
+        throw new OptimisticLockingFailureException("Transaction timestamp was modified concurrently");
       }
+      LocalDateTime executedAt =
+          request.executedAt() != null ? request.executedAt() : transaction.getExecutedAt();
 
-      if (!sameInstrumentAndSeries && oldType == TransactionType.BUY) {
-        InstrumentResponse oldInstrument = oldInstrumentId.equals(request.instrumentId())
-            ? foundInstrument
-            : instrumentService.getInstrument(oldInstrumentId);
-        validateSeriesHoldings(portfolioId, oldInstrumentId, oldInstrument, oldSeries, transactionId, null);
-      }
-      if (request.transactionType() == TransactionType.SELL
-          || (sameInstrumentAndSeries && oldType == TransactionType.BUY)) {
-        validateSeriesHoldings(
-            portfolioId, request.instrumentId(), foundInstrument, newSeries, transactionId, transaction);
-      }
+      Transaction candidate =
+          copyRequestInto(new Transaction(), lockedPortfolio, request, financials, series);
+      candidate.setId(transaction.getId());
+      candidate.setExecutedAt(executedAt);
+      validateUpdate(portfolioId, transaction, candidate, instrument, request);
 
-      Transaction savedTransaction = transactionRepository.save(transaction);
-      return TransactionResponse.from(savedTransaction);
+      copyRequestInto(transaction, lockedPortfolio, request, financials, series);
+      transaction.setExecutedAt(executedAt);
+      return TransactionResponse.from(transactionRepository.save(transaction));
     });
   }
 
   public void deleteTransaction(UUID userId, UUID portfolioId, UUID transactionId) {
-    portfolioService.validateAndGetPortfolioEntity(userId, portfolioId);
-
     executePortfolioWrite(portfolioId, lockedPortfolio -> {
-      Transaction transaction = transactionRepository.findByIdAndPortfolioId(transactionId, portfolioId)
-          .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + transactionId));
-
-      if (transaction.getTransactionType() == TransactionType.BUY) {
-        String seriesName = BondValuationEngine.normalizeSeries(transaction.getSeriesName());
-        InstrumentResponse inst = instrumentService.getInstrument(transaction.getInstrumentId());
-        validateSeriesHoldings(
-            portfolioId, transaction.getInstrumentId(), inst, seriesName, transactionId, null);
-      }
-
+      PortfolioService.requireOwner(lockedPortfolio, userId);
+      Transaction transaction = findTransaction(portfolioId, transactionId);
+      validateDelete(portfolioId, transaction);
       transactionRepository.delete(transaction);
       return null;
     });
   }
 
   @Transactional(readOnly = true)
-  public List<TransactionResponse> getTransactions(UUID userId, UUID portfolioId, Integer page, Integer size) {
+  public List<TransactionResponse> getTransactions(UUID userId, UUID portfolioId) {
     portfolioService.validateAndGetPortfolioEntity(userId, portfolioId);
-    Pageable pageable = PaginationUtils.toPageable(page, size);
-    Page<Transaction> paged = transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(portfolioId, pageable);
-    return paged != null ? paged.getContent().stream().map(TransactionResponse::from).toList() : List.of();
+    return transactionRepository.findAllByPortfolioIdOrderByExecutedAtDesc(portfolioId).stream()
+        .map(TransactionResponse::from)
+        .toList();
   }
 
-  private <T> T executePortfolioWrite(
-      UUID portfolioId, java.util.function.Function<Portfolio, T> work) {
-    return transactionTemplate.execute(status -> {
-      Portfolio lockedPortfolio = lockPortfolio(portfolioId);
-      T result = work.apply(lockedPortfolio);
-      portfolioCacheService.evictPortfolioAfterCommit(portfolioId);
-      return result;
-    });
-  }
-
-  private void validateSeriesHoldings(
-      UUID portfolioId,
-      UUID instrumentId,
-      InstrumentResponse instrument,
-      String normalizedSeries,
-      UUID excludedTxId,
-      Transaction candidateTx) {
-    boolean isBond = isBondForValidation(instrument, normalizedSeries);
-    List<Transaction> existingGroup = transactionRepository
-        .findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, instrumentId);
-    List<Transaction> simulated = new java.util.ArrayList<>(existingGroup != null ? existingGroup.size() + 1 : 1);
-    if (existingGroup != null) {
-      for (Transaction existing : existingGroup) {
-        if (excludedTxId != null && excludedTxId.equals(existing.getId())) {
-          continue;
-        }
-        if (!isBond || Objects.equals(BondValuationEngine.normalizeSeries(existing.getSeriesName()), normalizedSeries)) {
-          simulated.add(existing);
-        }
-      }
-    }
-    if (candidateTx != null) {
-      simulated.add(candidateTx);
-    }
-    PortfolioLedger.replayPosition(simulated, true);
-  }
-
-  private static boolean isBondForValidation(InstrumentResponse inst, String normalizedSeries) {
-    return BondValuationEngine.isBond(
-        inst != null ? inst.type() : null, normalizedSeries, false);
+  private Transaction findTransaction(UUID portfolioId, UUID transactionId) {
+    return transactionRepository.findByIdAndPortfolioId(transactionId, portfolioId)
+        .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + transactionId));
   }
 
   private static void validateBondRequest(
-      InstrumentResponse instrument, String normalizedSeries, CreateTransactionRequest request) {
+      InstrumentResponse instrument, String series, CreateTransactionRequest request) {
     boolean hasMetadata =
         request.bondRate() != null || request.bondMargin() != null || request.termMonths() != null;
-    if (!BondValuationEngine.isBond(
-        instrument != null ? instrument.type() : null, normalizedSeries, hasMetadata)) {
+    if (!BondFamily.isBond(instrument.type(), instrument.symbol(), series, hasMetadata)) {
       return;
     }
-    BondValuationEngine.BondFamily family = BondValuationEngine.findBondFamily(normalizedSeries)
+    BondFamily family = BondFamily.find(series)
         .orElseThrow(() -> new IllegalArgumentException(
             "Unsupported or unknown treasury bond series: " + request.seriesName()));
     if (request.termMonths() != null && request.termMonths() != family.termMonths()) {
@@ -277,14 +166,13 @@ public class TransactionService {
     }
   }
 
-  private Transaction applyTransactionChanges(
+  private static Transaction copyRequestInto(
       Transaction target,
-      Portfolio lockedPortfolio,
+      Portfolio portfolio,
       CreateTransactionRequest request,
-      ResolvedFinancials financials,
-      String normalizedSeries,
-      LocalDateTime fallbackExecutedAt) {
-    target.setPortfolio(lockedPortfolio);
+      Financials financials,
+      String series) {
+    target.setPortfolio(portfolio);
     target.setInstrumentId(request.instrumentId());
     target.setTransactionType(request.transactionType());
     target.setQuantity(request.quantity());
@@ -292,15 +180,9 @@ public class TransactionService {
     target.setCommission(request.commission());
     target.setCurrency(request.currency());
     target.setExchangeRate(financials.exchangeRate());
-    target.setInstrumentToTxRate(financials.exchangeRate());
     target.setBaseAmount(financials.baseAmount());
     target.setExchangeRateToBase(financials.exchangeRateToBase());
-    if (request.executedAt() != null) {
-      target.setExecutedAt(request.executedAt());
-    } else if (target.getExecutedAt() == null) {
-      target.setExecutedAt(fallbackExecutedAt);
-    }
-    target.setSeriesName(normalizedSeries);
+    target.setSeriesName(series);
     target.setBondRate(request.bondRate());
     target.setBondMargin(request.bondMargin());
     target.setTermMonths(request.termMonths());
@@ -309,101 +191,158 @@ public class TransactionService {
     return target;
   }
 
-  private void validateCommissionNotExceedingGross(CreateTransactionRequest request) {
-    if (request.transactionType() == TransactionType.SELL || request.transactionType() == TransactionType.DIVIDEND) {
+  private static void validateCommissionNotExceedingGross(CreateTransactionRequest request) {
+    if (request.transactionType() == TransactionType.SELL
+        || request.transactionType() == TransactionType.DIVIDEND) {
       BigDecimal gross = request.price().multiply(request.quantity());
-      BigDecimal comm = request.commission() != null ? request.commission() : BigDecimal.ZERO;
-      if (comm.compareTo(gross) > 0) {
+      if (request.commission().compareTo(gross) > 0) {
         throw new IllegalArgumentException(
             "Commission cannot exceed gross amount on " + request.transactionType());
       }
     }
   }
 
-  private static boolean hasCustomRateInBaseCurrency(
-      Portfolio portfolio, Currency txCurrency, BigDecimal customExchangeRateToBase) {
-    return customExchangeRateToBase != null
-        && txCurrency != null
-        && portfolio != null
-        && txCurrency.equals(portfolio.getBaseCurrency());
+  private void validateNewSell(
+      UUID portfolioId, InstrumentResponse instrument, Transaction candidate) {
+    replay(portfolioId, scope(instrument, candidate), null, List.of(candidate));
   }
 
-  private Portfolio lockPortfolio(UUID portfolioId) {
-    return portfolioRepository.findByIdWithLock(portfolioId)
-        .orElseThrow(() -> new ResourceNotFoundException("Portfolio not found: " + portfolioId));
+  private void validateDelete(UUID portfolioId, Transaction transaction) {
+    if (transaction.getTransactionType() != TransactionType.BUY) {
+      return;
+    }
+    InstrumentResponse instrument = instrumentService.getInstrument(transaction.getInstrumentId());
+    replay(portfolioId, scope(instrument, transaction), transaction.getId(), List.of());
   }
 
-  private record ResolvedFinancials(
-      BigDecimal exchangeRate, BigDecimal baseAmount, BigDecimal exchangeRateToBase) {}
+  private void validateUpdate(
+      UUID portfolioId,
+      Transaction existing,
+      Transaction candidate,
+      InstrumentResponse instrument,
+      CreateTransactionRequest request) {
+    UUID oldInstrumentId = existing.getInstrumentId();
+    boolean samePosition = isSamePosition(existing, candidate, instrument);
 
-  private ResolvedFinancials resolveFinancials(
+    if (!samePosition && existing.getTransactionType() == TransactionType.BUY) {
+      InstrumentResponse oldInstrument = oldInstrumentId.equals(request.instrumentId())
+          ? instrument
+          : instrumentService.getInstrument(oldInstrumentId);
+      replay(portfolioId, scope(oldInstrument, existing), existing.getId(), List.of());
+    }
+    if (request.transactionType() == TransactionType.SELL
+        || (samePosition && existing.getTransactionType() == TransactionType.BUY)) {
+      replay(portfolioId, scope(instrument, candidate), existing.getId(), List.of(candidate));
+    }
+  }
+
+  private static boolean isSamePosition(
+      Transaction existing, Transaction candidate, InstrumentResponse instrument) {
+    if (!existing.getInstrumentId().equals(candidate.getInstrumentId())) {
+      return false;
+    }
+    HoldingScope existingScope = scope(instrument, existing);
+    HoldingScope candidateScope = scope(instrument, candidate);
+    return Objects.equals(
+        existingScope.bond() ? existingScope.series() : null,
+        candidateScope.bond() ? candidateScope.series() : null);
+  }
+
+  private static HoldingScope scope(InstrumentResponse instrument, Transaction transaction) {
+    String series = BondFamily.normalizeSeries(transaction.getSeriesName());
+    boolean bond = BondFamily.isBond(
+        instrument.type(), instrument.symbol(), series, BondFamily.hasBondMetadata(transaction));
+    return new HoldingScope(transaction.getInstrumentId(), bond, series);
+  }
+
+  private void replay(
+      UUID portfolioId, HoldingScope scope, UUID excludedTransactionId, List<Transaction> additions) {
+    List<Transaction> simulated = new ArrayList<>();
+    List<Transaction> existingTransactions = transactionRepository
+        .findAllByPortfolioIdAndInstrumentIdOrderByExecutedAtAsc(portfolioId, scope.instrumentId());
+    for (Transaction existing : existingTransactions) {
+      boolean excluded =
+          excludedTransactionId != null && excludedTransactionId.equals(existing.getId());
+      boolean sameSeries = !scope.bond()
+          || Objects.equals(BondFamily.normalizeSeries(existing.getSeriesName()), scope.series());
+      if (!excluded && sameSeries) {
+        simulated.add(existing);
+      }
+    }
+    simulated.addAll(additions);
+    Position.replayValidated(simulated);
+  }
+
+  private Financials resolveFinancials(
       InstrumentResponse instrument,
       Portfolio portfolio,
-      TransactionType txType,
-      Currency txCurrency,
-      BigDecimal price,
-      BigDecimal quantity,
-      BigDecimal commission,
-      BigDecimal customBaseAmount,
-      BigDecimal customExchangeRateToBase,
-      BigDecimal customInstrumentToTxRate,
-      BigDecimal fxFeePct,
-      Supplier<LocalDate> txDateSupplier) {
-
+      CreateTransactionRequest request,
+      LocalDate transactionDate) {
     Currency baseCurrency = portfolio.getBaseCurrency();
-    boolean crossCurrencyBuy = txType == TransactionType.BUY
+    Currency currency = request.currency();
+    BigDecimal customRateToBase = request.exchangeRateToBase();
+    boolean crossCurrencyBuy = request.transactionType() == TransactionType.BUY
         && instrument.currency() != null
-        && !instrument.currency().equals(txCurrency);
+        && !instrument.currency().equals(currency);
     boolean customInstrumentToBase = crossCurrencyBuy
-        && hasCustomRateInBaseCurrency(portfolio, txCurrency, customExchangeRateToBase);
+        && customRateToBase != null
+        && currency != null
+        && currency.equals(baseCurrency);
 
     BigDecimal exchangeRate = BigDecimal.ONE;
     if (crossCurrencyBuy) {
-      if (customInstrumentToTxRate != null) {
-        exchangeRate = customInstrumentToTxRate;
-      } else if (customInstrumentToBase) {
-        exchangeRate = customExchangeRateToBase;
-      } else {
-        exchangeRate = currencyDataPort.getExchangeRate(instrument.currency(), txCurrency, txDateSupplier.get());
-      }
+      exchangeRate = customInstrumentToBase
+          ? customRateToBase
+          : currencyDataPort.getExchangeRate(instrument.currency(), currency, transactionDate);
     }
-    if (exchangeRate.scale() > 8) {
-      exchangeRate = exchangeRate.setScale(8, RoundingMode.HALF_UP);
-    }
-
-    boolean sameAsBaseCurrency = txCurrency != null && baseCurrency != null && txCurrency.equals(baseCurrency);
-    BigDecimal exchangeRateToBase = (customInstrumentToBase || sameAsBaseCurrency) ? BigDecimal.ONE : customExchangeRateToBase;
+    boolean sameAsBaseCurrency = currency != null && currency.equals(baseCurrency);
+    BigDecimal exchangeRateToBase =
+        (customInstrumentToBase || sameAsBaseCurrency) ? BigDecimal.ONE : customRateToBase;
     if (exchangeRateToBase == null) {
-      LocalDate txDate = txDateSupplier.get();
-      exchangeRateToBase = txDate != null
-          ? currencyDataPort.getNbpTaxRate(txCurrency, baseCurrency, txDate)
-          : currencyDataPort.getExchangeRate(txCurrency, baseCurrency, null);
+      exchangeRateToBase = currencyDataPort.getNbpTaxRate(currency, baseCurrency, transactionDate);
     }
-    if (exchangeRateToBase.scale() > 8) {
-      exchangeRateToBase = exchangeRateToBase.setScale(8, RoundingMode.HALF_UP);
-    }
+    exchangeRate = limitScale(exchangeRate);
+    exchangeRateToBase = limitScale(exchangeRateToBase);
 
-    BigDecimal baseAmount = customBaseAmount;
+    BigDecimal baseAmount = request.baseAmount();
     if (baseAmount == null) {
-      BigDecimal netTotal = PortfolioLedger.computeNetTotal(txType, price, quantity, commission);
-      boolean sameUnitRate = txCurrency.equals(baseCurrency) && exchangeRateToBase.compareTo(BigDecimal.ONE) == 0;
+      BigDecimal netTotal = TransactionAmounts.netTotal(
+          request.transactionType(), request.price(), request.quantity(), request.commission());
+      boolean sameUnitRate =
+          currency.equals(baseCurrency) && exchangeRateToBase.compareTo(BigDecimal.ONE) == 0;
       BigDecimal baseBeforeFee = sameUnitRate ? netTotal : netTotal.multiply(exchangeRateToBase);
-      baseAmount = applyFxFee(txType, baseBeforeFee, fxFeePct, sameUnitRate);
+      baseAmount =
+          applyFxFee(request.transactionType(), baseBeforeFee, request.fxFeePct(), sameUnitRate);
     }
+    return new Financials(exchangeRate, baseAmount, exchangeRateToBase);
+  }
 
-    return new ResolvedFinancials(exchangeRate, baseAmount, exchangeRateToBase);
+  private static BigDecimal limitScale(BigDecimal rate) {
+    return rate.scale() > 8 ? rate.setScale(8, RoundingMode.HALF_UP) : rate;
   }
 
   private static BigDecimal applyFxFee(
-      TransactionType txType, BigDecimal baseBeforeFee, BigDecimal fxFeePct, boolean sameUnitRate) {
-    if (fxFeePct != null && fxFeePct.compareTo(BigDecimal.ZERO) > 0) {
+      TransactionType transactionType,
+      BigDecimal baseBeforeFee,
+      BigDecimal fxFeePct,
+      boolean sameUnitRate) {
+    if (fxFeePct != null && fxFeePct.signum() > 0) {
       BigDecimal feeFraction = fxFeePct.divide(new BigDecimal("100"), 8, RoundingMode.HALF_UP);
-      BigDecimal multiplier =
-          txType == TransactionType.BUY
-              ? BigDecimal.ONE.add(feeFraction)
-              : BigDecimal.ONE.subtract(feeFraction).max(BigDecimal.ZERO);
+      BigDecimal multiplier = transactionType == TransactionType.BUY
+          ? BigDecimal.ONE.add(feeFraction)
+          : BigDecimal.ONE.subtract(feeFraction).max(BigDecimal.ZERO);
       return baseBeforeFee.multiply(multiplier).setScale(4, RoundingMode.HALF_UP);
     }
     return sameUnitRate ? baseBeforeFee : baseBeforeFee.setScale(4, RoundingMode.HALF_UP);
+  }
+
+  private <T> T executePortfolioWrite(UUID portfolioId, Function<Portfolio, T> work) {
+    return transactionTemplate.execute(status -> {
+      Portfolio lockedPortfolio = portfolioRepository.findByIdWithLock(portfolioId)
+          .orElseThrow(() -> new ResourceNotFoundException("Portfolio not found: " + portfolioId));
+      T result = work.apply(lockedPortfolio);
+      portfolioCacheService.evictPortfolioAfterCommit(portfolioId);
+      return result;
+    });
   }
 }

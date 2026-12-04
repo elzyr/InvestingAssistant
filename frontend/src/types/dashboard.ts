@@ -1,4 +1,4 @@
-import type { PortfolioStatsResponse } from './analytics.types.ts';
+import type { EtfStatsDto } from './valuation.types.ts';
 
 export type AssetFilterType = 'ALL' | 'ETF' | 'BOND' | 'STOCK';
 export type SortOption = 'value' | 'profit' | 'share' | 'name' | 'xirr';
@@ -111,6 +111,6 @@ export interface ProjectionConfig {
   onInflationAdjustModeChange?: (mode: InflationAdjustMode) => void;
   targetGoal?: number | null;
   onTargetGoalChange?: (goal: number | null) => void;
-  empiricalStats?: PortfolioStatsResponse | null;
+  empiricalStats?: EtfStatsDto | null;
   proxyWarnings?: string[];
 }

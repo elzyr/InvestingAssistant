@@ -1,6 +1,17 @@
 package pl.investassist.portfolio.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -71,35 +82,8 @@ public class Transaction {
   @Column(name = "withholding_tax_pct", precision = 5, scale = 2)
   private BigDecimal withholdingTaxPct;
 
-  @Column(name = "instrument_to_tx_rate", precision = 18, scale = 8)
-  private BigDecimal instrumentToTxRate;
-
   @Column(name = "fx_fee_pct", precision = 5, scale = 2)
   private BigDecimal fxFeePct;
-
-  public BigDecimal getWithholdingTaxPct() {
-    return withholdingTaxPct;
-  }
-
-  public void setWithholdingTaxPct(BigDecimal withholdingTaxPct) {
-    this.withholdingTaxPct = withholdingTaxPct;
-  }
-
-  public BigDecimal getInstrumentToTxRate() {
-    return instrumentToTxRate;
-  }
-
-  public void setInstrumentToTxRate(BigDecimal instrumentToTxRate) {
-    this.instrumentToTxRate = instrumentToTxRate;
-  }
-
-  public BigDecimal getFxFeePct() {
-    return fxFeePct;
-  }
-
-  public void setFxFeePct(BigDecimal fxFeePct) {
-    this.fxFeePct = fxFeePct;
-  }
 
   public Transaction() {}
 
@@ -229,5 +213,21 @@ public class Transaction {
 
   public void setExchangeRateToBase(BigDecimal exchangeRateToBase) {
     this.exchangeRateToBase = exchangeRateToBase;
+  }
+
+  public BigDecimal getWithholdingTaxPct() {
+    return withholdingTaxPct;
+  }
+
+  public void setWithholdingTaxPct(BigDecimal withholdingTaxPct) {
+    this.withholdingTaxPct = withholdingTaxPct;
+  }
+
+  public BigDecimal getFxFeePct() {
+    return fxFeePct;
+  }
+
+  public void setFxFeePct(BigDecimal fxFeePct) {
+    this.fxFeePct = fxFeePct;
   }
 }

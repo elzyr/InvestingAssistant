@@ -27,7 +27,7 @@ public class PortfolioService {
 
   @Transactional(readOnly = true)
   public List<PortfolioResponse> getAllPortfolios(UUID userId) {
-    return portfolioRepository.findAllByUserId(userId).stream()
+    return portfolioRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).stream()
         .map(PortfolioResponse::from)
         .toList();
   }
@@ -39,9 +39,13 @@ public class PortfolioService {
             .findById(portfolioId)
             .orElseThrow(
                 () -> new ResourceNotFoundException("Portfolio not found: " + portfolioId));
-    if (!foundPortfolio.getUserId().equals(userId)) {
+    requireOwner(foundPortfolio, userId);
+    return foundPortfolio;
+  }
+
+  public static void requireOwner(Portfolio portfolio, UUID userId) {
+    if (!portfolio.getUserId().equals(userId)) {
       throw new AccessDeniedException("You do not have access to this portfolio");
     }
-    return foundPortfolio;
   }
 }

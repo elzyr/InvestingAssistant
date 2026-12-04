@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Settings2, Target, X } from 'lucide-react';
-import type { PortfolioStatsResponse } from '../../types/analytics.types.ts';
+import type { EtfStatsDto } from '../../types/valuation.types.ts';
 import { formatNumberWithSpaces, roundOneDecimal } from '../../utils/reportsFormatters.ts';
 
 const PRESET_CAGRS = [
@@ -26,7 +26,7 @@ interface PortfolioChartControlsProps {
   onExpectedEtfReturnChange: (val: number | null) => void;
   bondRollover: boolean;
   onBondRolloverChange: (val: boolean) => void;
-  empiricalStats?: PortfolioStatsResponse | null;
+  empiricalStats?: EtfStatsDto | null;
 }
 
 export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
@@ -68,8 +68,8 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
   }, [showAdvanced]);
 
   const empiricalRounded =
-    empiricalStats && empiricalStats.weightedReturn != null
-      ? roundOneDecimal(empiricalStats.weightedReturn * 100)
+    empiricalStats && empiricalStats.returnPct != null
+      ? roundOneDecimal(empiricalStats.returnPct)
       : null;
   const showCustomCagr =
     etfReturnOverride != null &&
@@ -187,12 +187,12 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
                   —
                 </option>
               )}
-              {empiricalStats && empiricalStats.weightedReturn != null && empiricalRounded != null && (
+              {empiricalStats && empiricalStats.returnPct != null && empiricalRounded != null && (
                 <option
                   value={EMPIRICAL_CAGR}
                   className="bg-zinc-900 text-zinc-200"
                 >
-                  {(empiricalStats.weightedReturn * 100).toFixed(1)}% ({t('chart.portfolioCagr')})
+                  {empiricalStats.returnPct.toFixed(1)}% ({t('chart.portfolioCagr')})
                 </option>
               )}
               {showCustomCagr && etfReturnOverride != null && (
@@ -213,13 +213,13 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
         {empiricalStats && (
           <div className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700/80 text-[10px] text-zinc-300 font-mono flex items-center gap-1.5 select-none">
             <span>ETF:</span>
-            {empiricalStats.weightedTer != null && (
-              <span className="text-zinc-400">TER {(empiricalStats.weightedTer * 100).toFixed(2)}%</span>
+            {empiricalStats.terPct != null && (
+              <span className="text-zinc-400">TER {empiricalStats.terPct.toFixed(2)}%</span>
             )}
-            {empiricalStats.weightedVolatility != null && (
+            {empiricalStats.volatilityPct != null && (
               <>
                 <span>·</span>
-                <span className="text-zinc-400">σ {(empiricalStats.weightedVolatility * 100).toFixed(1)}%</span>
+                <span className="text-zinc-400">σ {empiricalStats.volatilityPct.toFixed(1)}%</span>
               </>
             )}
           </div>
