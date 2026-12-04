@@ -56,10 +56,6 @@ export const baseApi = createApi({
     'Instruments',
     'AnnualReport',
     'Projection',
-    'ExpenseStatus',
-    'ExpenseStatements',
-    'ExpenseRules',
-    'ExpenseAnalytics',
   ],
   endpoints: () => ({}),
 });
