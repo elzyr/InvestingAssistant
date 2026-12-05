@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmModal } from './ConfirmModal.tsx'
 import { Modal } from './Modal.tsx'
 
+const cancel = (el: HTMLElement) => fireEvent(el, new Event('cancel', { cancelable: true }))
+
 describe('Modal', () => {
-  it('renders an accessible dialog and closes on Escape', async () => {
+  it('opens as a modal dialog and closes on cancel (Escape)', () => {
     const onClose = vi.fn()
     render(
       <Modal isOpen onClose={onClose} title="Edit">
@@ -13,50 +15,43 @@ describe('Modal', () => {
       </Modal>,
     )
 
-    expect(screen.getByRole('dialog', { name: 'Edit' })).toBeInTheDocument()
-    await userEvent.keyboard('{Escape}')
+    const dialog = screen.getByRole('dialog', { name: 'Edit' })
+    expect(dialog).toHaveAttribute('open')
+    cancel(dialog)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('traps focus inside the panel in both directions', async () => {
+  it('closes on backdrop click but not on panel click', async () => {
+    const onClose = vi.fn()
     render(
-      <Modal isOpen onClose={() => {}} title="Trap">
-        <button>First</button>
-        <button>Last</button>
+      <Modal isOpen onClose={onClose} title="Edit">
+        <p>body</p>
       </Modal>,
     )
-    const close = screen.getByRole('button', { name: 'Close' })
-    const last = screen.getByRole('button', { name: 'Last' })
 
-    last.focus()
-    await userEvent.tab()
-    expect(close).toHaveFocus()
-
-    await userEvent.tab({ shift: true })
-    expect(last).toHaveFocus()
+    await userEvent.click(screen.getByText('body'))
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('dialog'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the page scroll locked until the last stacked modal closes', () => {
-    document.body.style.overflow = 'auto'
-    const tree = (outerOpen: boolean, innerOpen: boolean) => (
+  it('restores focus to the previously focused element on close', () => {
+    const tree = (open: boolean) => (
       <>
-        <Modal isOpen={outerOpen} onClose={() => {}} title="Outer">
-          <p>outer</p>
-        </Modal>
-        <Modal isOpen={innerOpen} onClose={() => {}} title="Inner">
-          <p>inner</p>
+        <button>Opener</button>
+        <Modal isOpen={open} onClose={() => {}} title="Focus">
+          <p>body</p>
         </Modal>
       </>
     )
-    const { rerender } = render(tree(true, false))
-    rerender(tree(true, true))
+    const { rerender } = render(tree(false))
+    const opener = screen.getByRole('button', { name: 'Opener' })
+    opener.focus()
 
-    rerender(tree(false, true))
-    expect(document.body.style.overflow).toBe('hidden')
-
-    rerender(tree(false, false))
-    expect(document.body.style.overflow).toBe('auto')
-    document.body.style.overflow = ''
+    rerender(tree(true))
+    expect(opener).not.toHaveFocus()
+    rerender(tree(false))
+    expect(opener).toHaveFocus()
   })
 
   it('renders nothing when closed', () => {
@@ -97,7 +92,7 @@ describe('ConfirmModal', () => {
     const { rerender } = render(tree(false))
     rerender(tree(true))
 
-    await userEvent.keyboard('{Escape}')
+    cancel(screen.getByRole('dialog', { name: 'Confirm' }))
 
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onOuterClose).not.toHaveBeenCalled()

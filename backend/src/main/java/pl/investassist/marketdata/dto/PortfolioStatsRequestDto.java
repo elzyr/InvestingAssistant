@@ -10,7 +10,7 @@ import java.util.List;
 
 public record PortfolioStatsRequestDto(
     @NotNull @Size(max = 500) List<@NotNull @Valid Holding> holdings,
-    @Pattern(regexp = "^[A-Za-z]{3}$") String baseCurrency) {
+    @NotNull @Pattern(regexp = "^[A-Za-z]{3}$") String baseCurrency) {
 
   public static final String SYMBOL_REGEX = "^[A-Za-z0-9.\\-^=_]{1,20}$";
 

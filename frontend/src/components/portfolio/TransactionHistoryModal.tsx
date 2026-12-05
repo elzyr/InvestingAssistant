@@ -14,9 +14,13 @@ import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { getApiErrorMessage } from '../../api/baseApi.ts';
 import { useDeleteTransactionMutation } from '../../api/portfolioApi.ts';
+import { formatNumber } from '../../utils/format.ts';
 import { formatUtcDate } from '../../utils/domain/dates.ts';
 import type { TransactionResponse, TransactionType } from '../../types/portfolio.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
+import { Th, Thead } from '../common/Table.tsx';
+import { Input } from '../common/FormFields.tsx';
+import { Button } from '../common/Button.tsx';
 
 type HistoryFilterType = 'ALL' | TransactionType;
 
@@ -44,7 +48,104 @@ const TX_BADGE_CONFIG: Record<
   },
 };
 
-export interface TransactionHistoryModalProps {
+const FILTER_OPTIONS: { type: HistoryFilterType; labelKey: string; activeClass: string }[] = [
+  { type: 'ALL', labelKey: 'transactionHistory.filterAll', activeClass: 'bg-zinc-800 text-white font-semibold' },
+  ...(['BUY', 'SELL', 'DIVIDEND'] as TransactionType[]).map((type) => ({
+    type,
+    labelKey: TX_BADGE_CONFIG[type].labelKey,
+    activeClass: TX_BADGE_CONFIG[type].activeBtnClass,
+  })),
+];
+
+interface TransactionRowProps {
+  tx: TransactionResponse;
+  instrument?: InstrumentResponse;
+  baseCurrency: string;
+  language: string;
+  isDeleting: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+const TransactionRow: React.FC<TransactionRowProps> = ({
+  tx,
+  instrument,
+  baseCurrency,
+  language,
+  isDeleting,
+  onEdit,
+  onDelete,
+}) => {
+  const { t } = useTranslation();
+  const badge = TX_BADGE_CONFIG[tx.transactionType];
+  const BadgeIcon = badge.Icon;
+  const fxVal =
+    tx.exchangeRateToBase ||
+    (tx.baseAmount && tx.quantity * tx.price > 0
+      ? tx.baseAmount / (tx.quantity * tx.price)
+      : undefined);
+
+  return (
+    <tr className="hover:bg-zinc-800/40 transition">
+      <td className="py-2.5 px-3 whitespace-nowrap text-zinc-400">
+        {formatUtcDate(tx.executedAt, language)}
+      </td>
+      <td className="py-2.5 px-3 font-sans">
+        <span className="font-bold text-white block">{tx.seriesName || instrument?.symbol || 'UNKNOWN'}</span>
+        {instrument?.name && (
+          <span className="text-[11px] text-zinc-400 truncate block max-w-[200px]">
+            {instrument.name}
+          </span>
+        )}
+      </td>
+      <td className="py-2.5 px-3 whitespace-nowrap">
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badge.badgeClass}`}>
+          <BadgeIcon className="w-3 h-3" />
+          {t(badge.labelKey)}
+        </span>
+      </td>
+      <td className="py-2.5 px-3 text-right text-zinc-200">{tx.quantity}</td>
+      <td className="py-2.5 px-3 text-right text-zinc-200">
+        {tx.price.toFixed(2)} {tx.currency}
+      </td>
+      <td className="py-2.5 px-3 text-right text-zinc-400">
+        {tx.commission ? `${tx.commission.toFixed(2)} ${tx.currency}` : '—'}
+      </td>
+      <td className="py-2.5 px-3 text-right font-bold text-white">
+        {tx.baseAmount != null
+          ? `${formatNumber(tx.baseAmount, language, { maximumFractionDigits: 2 })} ${baseCurrency}`
+          : '—'}
+      </td>
+      <td className="py-2.5 px-3 text-right text-zinc-400">
+        {tx.currency !== baseCurrency && fxVal ? fxVal.toFixed(4) : '—'}
+      </td>
+      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+        <div className="flex items-center justify-center gap-1.5">
+          <Button
+            variant="icon"
+            onClick={onEdit}
+            title={t('transactionHistory.edit')}
+            aria-label={t('transactionHistory.edit')}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            variant="icon"
+            disabled={isDeleting}
+            onClick={onDelete}
+            className="hover:text-rose-400 hover:bg-rose-500/10"
+            title={t('common.delete')}
+            aria-label={t('common.delete')}
+          >
+            {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+};
+
+interface TransactionHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   portfolioId: string;
@@ -71,22 +172,13 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const filteredTransactions = useMemo(() => {
-    return [...transactions]
-      .sort((a, b) => new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime())
-      .filter((tx) => {
-        if (filterType !== 'ALL' && tx.transactionType !== filterType) {
-          return false;
-        }
-        if (!searchQuery.trim()) {
-          return true;
-        }
-        const query = searchQuery.toLowerCase().trim();
-        const inst = instruments[tx.instrumentId];
-        const symbol = inst?.symbol?.toLowerCase() || '';
-        const name = inst?.name?.toLowerCase() || '';
-        const series = tx.seriesName?.toLowerCase() || '';
-        return symbol.includes(query) || name.includes(query) || series.includes(query);
-      });
+    const query = searchQuery.toLowerCase().trim();
+    return transactions.filter((tx) => {
+      if (filterType !== 'ALL' && tx.transactionType !== filterType) return false;
+      if (!query) return true;
+      const inst = instruments[tx.instrumentId];
+      return [inst?.symbol, inst?.name, tx.seriesName].some((v) => v?.toLowerCase().includes(query));
+    });
   }, [transactions, filterType, searchQuery, instruments]);
 
   const handleDelete = async (txId: string) => {
@@ -95,7 +187,7 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
     try {
       await deleteTransaction({ portfolioId, transactionId: txId }).unwrap();
     } catch (err: unknown) {
-      setDeleteError(getApiErrorMessage(err, t('transactionHistory.deleteError')));
+      setDeleteError(getApiErrorMessage(err, t('errors.deleteTransaction')));
     } finally {
       setDeletingId(null);
     }
@@ -103,46 +195,34 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
 
   return (
     <>
-      <ErrorBanner error={deleteError} className="mx-6 mt-4 p-2.5 rounded bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300" />
+      <ErrorBanner error={deleteError} className="mx-6 mt-4" />
 
-      <div className="p-4 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 bg-[#0d0f17]">
+      <div className="p-4 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 bg-chrome">
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
+          <Input
+            variant="compact"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label={t('transactionHistory.searchPlaceholder')}
             placeholder={t('transactionHistory.searchPlaceholder')}
-            className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg pl-9 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
+            className="border-zinc-700/80 rounded-lg pl-9 py-1.5 text-zinc-200 placeholder-zinc-500 focus:border-emerald-500"
           />
         </div>
 
         <div className="flex items-center gap-1 bg-zinc-900 p-0.5 rounded-lg border border-zinc-800 text-xs">
-          <button
-            onClick={() => setFilterType('ALL')}
-            className={`px-3 py-1 rounded-md transition ${
-              filterType === 'ALL'
-                ? 'bg-zinc-800 text-white font-semibold'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {t('transactionHistory.filterAll')}
-          </button>
-          {(['BUY', 'SELL', 'DIVIDEND'] as TransactionType[]).map((type) => {
-            const cfg = TX_BADGE_CONFIG[type];
-            return (
-              <button
-                key={type}
-                onClick={() => setFilterType(type)}
-                className={`px-3 py-1 rounded-md transition ${
-                  filterType === type ? cfg.activeBtnClass : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {t(cfg.labelKey)}
-              </button>
-            );
-          })}
+          {FILTER_OPTIONS.map(({ type, labelKey, activeClass }) => (
+            <button
+              key={type}
+              onClick={() => setFilterType(type)}
+              className={`px-3 py-1 rounded-md transition ${
+                filterType === type ? activeClass : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -154,99 +234,35 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider bg-zinc-900/40">
-                  <th className="py-2.5 px-3">{t('transactionHistory.colDate')}</th>
-                  <th className="py-2.5 px-3">{t('transactionHistory.colAsset')}</th>
-                  <th className="py-2.5 px-3">{t('transactionHistory.colType')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('transactionHistory.colQuantity')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('transactionHistory.colPrice')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('transactionHistory.colCommission')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('transactionHistory.colTotalBase')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('transactionHistory.colExchangeRate')}</th>
-                  <th className="py-2.5 px-3 text-center">{t('transactionHistory.colActions')}</th>
+              <Thead className="bg-zinc-900/40">
+                <tr>
+                  <Th>{t('transactionHistory.colDate')}</Th>
+                  <Th>{t('transactionHistory.colAsset')}</Th>
+                  <Th>{t('transactionHistory.colType')}</Th>
+                  <Th align="right">{t('transactionHistory.colQuantity')}</Th>
+                  <Th align="right">{t('transactionHistory.colPrice')}</Th>
+                  <Th align="right">{t('transactionHistory.colCommission')}</Th>
+                  <Th align="right">{t('transactionHistory.colTotalBase')}</Th>
+                  <Th align="right">{t('transactionHistory.colExchangeRate')}</Th>
+                  <Th align="center">{t('transactionHistory.colActions')}</Th>
                 </tr>
-              </thead>
+              </Thead>
               <tbody className="divide-y divide-zinc-800/60 font-mono">
-                {filteredTransactions.map((tx) => {
-                  const inst = instruments[tx.instrumentId];
-                  const badge = TX_BADGE_CONFIG[tx.transactionType] || TX_BADGE_CONFIG.BUY;
-                  const BadgeIcon = badge.Icon;
-                  const isDeleting = deletingId === tx.id;
-                  const displaySymbol = tx.seriesName || inst?.symbol || 'UNKNOWN';
-                  const fxVal =
-                    tx.exchangeRateToBase ||
-                    (tx.baseAmount && tx.quantity * tx.price > 0
-                      ? tx.baseAmount / (tx.quantity * tx.price)
-                      : undefined);
-
-                  return (
-                    <tr key={tx.id} className="hover:bg-zinc-800/40 transition">
-                      <td className="py-2.5 px-3 whitespace-nowrap text-zinc-400">
-                        {formatUtcDate(tx.executedAt, i18n.language)}
-                      </td>
-                      <td className="py-2.5 px-3 font-sans">
-                        <span className="font-bold text-white block">{displaySymbol}</span>
-                        {inst?.name && (
-                          <span className="text-[11px] text-zinc-400 truncate block max-w-[200px]">
-                            {inst.name}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badge.badgeClass}`}
-                        >
-                          <BadgeIcon className="w-3 h-3" />
-                          {t(badge.labelKey)}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-zinc-200">{tx.quantity}</td>
-                      <td className="py-2.5 px-3 text-right text-zinc-200">
-                        {tx.price.toFixed(2)} {tx.currency}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-zinc-400">
-                        {tx.commission ? `${tx.commission.toFixed(2)} ${tx.currency}` : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-white">
-                        {tx.baseAmount != null
-                          ? `${tx.baseAmount.toLocaleString(i18n.language, { maximumFractionDigits: 2 })} ${baseCurrency}`
-                          : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-zinc-400">
-                        {tx.currency !== baseCurrency && fxVal ? fxVal.toFixed(4) : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => {
-                              onEditTransaction(tx);
-                              onClose();
-                            }}
-                            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
-                            title={t('transactionHistory.edit')}
-                            aria-label={t('transactionHistory.edit')}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            disabled={isDeleting}
-                            onClick={() => setPendingDeleteId(tx.id)}
-                            className="p-1 rounded text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition disabled:opacity-50"
-                            title={t('transactionHistory.delete')}
-                            aria-label={t('transactionHistory.delete')}
-                          >
-                            {isDeleting ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filteredTransactions.map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    instrument={instruments[tx.instrumentId]}
+                    baseCurrency={baseCurrency}
+                    language={i18n.language}
+                    isDeleting={deletingId === tx.id}
+                    onEdit={() => {
+                      onEditTransaction(tx);
+                      onClose();
+                    }}
+                    onDelete={() => setPendingDeleteId(tx.id)}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
@@ -284,15 +300,15 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
       isOpen={true}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
-      panelClassName="relative max-h-[90vh] bg-[#10121a] border border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-      headerClassName="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80 bg-[#141722] shrink-0"
+      panelClassName="relative max-h-[90vh] bg-panel border border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      headerClassName="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80 bg-card shrink-0"
       title={
         <h2 className="text-lg font-bold text-white tracking-tight">
           {t('transactionHistory.title')}
         </h2>
       }
       subtitle={`${t('transactionHistory.subtitle')} (${transactions.length})`}
-      closeTitle={t('transactionHistory.close')}
+      closeTitle={t('common.close')}
     >
       <TransactionHistoryContent
         onClose={onClose}

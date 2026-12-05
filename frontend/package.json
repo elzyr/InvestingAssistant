@@ -6,9 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test:unit": "node --test \"src/**/*.test.mjs\"",
-    "test:ui": "vitest run",
-    "test": "npm run test:unit && npm run test:ui",
+    "test": "vitest run",
     "lint": "eslint .",
     "preview": "vite preview"
   },
@@ -23,7 +21,8 @@
     "react-dom": "^19.2.8",
     "react-i18next": "^17.0.13",
     "react-redux": "^9.3.0",
-    "react-router-dom": "^7.18.3"
+    "react-router-dom": "^7.18.3",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

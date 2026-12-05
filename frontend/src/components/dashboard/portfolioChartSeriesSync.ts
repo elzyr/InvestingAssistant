@@ -1,12 +1,12 @@
 import { LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
 import type { TFunction } from 'i18next';
-import type { ChartMetricMode, ChartPoint } from '../../types/dashboard.ts';
+import type { ChartMetricMode, ChartPoint, ProfitContributor } from '../../types/dashboard.ts';
 import {
   formatNumberWithSpaces,
   formatSignedFixedPercent,
   formatSignedNumberWithSpaces,
   formatSignedPercentPoints,
-} from '../../utils/reportsFormatters.ts';
+} from '../../utils/format.ts';
 
 export const CONTRIBUTOR_COLORS = ['#f59e0b', '#38bdf8', '#a855f7', '#f43f5e', '#14b8a6', '#94a3b8'];
 
@@ -38,16 +38,26 @@ export function formatChartPrice(
   return formatSignedFixedPercent(val, 2);
 }
 
-function pickProjectionValue(
-  point: ProcessedChartPoint,
-  netValue: number | undefined,
-  returnValue: number | undefined,
+export function formatContributorAxisValue(
+  val: number,
   metricMode: ChartMetricMode,
-  showAttribution: boolean
-): number {
-  if (metricMode !== 'PLN') return returnValue ?? point.returnPct;
-  const val = netValue ?? point.valuation;
-  return showAttribution ? val - point.cost : val;
+  baseCurrency: string
+): string {
+  return metricMode === 'PLN'
+    ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
+    : formatSignedPercentPoints(val, 2);
+}
+
+export function formatContributorValue(
+  contributor: Pick<ProfitContributor, 'profit' | 'returnContributionPct'>,
+  metricMode: ChartMetricMode,
+  baseCurrency: string
+): string {
+  return formatContributorAxisValue(
+    metricMode === 'PLN' ? contributor.profit : contributor.returnContributionPct,
+    metricMode,
+    baseCurrency
+  );
 }
 
 export function splitHistoryAndProjection(
@@ -69,13 +79,7 @@ export function buildAreaSeriesData(
 ): SeriesPoint[] {
   return pastData.map((d) => ({
     time: d.utcTime,
-    value: showAttribution
-      ? metricMode === 'PLN'
-        ? d.profit
-        : d.returnPct
-      : metricMode === 'PLN'
-        ? d.valuation
-        : d.returnPct,
+    value: metricMode === 'PLN' ? (showAttribution ? d.profit : d.valuation) : d.returnPct,
   }));
 }
 
@@ -92,10 +96,16 @@ export function buildProjectionSeriesData(
     net: (d: ProcessedChartPoint) => number | undefined,
     ret: (d: ProcessedChartPoint) => number | undefined
   ): SeriesPoint[] =>
-    futureData.map((d) => ({
-      time: d.utcTime,
-      value: pickProjectionValue(d, net(d), ret(d), metricMode, showAttribution),
-    }));
+    futureData.map((d) => {
+      let value: number;
+      if (metricMode === 'PLN') {
+        value = net(d) ?? d.valuation;
+        if (showAttribution) value -= d.cost;
+      } else {
+        value = ret(d) ?? d.returnPct;
+      }
+      return { time: d.utcTime, value };
+    });
   return {
     median: build((d) => d.valuation, (d) => d.returnPct),
     p90: build((d) => d.netP90, (d) => d.returnP90),
@@ -125,9 +135,7 @@ export function syncContributorSeries(
       priceFormat: {
         type: 'custom',
         formatter: (val: number) =>
-          options.metricMode === 'PLN'
-            ? `${formatSignedNumberWithSpaces(val)} ${options.baseCurrency}`
-            : formatSignedPercentPoints(val, 2),
+          formatContributorAxisValue(val, options.metricMode, options.baseCurrency),
       },
     });
     series.setData(

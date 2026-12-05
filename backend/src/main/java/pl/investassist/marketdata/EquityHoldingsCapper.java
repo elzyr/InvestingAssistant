@@ -6,47 +6,39 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 import pl.investassist.marketdata.dto.PortfolioStatsRequestDto;
-import pl.investassist.marketdata.port.MarketDataPort.MonteCarloEquityHolding;
-import pl.investassist.marketdata.port.MarketDataPort.MonteCarloRequest;
+import pl.investassist.marketdata.model.MonteCarloEquityHolding;
+import pl.investassist.marketdata.model.MonteCarloRequest;
 
 public final class EquityHoldingsCapper {
 
-  // Limit enforced by the market-data service
   public static final int MAX_HOLDINGS = 50;
 
   private EquityHoldingsCapper() {}
 
-  // Smaller holdings are dropped and their value spread over the largest ones
   public static MonteCarloRequest cap(MonteCarloRequest request) {
     List<MonteCarloEquityHolding> holdings = request.equityHoldings();
     if (holdings == null || holdings.size() <= MAX_HOLDINGS) {
       return request;
     }
     List<MonteCarloEquityHolding> largest = holdings.stream()
-        .sorted(Comparator.comparing(MonteCarloEquityHolding::valueBase).reversed())
+        .sorted(Comparator.comparing((MonteCarloEquityHolding h) -> orZero(h.valueBase())).reversed())
         .limit(MAX_HOLDINGS)
         .toList();
-    BigDecimal valueScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::valueBase);
-    BigDecimal weightScale = scaleToTotal(holdings, largest, MonteCarloEquityHolding::weight);
+    BigDecimal valueScale = scaleToTotal(holdings, largest, h -> orZero(h.valueBase()));
+    BigDecimal weightScale = scaleToTotal(holdings, largest, h -> orZero(h.weight()));
     List<MonteCarloEquityHolding> scaled = largest.stream()
         .map(h -> new MonteCarloEquityHolding(
             h.symbol(),
             h.categoryCode(),
-            h.valueBase().multiply(valueScale).setScale(2, RoundingMode.HALF_UP),
-            h.weight().multiply(weightScale).setScale(6, RoundingMode.HALF_UP)))
+            orZero(h.valueBase()).multiply(valueScale).setScale(2, RoundingMode.HALF_UP),
+            orZero(h.weight()).multiply(weightScale).setScale(6, RoundingMode.HALF_UP)))
         .toList();
-    return new MonteCarloRequest(
-        request.horizonYears(), request.startDate(), scaled, request.bondSeed(),
-        request.startInvestedCapital(), request.monthlyDca(), request.dcaEquityShare(),
-        request.taxMode(), request.belkaTaxRate(), request.realMode(), request.bondRollover(),
-        request.cpiPct(), request.targetGoal(), request.etfReturnOverridePct(), request.seed(),
-        request.baseCurrency());
+    return request.withEquityHoldings(scaled);
   }
 
-  // The service renormalizes weights, so dropping the smallest positions is enough
   public static List<PortfolioStatsRequestDto.Holding> cap(
       List<PortfolioStatsRequestDto.Holding> holdings) {
-    if (holdings.size() <= MAX_HOLDINGS) {
+    if (holdings == null || holdings.size() <= MAX_HOLDINGS) {
       return holdings;
     }
     Comparator<PortfolioStatsRequestDto.Holding> bySize = Comparator

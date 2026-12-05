@@ -17,15 +17,6 @@ public final class PaginationUtils {
     return toPageable(resolvedPage, resolvedSize, MAX_INSTRUMENT_PAGE_SIZE);
   }
 
-  public static Pageable toPageable(Integer page, Integer size) {
-    if (page == null && size == null) {
-      return Pageable.unpaged();
-    }
-    int resolvedPage = page != null ? page : 0;
-    int resolvedSize = size != null ? size : DEFAULT_PAGE_SIZE;
-    return toPageable(resolvedPage, resolvedSize, MAX_PAGE_SIZE);
-  }
-
   private static Pageable toPageable(int resolvedPage, int resolvedSize, int maxPageSize) {
     if (resolvedPage < 0) {
       throw new IllegalArgumentException("Page index must not be less than 0");

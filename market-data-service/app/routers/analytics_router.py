@@ -1,7 +1,7 @@
-from typing import Any, List, Optional, Dict
-from fastapi import APIRouter, Query
+from typing import Annotated, Any, Dict, List, Optional
+from fastapi import APIRouter
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field
 from app.services.analytics_service import AnalyticsService
 from app.services.inflation_service import InflationService
 from app.services.market_utils import CURRENCY_PATTERN, SYMBOL_PATTERN, normalize_symbol
@@ -9,26 +9,30 @@ from app.services.monte_carlo_service import run_monte_carlo
 
 router = APIRouter(prefix="/api/market", tags=["Market"])
 
+
+def _normalize_symbol(val: Any) -> str:
+    if not isinstance(val, str):
+        raise ValueError("Symbol must be a string")
+    return normalize_symbol(val)
+
+
+def _normalize_currency(val: Any) -> Any:
+    return val.strip().upper() if isinstance(val, str) else val
+
+
+SymbolStr = Annotated[str, BeforeValidator(_normalize_symbol), Field(pattern=SYMBOL_PATTERN, max_length=20)]
+CurrencyStr = Annotated[str, BeforeValidator(_normalize_currency), Field(pattern=CURRENCY_PATTERN)]
+
+
 class HoldingItem(BaseModel):
-    symbol: str = Field(..., pattern=SYMBOL_PATTERN, max_length=20)
+    symbol: SymbolStr
     weight: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
     value: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
 
-    @field_validator("symbol", mode="before")
-    @classmethod
-    def validate_and_normalize_symbol(cls, val: Any) -> str:
-        if not isinstance(val, str):
-            raise ValueError("Symbol must be a string")
-        return normalize_symbol(val)
 
 class PortfolioStatsRequest(BaseModel):
     holdings: List[HoldingItem] = Field(..., max_length=50)
-    baseCurrency: str = Field("PLN", pattern=CURRENCY_PATTERN)
-
-    @field_validator("baseCurrency", mode="before")
-    @classmethod
-    def normalize_base_currency(cls, val: Any) -> Any:
-        return val.strip().upper() if isinstance(val, str) else val
+    baseCurrency: CurrencyStr = "PLN"
 
 class InstrumentMetricItem(BaseModel):
     symbol: str
@@ -63,23 +67,11 @@ def get_inflation():
     return InflationService.get_cpi()
 
 
-@router.get("/inflation/monthly")
-def get_monthly_inflation(year: Optional[int] = Query(None, ge=2000, le=2100)):
-    return InflationService.get_monthly_cpi(year)
-
-
 class MonteCarloEquityHolding(BaseModel):
-    symbol: str = Field(..., pattern=SYMBOL_PATTERN, max_length=20)
+    symbol: SymbolStr
     categoryCode: Optional[str] = None
     valueBase: float = Field(0.0, ge=0.0, allow_inf_nan=False)
     weight: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
-
-    @field_validator("symbol", mode="before")
-    @classmethod
-    def validate_and_normalize_symbol(cls, val: Any) -> str:
-        if not isinstance(val, str):
-            raise ValueError("Symbol must be a string")
-        return normalize_symbol(val)
 
 
 class MonteCarloBondSeed(BaseModel):
@@ -107,12 +99,7 @@ class MonteCarloRequest(BaseModel):
     targetGoal: Optional[float] = Field(None, gt=0.0, allow_inf_nan=False)
     etfReturnOverridePct: Optional[float] = Field(None, ge=-50.0, le=100.0, allow_inf_nan=False)
     seed: Optional[int] = Field(42, ge=0)
-    baseCurrency: str = Field("PLN", pattern=CURRENCY_PATTERN)
-
-    @field_validator("baseCurrency", mode="before")
-    @classmethod
-    def normalize_base_currency(cls, val: Any) -> Any:
-        return val.strip().upper() if isinstance(val, str) else val
+    baseCurrency: CurrencyStr = "PLN"
 
 
 @router.post("/analytics/monte-carlo")

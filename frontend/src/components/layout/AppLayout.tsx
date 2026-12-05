@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppSelector, useAppDispatch } from '../../store/store.ts';
@@ -6,12 +6,27 @@ import { logoutThunk } from '../../store/thunks/auth.thunk.ts';
 import {
   LayoutDashboard,
   CalendarDays,
-  Receipt,
   LogOut,
   Menu,
   X,
   Globe,
 } from 'lucide-react';
+import { Button } from '../common/Button.tsx';
+
+const BrandLogo: React.FC<{ compact?: boolean }> = ({ compact }) => (
+  <div className={`flex items-center ${compact ? 'gap-2' : 'gap-2.5'}`}>
+    <div
+      className={`${
+        compact ? 'w-6 h-6' : 'w-7 h-7'
+      } rounded bg-zinc-100 text-zinc-950 font-bold text-xs flex items-center justify-center`}
+    >
+      IA
+    </div>
+    <span className="font-semibold text-sm text-zinc-200 tracking-tight">
+      InvestingAssistant
+    </span>
+  </div>
+);
 
 export const AppLayout: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -19,10 +34,6 @@ export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const user = useAppSelector((state) => state.auth.user);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.lang = i18n.language;
-  }, [i18n.language]);
 
   const handleLogout = async () => {
     await dispatch(logoutThunk());
@@ -37,7 +48,6 @@ export const AppLayout: React.FC = () => {
   const navItems = [
     { to: '/', label: t('nav.overview'), icon: LayoutDashboard },
     { to: '/reports', label: t('nav.reports'), icon: CalendarDays },
-    { to: '/expenses', label: t('nav.expenses'), icon: Receipt },
   ];
 
   const renderLanguageButton = () => (
@@ -74,18 +84,11 @@ export const AppLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col md:flex-row antialiased">
-      <aside className="w-60 border-r border-zinc-800/80 bg-[#0c0d12] p-4 flex flex-col justify-between hidden md:flex shrink-0">
+    <div className="min-h-screen bg-canvas text-zinc-100 flex flex-col md:flex-row antialiased">
+      <aside className="w-60 border-r border-zinc-800/80 bg-chrome p-4 flex flex-col justify-between hidden md:flex shrink-0">
         <div className="space-y-6">
           <div className="flex items-center justify-between px-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded bg-zinc-100 text-zinc-950 font-bold text-xs flex items-center justify-center">
-                IA
-              </div>
-              <span className="font-semibold text-sm text-zinc-200 tracking-tight">
-                InvestingAssistant
-              </span>
-            </div>
+            <BrandLogo />
             {renderLanguageButton()}
           </div>
 
@@ -102,41 +105,36 @@ export const AppLayout: React.FC = () => {
                 {t('nav.base')}: {user?.baseCurrency || 'PLN'}
               </p>
             </div>
-            <button
+            <Button
+              variant="icon"
               onClick={handleLogout}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-zinc-900/80 transition cursor-pointer"
+              className="p-1.5 rounded-lg hover:text-rose-400 hover:bg-zinc-900/80"
               title={t('common.logout')}
             >
               <LogOut className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
       </aside>
 
-      <header className="md:hidden border-b border-zinc-800/80 bg-[#0c0d12] p-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded bg-zinc-100 text-zinc-950 font-bold text-xs flex items-center justify-center">
-            IA
-          </div>
-          <span className="font-semibold text-sm text-zinc-200 tracking-tight">
-            InvestingAssistant
-          </span>
-        </div>
+      <header className="md:hidden border-b border-zinc-800/80 bg-chrome p-4 flex items-center justify-between">
+        <BrandLogo compact />
         <div className="flex items-center gap-2">
           {renderLanguageButton()}
-          <button
+          <Button
+            variant="icon"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={t('common.menu')}
             aria-expanded={mobileMenuOpen}
-            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition"
+            className="rounded-lg hover:text-zinc-200 hover:bg-zinc-900"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          </Button>
         </div>
       </header>
 
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-zinc-800/80 bg-[#0c0d12] p-4 space-y-3">
+        <div className="md:hidden border-b border-zinc-800/80 bg-chrome p-4 space-y-3">
           {renderNavLinks(() => setMobileMenuOpen(false))}
           <div className="border-t border-zinc-800/80 pt-3 flex items-center justify-between">
             <span className="text-xs text-zinc-400">
@@ -153,7 +151,7 @@ export const AppLayout: React.FC = () => {
         </div>
       )}
 
-      <main className="flex-1 flex flex-col min-w-0 bg-[#0a0a0e] overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 bg-canvas overflow-y-auto">
         <Outlet />
       </main>
     </div>

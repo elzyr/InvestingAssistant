@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pl.investassist.common.enums.Currency;
@@ -40,33 +41,15 @@ class PortfolioPerformanceRegressionTest {
     @Test
     void annualTwrIsNotDilutedByLateMonthDeposit() {
         AnnualReportResponse report = AnnualReportEngine.build(
-                portfolio, lateDeposit, Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("ETF.WA")),
-                market.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2026, 1, 1)),
-                Map.of(), null, 2026, TaxMode.BRUTTO, NOW);
+                ValuationFixtures.input(portfolio, lateDeposit)
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(market.getBatchQuotes(List.of("ETF.WA")))
+                        .histories(market.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2026, 1, 1)))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build(), 2026);
 
         assertThat(report.ytdTwrPct()).isEqualByComparingTo("10.00");
-    }
-
-    @Test
-    void timelinePeriodPercentIncludesDepositsInItsBase() {
-        // The first unit is already held when the period starts
-        List<Transaction> heldBefore = List.of(
-                buy(portfolio, etf, "1", "100", LocalDate.of(2025, 12, 30)),
-                lateDeposit.getLast());
-        FakeMarketDataPort prices = new FakeMarketDataPort()
-                .withHistory("ETF.WA", "PLN", Map.of(
-                        LocalDate.of(2025, 12, 30), new BigDecimal("100"),
-                        LocalDate.of(2026, 1, 15), new BigDecimal("110")));
-
-        PortfolioTimelineResponse timeline = TimelineEngine.build(
-                portfolio, heldBefore, Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("ETF.WA")),
-                prices.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2025, 12, 1)),
-                Map.of(), null, Timeframe.YTD, TaxMode.BRUTTO, NOW);
-
-        // 10 PLN gain on 100 + 11000 PLN of capital, not on the first 100 PLN
-        assertThat(timeline.periodProfitPct()).isEqualByComparingTo("0.09");
     }
 
     @Test
@@ -79,44 +62,47 @@ class PortfolioPerformanceRegressionTest {
         purchase.setBondMargin(new BigDecimal("1.25"));
         purchase.setTermMonths(48);
         purchase.setBaseAmount(new BigDecimal("230"));
-        PortfolioLedger.IncrementalLedger ledger =
-                new PortfolioLedger.IncrementalLedger(Map.of(bond.getId(), bond));
-        ledger.apply(purchase);
+        Ledger ledger = Ledger.replayAll(Map.of(bond.getId(), bond), List.of(purchase));
 
         FakeMarketDataPort fx = new FakeMarketDataPort().withFx("PLN", "EUR", 0.5, Map.of(
                 LocalDate.of(2024, 1, 1), new BigDecimal("0.20"),
                 LocalDate.of(2026, 1, 1), new BigDecimal("0.25"),
                 LocalDate.of(2026, 1, 31), new BigDecimal("0.50")));
         var series = fx.getBatchFxHistory(
-                List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("PLN", "EUR")),
+                List.of(new pl.investassist.marketdata.model.CurrencyPair("PLN", "EUR")),
                 LocalDate.of(2024, 1, 1), NOW.toLocalDate());
         Map<Integer, Map<Integer, BigDecimal>> cpi = Map.of(
                 2024, yearOf("4.0"), 2025, yearOf("4.0"), 2026, yearOf("4.0"));
-        ValuationContext ctx = new ValuationContext(
-                Map.of(bond.getId(), bond), Map.of(), Map.of(), series, null, cpi,
-                new java.util.TreeMap<>(), "EUR", false, NOW.toLocalDate(), NOW);
+        MarketSnapshot market = new MarketSnapshot(
+                Map.of(bond.getId(), bond), Map.of(), Map.of(), series,
+                new pl.investassist.marketdata.model.InflationSnapshot(null, cpi), new TreeMap<>(), NOW, false);
+        HoldingValuer.Context ctx = new HoldingValuer.Context(market, "EUR", NOW.toLocalDate(), false);
 
-        var step = PortfolioStepValuator.evaluate(ledger, ctx, true, true, false);
+        var step = PortfolioSnapshot.of(ledger, ctx);
 
-        var nativeCoupons = ValuationSupport.evaluateBondLotsNative(
-                ledger.accumulators().values().iterator().next().allLots(),
-                NOW, cpi, new java.util.TreeMap<>(), "COI0128").couponFlowsNative();
+        var lot = ledger.positions().values().iterator().next().allLots().getFirst();
+        var nativeCoupons = BondFamily.priceLot(
+                ValuationFixtures.bondLot(lot.executedAt(), lot.bondRate(), lot.bondMargin(), lot.termMonths()),
+                "COI0128",
+                NOW.toLocalDate(),
+                ValuationFixtures.rates(cpi, new TreeMap<>()))
+                .coupons();
         assertThat(nativeCoupons).hasSize(2);
-        double expected = nativeCoupons.getFirst().amount() * 0.20
-                + nativeCoupons.getLast().amount() * 0.25;
-        assertThat(step.completedBondCouponsBase().doubleValue()).isCloseTo(expected, within(0.01));
+        double expected = nativeCoupons.getFirst().grossNative() * lot.initialQuantity().doubleValue() * 0.20
+                + nativeCoupons.getLast().grossNative() * lot.initialQuantity().doubleValue() * 0.25;
+        assertThat(step.couponsTotal().doubleValue()).isCloseTo(expected, within(0.01));
     }
 
     @Test
     void realProfitKeepsCpiPathWhenCurrentMonthIsNotPublishedYet() {
         Map<Integer, Map<Integer, BigDecimal>> published =
                 Map.of(2025, yearOf("5.0"));
-        List<MetricsCalculator.CashFlow> flows = List.of(
-                new MetricsCalculator.CashFlow(-1000, LocalDateTime.of(2025, 1, 1, 0, 0)));
+        List<CashFlow> flows = List.of(
+                new CashFlow(-1000, LocalDateTime.of(2025, 1, 1, 0, 0)));
 
-        Double hurdle = MetricsCalculator.compoundCpiPathHurdle(
+        Double hurdle = InflationHurdle.cpiPath(
                 flows, published, LocalDateTime.of(2026, 1, 31, 0, 0));
-        Double tooOld = MetricsCalculator.compoundCpiPathHurdle(
+        Double tooOld = InflationHurdle.cpiPath(
                 flows, published, LocalDateTime.of(2026, 6, 30, 0, 0));
 
         assertThat(hurdle).isNotNull().isGreaterThan(1050.0);

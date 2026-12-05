@@ -17,9 +17,10 @@ import type {
   PortfolioValuationResponse,
   ValuationPositionDto,
 } from '../types/valuation.types.ts';
-import { formatMoney, formatSignedFixedPercent, normalizeZero } from './reportsFormatters.ts';
-import { BOND_SPEC_BY_FAMILY, isInflationBondFamily } from './domain/assets.ts';
-import { formatUtcDate, parseUtcNoonMs } from './domain/dates.ts';
+import { formatMoney, formatNumber, formatSignedFixedPercent, normalizeZero } from './format.ts';
+import { BOND_FAMILY_CODES } from './domain/assets.ts';
+import type { BondFamilyResponse } from '../types/instrument.ts';
+import { formatUtcDate, getShortMonthName, parseUtcNoonMs } from './domain/dates.ts';
 
 const CATEGORY_COLORS: Record<string, string> = {
   TREASURY_BONDS: '#3b82f6',
@@ -43,16 +44,23 @@ const CATEGORY_LABELS: Record<string, { key?: string; literal?: string }> = {
 };
 
 function resolveBondFamilyName(family: string, t: TFunction): string {
-  const spec = BOND_SPEC_BY_FAMILY[family.toUpperCase()];
-  return spec ? t(spec.nameKey) : t('dashboard.bondsFamily', { family });
+  const code = family.toUpperCase();
+  return (BOND_FAMILY_CODES as readonly string[]).includes(code)
+    ? t(`dashboard.bondName.${code}`)
+    : t('dashboard.bondsFamily', { family });
 }
 
-function resolveBondDescription(pos: ValuationPositionDto, t: TFunction): string {
+function resolveBondDescription(
+  pos: ValuationPositionDto,
+  families: readonly BondFamilyResponse[],
+  t: TFunction
+): string {
   const family = (pos.bondFamily || pos.symbol).toUpperCase();
-  const spec = BOND_SPEC_BY_FAMILY[family];
-  if (isInflationBondFamily(family) && spec) {
-    return t(spec.descriptionKey);
+  const rateType = families.find((f) => f.family === family)?.rateType;
+  if (rateType === 'CPI') {
+    return t(family === 'EDO' ? 'dashboard.antiInflation' : 'dashboard.inflationIndexed');
   }
+  if (rateType === 'NBP_REF') return t('dashboard.variableRate');
   if (pos.bondRateMin != null && pos.bondRateMax != null) {
     if (pos.bondRateMin === pos.bondRateMax) {
       return t('dashboard.fixedRateLabel', { rate: pos.bondRateMin.toFixed(2) });
@@ -62,7 +70,7 @@ function resolveBondDescription(pos: ValuationPositionDto, t: TFunction): string
       max: pos.bondRateMax.toFixed(2),
     });
   }
-  return t(spec ? spec.descriptionKey : 'dashboard.inflationIndexed');
+  return t(rateType === 'FIXED' ? 'dashboard.fixedRate' : 'dashboard.inflationIndexed');
 }
 
 function formatCategoryName(categoryCode: string, t: TFunction): string {
@@ -82,7 +90,7 @@ function mapFxDecomposition(
 }
 
 function formatUnitPrice(price: number, currency: string, locale: string): string {
-  return `${price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+  return `${formatNumber(price, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
 export function formatValuationSummary(
@@ -158,7 +166,8 @@ export function formatValuationSummary(
 export function formatValuationPositions(
   resp: PortfolioValuationResponse | null | undefined,
   t: TFunction,
-  locale: string
+  locale: string,
+  bondFamilies: readonly BondFamilyResponse[] = []
 ): Position[] {
   if (!resp) return [];
   const baseCurrency = resp.baseCurrency || 'PLN';
@@ -168,89 +177,78 @@ export function formatValuationPositions(
   return resp.positions.map((pos) => {
     const isBond = pos.category === 'BOND';
     const subPositions: SubPosition[] = pos.subPositions.map((sub) => {
-      if (isBond) {
-        return {
-          id: sub.id,
-          name: `${t('dashboard.vintage')} ${sub.label}`,
-          subName: `${sub.quantity.toLocaleString(locale)} ${units} (${t('common.costBasis')} ${sub.investedBase.toLocaleString(locale, { maximumFractionDigits: 0 })} ${baseCurrency})`,
-          sharePercent: sub.sharePercent,
-          shareNote: t('dashboard.ofPortfolio'),
-          priceFormatted: formatUnitPrice(sub.currentPriceNative, baseCurrency, locale),
-          valueFormatted: formatMoney(sub.valueBase, baseCurrency),
-          profitFormatted: formatMoney(sub.profitBase, baseCurrency, true),
-          profitPercentFormatted: formatSignedFixedPercent(sub.profitPct, 1),
-          isProfit: sub.profitBase >= 0,
-          transactionId: sub.transactionId || undefined,
-          xirr: toDecimalFraction(sub.xirrPct),
-          fxDecomposition: null,
-        };
-      }
-
-      const dateLabel = sub.date ? formatUtcDate(sub.date, locale) : sub.label;
-      const unitQuotePrice = sub.currentPriceNative ?? sub.txPrice;
-      const unitQuoteCurrency = pos.quoteCurrency || sub.txCurrency;
-      return {
+      const commonSub: Omit<SubPosition, 'name' | 'subName' | 'sharePercent' | 'priceFormatted' | 'fxDecomposition'> = {
         id: sub.id,
-        name: dateLabel,
-        subName: `${sub.quantity} ${units} ${atPrice} ${sub.txPrice.toFixed(2)} ${sub.txCurrency}`,
-        sharePercent: 0,
-        priceFormatted: formatUnitPrice(unitQuotePrice, unitQuoteCurrency, locale),
         valueFormatted: formatMoney(sub.valueBase, baseCurrency),
         profitFormatted: formatMoney(sub.profitBase, baseCurrency, true),
         profitPercentFormatted: formatSignedFixedPercent(sub.profitPct, 1),
         isProfit: sub.profitBase >= 0,
         transactionId: sub.transactionId || undefined,
         xirr: toDecimalFraction(sub.xirrPct),
+      };
+      if (isBond) {
+        return {
+          ...commonSub,
+          name: `${t('dashboard.vintage')} ${sub.label}`,
+          subName: `${formatNumber(sub.quantity, locale)} ${units} (${t('common.costBasis')} ${formatNumber(sub.investedBase, locale, { maximumFractionDigits: 0 })} ${baseCurrency})`,
+          sharePercent: sub.sharePercent,
+          shareNote: t('dashboard.ofPortfolio'),
+          priceFormatted: formatUnitPrice(sub.currentPriceNative, baseCurrency, locale),
+          fxDecomposition: null,
+        };
+      }
+
+      const unitQuoteCurrency = pos.quoteCurrency || sub.txCurrency;
+      return {
+        ...commonSub,
+        name: sub.date ? formatUtcDate(sub.date, locale) : sub.label,
+        subName: `${sub.quantity} ${units} ${atPrice} ${sub.txPrice.toFixed(2)} ${sub.txCurrency}`,
+        sharePercent: 0,
+        priceFormatted: formatUnitPrice(sub.currentPriceNative ?? sub.txPrice, unitQuoteCurrency, locale),
         fxDecomposition: mapFxDecomposition(sub.fxDecomposition),
       };
     });
 
-    if (isBond) {
-      return {
-        id: pos.id,
-        ticker: resolveBondFamilyName(pos.bondFamily || pos.symbol, t),
-        name: resolveBondDescription(pos, t),
-        type: 'BOND',
-        quantityFormatted: `${pos.quantity.toLocaleString(locale)} ${units}`,
-        sharePercent: pos.allocationPct,
-        valueBase: pos.valueBase,
-        profitBase: pos.profitBase,
-        profitPct: pos.profitPct,
-        priceFormatted: formatUnitPrice(pos.currentPriceNative, baseCurrency, locale),
-        valueFormatted: formatMoney(pos.valueBase, baseCurrency),
-        profitFormatted: formatMoney(pos.profitBase, baseCurrency, true),
-        profitPercentFormatted: `${formatSignedFixedPercent(pos.profitPct, 1)} (${t('dashboard.interestAccrued')})`,
-        isProfit: pos.profitBase >= 0,
-        subPositionsType: 'bonds_yearly',
-        subPositions,
-        xirr: toDecimalFraction(pos.xirrPct),
-        fxDecomposition: null,
-        isCpiUnavailable: pos.isCpiUnavailable,
-      };
-    }
-
-    return {
+    const profitPercentStr = formatSignedFixedPercent(pos.profitPct, 1);
+    const commonPos = {
       id: pos.id,
-      ticker: pos.symbol,
-      name: pos.name,
-      type: pos.category,
-      quantityFormatted: `${pos.quantity.toLocaleString(locale)} ${units}`,
+      quantityFormatted: `${formatNumber(pos.quantity, locale)} ${units}`,
       sharePercent: pos.allocationPct,
       valueBase: pos.valueBase,
       profitBase: pos.profitBase,
       profitPct: pos.profitPct,
-      priceFormatted: formatUnitPrice(pos.currentPriceNative, pos.quoteCurrency, locale),
       valueFormatted: formatMoney(pos.valueBase, baseCurrency),
       profitFormatted: formatMoney(pos.profitBase, baseCurrency, true),
-      profitPercentFormatted: formatSignedFixedPercent(pos.profitPct, 1),
       isProfit: pos.profitBase >= 0,
-      subPositionsType: 'purchases',
       subPositions,
       xirr: toDecimalFraction(pos.xirrPct),
+      isCpiUnavailable: pos.isCpiUnavailable,
+    };
+
+    if (isBond) {
+      return {
+        ...commonPos,
+        ticker: resolveBondFamilyName(pos.bondFamily || pos.symbol, t),
+        name: resolveBondDescription(pos, bondFamilies, t),
+        type: 'BOND',
+        priceFormatted: formatUnitPrice(pos.currentPriceNative, baseCurrency, locale),
+        profitPercentFormatted: `${profitPercentStr} (${t('dashboard.interestAccrued')})`,
+        subPositionsType: 'bonds_yearly',
+        fxDecomposition: null,
+      };
+    }
+
+    return {
+      ...commonPos,
+      ticker: pos.symbol,
+      name: pos.name,
+      type: pos.category,
+      priceFormatted: formatUnitPrice(pos.currentPriceNative, pos.quoteCurrency, locale),
+      profitPercentFormatted: profitPercentStr,
+      subPositionsType: 'purchases',
       fxDecomposition: mapFxDecomposition(pos.fxDecomposition),
       isPriceUnavailable: pos.isPriceUnavailable,
       isPriceStale: pos.isPriceStale,
-      isCpiUnavailable: pos.isCpiUnavailable,
     };
   });
 }
@@ -263,12 +261,11 @@ export function formatTimelineChartPoints(
   if (!timeline?.points?.length) return [];
 
   return timeline.points.map((pt) => {
-    const utcMidnightMs = parseUtcNoonMs(pt.date);
-    const dateLabel = new Date(utcMidnightMs).toLocaleDateString(locale, {
+    const utcNoonMs = parseUtcNoonMs(pt.date);
+    const dateLabel = formatUtcDate(pt.date, locale, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-      timeZone: 'UTC',
     });
 
     const contributors: ProfitContributor[] = (pt.contributors || []).map((c) => ({
@@ -283,7 +280,7 @@ export function formatTimelineChartPoints(
     }));
 
     return {
-      timestamp: utcMidnightMs,
+      timestamp: utcNoonMs,
       dateLabel,
       valuation: normalizeZero(Math.round(pt.value)),
       cost: normalizeZero(Math.round(pt.invested)),
@@ -296,6 +293,8 @@ export function formatTimelineChartPoints(
     };
   });
 }
+
+const capitalize = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
 export function formatAnnualReportSummary(
   report: AnnualReportResponse | null | undefined,
@@ -322,59 +321,34 @@ export function formatAnnualReportSummary(
     };
   }
 
-  const records: MonthlyReportRecord[] = report.months.map((m) => {
-    const monthDate = new Date(Date.UTC(year, m.monthIndex, 1));
-    const monthName = monthDate
-      .toLocaleDateString(locale, { month: 'long', timeZone: 'UTC' })
-      .replace(/^./, (c) => c.toUpperCase());
-    const shortName = monthDate
-      .toLocaleDateString(locale, { month: 'short', timeZone: 'UTC' })
-      .replace(/^./, (c) => c.toUpperCase());
+  const { months, ytdTwrPct, ...rest } = report;
+  const records: MonthlyReportRecord[] = months.map((m) => {
+    const monthName = capitalize(
+      new Date(Date.UTC(year, m.monthIndex, 1)).toLocaleDateString(locale, {
+        month: 'long',
+        timeZone: 'UTC',
+      })
+    );
+    const shortName = capitalize(getShortMonthName(m.monthIndex, locale));
 
-    const breakdown: MonthlyCategoryBreakdown[] = (m.breakdown || []).map((b) => ({
-      category: formatCategoryName(b.categoryCode, t),
-      color: CATEGORY_COLORS[b.categoryCode] || CATEGORY_COLORS.OTHER,
-      invested: b.invested,
-      currentValue: b.currentValue,
-      profitGross: b.profitGross,
-      profitNet: b.profitNet,
-      returnGrossPct: b.returnGrossPct,
-      returnNetPct: b.returnNetPct,
-      sharePct: b.sharePct,
-    }));
+    const breakdown: MonthlyCategoryBreakdown[] = (m.breakdown || []).map(
+      ({ categoryCode, ...rest }) => ({
+        ...rest,
+        category: formatCategoryName(categoryCode, t),
+        color: CATEGORY_COLORS[categoryCode] || CATEGORY_COLORS.OTHER,
+      })
+    );
 
     const positions = (m.positions ?? []).map((p) => ({
-      key: p.key,
-      symbol: p.symbol,
-      name: p.name,
-      categoryCode: p.categoryCode,
+      ...p,
       color: CATEGORY_COLORS[p.categoryCode] || CATEGORY_COLORS.OTHER,
-      invested: p.invested,
-      currentValue: p.currentValue,
-      profitGross: p.profitGross,
-      profitNet: p.profitNet,
-      profitNetMom: p.profitNetMom,
-      returnGrossPct: p.returnGrossPct,
-      returnNetPct: p.returnNetPct,
-      sharePct: p.sharePct,
     }));
 
     return {
-      monthIndex: m.monthIndex,
+      ...m,
       monthName,
       shortName,
       year,
-      portfolioValue: m.portfolioValue,
-      investedTotal: m.investedTotal,
-      profitGross: m.profitGross,
-      returnGrossPct: m.returnGrossPct,
-      profitNet: m.profitNet,
-      returnNetPct: m.returnNetPct,
-      profitNetMom: m.profitNetMom,
-      returnNetMomPct: m.returnNetMomPct,
-      cpiInflation: m.cpiInflation,
-      realProfitPct: m.realProfitPct,
-      status: m.status,
       breakdown,
       positions,
       baseCurrency,
@@ -382,17 +356,10 @@ export function formatAnnualReportSummary(
   });
 
   return {
+    ...rest,
     year,
     records,
-    ytdPortfolioValue: report.ytdPortfolioValue,
-    ytdInvested: report.ytdInvested,
-    ytdProfitGross: report.ytdProfitGross,
-    ytdReturnGrossPct: report.ytdReturnGrossPct,
-    ytdProfitNet: report.ytdProfitNet,
-    ytdReturnNetPct: report.ytdReturnNetPct,
-    ytdRealReturnPct: report.ytdRealReturnPct,
-    ytdTwr: report.ytdTwrPct,
-    avgCpi: report.avgCpi,
+    ytdTwr: ytdTwrPct,
     baseCurrency,
   };
 }

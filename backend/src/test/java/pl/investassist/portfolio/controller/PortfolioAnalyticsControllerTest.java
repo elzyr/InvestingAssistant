@@ -27,6 +27,7 @@ import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.service.PortfolioAnalyticsService;
+import pl.investassist.portfolio.service.PortfolioProjectionService;
 import pl.investassist.portfolio.service.PortfolioService;
 import pl.investassist.portfolio.valuation.TaxMode;
 import pl.investassist.portfolio.valuation.Timeframe;
@@ -40,6 +41,9 @@ class PortfolioAnalyticsControllerTest {
   @Mock
   private PortfolioAnalyticsService portfolioAnalyticsService;
 
+  @Mock
+  private PortfolioProjectionService portfolioProjectionService;
+
   private MockMvc mockMvc;
   private UUID userId;
   private UUID portfolioId;
@@ -48,7 +52,7 @@ class PortfolioAnalyticsControllerTest {
   @BeforeEach
   void setUp() {
     PortfolioAnalyticsController target =
-        new PortfolioAnalyticsController(portfolioService, portfolioAnalyticsService);
+        new PortfolioAnalyticsController(portfolioService, portfolioAnalyticsService, portfolioProjectionService);
     LocalValidatorFactoryBean validatorFactory = new LocalValidatorFactoryBean();
     validatorFactory.afterPropertiesSet();
     ProxyFactory proxyFactory = new ProxyFactory(target);
@@ -73,7 +77,7 @@ class PortfolioAnalyticsControllerTest {
   void getValuation_defaultsToNettoAndForwardsOwnershipCheck() throws Exception {
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     PortfolioValuationResponse resp = new PortfolioValuationResponse(
-        portfolioId, "PLN", TaxMode.NETTO, null, List.of(), null);
+        portfolioId, "PLN", TaxMode.NETTO, null, List.of());
     when(portfolioAnalyticsService.getValuation(portfolio, TaxMode.NETTO)).thenReturn(resp);
 
     mockMvc.perform(get("/api/portfolios/{portfolioId}/valuation", portfolioId)
@@ -94,9 +98,6 @@ class PortfolioAnalyticsControllerTest {
         "PLN",
         Timeframe.ONE_YEAR,
         TaxMode.BRUTTO,
-        BigDecimal.ZERO,
-        BigDecimal.ZERO,
-        BigDecimal.ZERO,
         List.of(),
         List.of());
     when(portfolioAnalyticsService.getTimeline(portfolio, Timeframe.ONE_YEAR, TaxMode.BRUTTO))
@@ -156,7 +157,6 @@ class PortfolioAnalyticsControllerTest {
         "PLN",
         2026,
         TaxMode.NETTO,
-        true,
         List.of(2026),
         BigDecimal.ZERO,
         BigDecimal.ZERO,
@@ -167,7 +167,8 @@ class PortfolioAnalyticsControllerTest {
         BigDecimal.ZERO,
         null,
         null,
-        List.of());
+        List.of(),
+        false);
     when(portfolioAnalyticsService.getAnnualReport(portfolio, 2026, TaxMode.NETTO)).thenReturn(resp);
 
     mockMvc.perform(get("/api/portfolios/{portfolioId}/reports/{year}", portfolioId, 2026)

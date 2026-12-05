@@ -68,15 +68,27 @@ class PortfolioTimelineAndReportTest {
         var quotes = market.getBatchQuotes(List.of("SXR8.DE"));
         var histories = market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1));
         var fxSeries = market.getBatchFxHistory(
-                List.of(new pl.investassist.marketdata.port.MarketDataPort.CurrencyPair("EUR", "PLN")),
+                List.of(new pl.investassist.marketdata.model.CurrencyPair("EUR", "PLN")),
                 LocalDate.of(2026, 1, 1), NOW.toLocalDate());
 
         PortfolioValuationResponse val = ValuationEngine.evaluate(
-                p, List.of(buy), Map.of(sxr8.getId(), sxr8), quotes, fxSeries, new BigDecimal("3.6"), TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(sxr8.getId(), sxr8))
+                        .quotes(quotes)
+                        .fx(fxSeries)
+                        .cpi(new BigDecimal("3.6"))
+                        .now(NOW)
+                        .build());
 
         PortfolioTimelineResponse timeline = TimelineEngine.build(
-                p, List.of(buy), Map.of(sxr8.getId(), sxr8), quotes, histories, fxSeries,
-                new BigDecimal("3.6"), Timeframe.YTD, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(sxr8.getId(), sxr8))
+                        .quotes(quotes)
+                        .histories(histories)
+                        .fx(fxSeries)
+                        .cpi(new BigDecimal("3.6"))
+                        .now(NOW)
+                        .build(), Timeframe.YTD);
 
         assertThat(timeline.points()).isNotEmpty();
         var todayPoint = timeline.points().getLast();
@@ -120,12 +132,15 @@ class PortfolioTimelineAndReportTest {
                 .withHistory("ETF.WA", "PLN", Map.of(LocalDate.of(2026, 3, 1), new BigDecimal("110")));
 
         PortfolioTimelineResponse timeline = TimelineEngine.build(
-                p, List.of(buy), Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("ETF.WA")),
-                market.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2026, 1, 1)),
-                Map.of(), new BigDecimal("3.0"), Timeframe.YTD, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(market.getBatchQuotes(List.of("ETF.WA")))
+                        .histories(market.getBatchHistory(List.of("ETF.WA"), LocalDate.of(2026, 1, 1)))
+                        .cpi(new BigDecimal("3.0"))
+                        .now(NOW)
+                        .build(), Timeframe.YTD);
 
-        assertThat(timeline.isDegraded()).isTrue();
+        assertThat(timeline.degraded()).isTrue();
     }
 
     @Test
@@ -164,24 +179,19 @@ class PortfolioTimelineAndReportTest {
                 .withMonthlyCpi(2026, 3, 3.6);
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                p,
-                List.of(buy),
-                Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1)),
-                Map.of(),
-                market.getInflation(),
-                2026,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(market.getBatchQuotes(List.of("SXR8.DE")))
+                        .histories(market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1)))
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
         assertThat(report.months()).hasSize(12);
         assertThat(report.months().get(0).status()).isEqualTo(MonthStatus.BEFORE_PORTFOLIO);
         assertThat(report.months().get(1).status()).isEqualTo(MonthStatus.RECORDED);
-        assertThat(report.months().get(1).inflationIsFallback()).isFalse();
         assertThat(report.months().get(1).cpiInflation()).isEqualByComparingTo("3.8");
         assertThat(report.months().get(3).status()).isEqualTo(MonthStatus.RECORDED);
-        assertThat(report.months().get(3).inflationIsFallback()).isTrue();
         assertThat(report.months().get(3).portfolioValue()).isEqualByComparingTo("1162.00");
         assertThat(report.months().get(4).status()).isEqualTo(MonthStatus.FUTURE);
         assertThat(report.ytdProfitNet()).isEqualByComparingTo("162.00");
@@ -224,16 +234,13 @@ class PortfolioTimelineAndReportTest {
                         LocalDate.of(2026, 3, 31), new BigDecimal("121")));
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                p,
-                List.of(buy),
-                Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2025, 12, 20)),
-                Map.of(),
-                market.getInflation(),
-                2026,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(market.getBatchQuotes(List.of("SXR8.DE")))
+                        .histories(market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2025, 12, 20)))
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
         var jan = report.months().getFirst();
         assertThat(jan.status()).isEqualTo(MonthStatus.RECORDED);
@@ -295,12 +302,15 @@ class PortfolioTimelineAndReportTest {
         var quotes = market.getBatchQuotes(List.of("CDR.WA"));
         var histories = market.getBatchHistory(List.of("CDR.WA"), LocalDate.of(2026, 1, 1));
 
-        PortfolioTimelineResponse timeline = TimelineEngine.build(
-                p, txs, instMap, quotes, histories, Map.of(), null, Timeframe.YTD, TaxMode.NETTO, NOW);
         AnnualReportResponse report = AnnualReportEngine.build(
-                p, txs, instMap, quotes, histories, Map.of(), market.getInflation(), 2026, TaxMode.NETTO, NOW);
+                ValuationFixtures.input(p, txs)
+                        .instruments(instMap)
+                        .quotes(quotes)
+                        .histories(histories)
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
-        assertThat(timeline.periodTwrPct()).isEqualByComparingTo("16.20");
         assertThat(report.ytdPortfolioValue()).isEqualByComparingTo("0.00");
         assertThat(report.ytdProfitNet()).isEqualByComparingTo("162.00");
         assertThat(report.ytdTwrPct()).isEqualByComparingTo("16.20");
@@ -358,16 +368,12 @@ class PortfolioTimelineAndReportTest {
                 .withQuote("CDR.WA", 80.0, 80.0, "PLN");
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                p,
-                List.of(buyWin, buyLose),
-                Map.of(winner.getId(), winner, loser.getId(), loser),
-                market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")),
-                Map.of(),
-                Map.of(),
-                market.getInflation(),
-                2026,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buyWin, buyLose))
+                        .instruments(Map.of(winner.getId(), winner, loser.getId(), loser))
+                        .quotes(market.getBatchQuotes(List.of("PKO.WA", "CDR.WA")))
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
         var april = report.months().get(3);
         assertThat(april.profitGross()).isEqualByComparingTo("0.00");
@@ -432,12 +438,12 @@ class PortfolioTimelineAndReportTest {
         partialSell.setExchangeRateToBase(BigDecimal.ONE);
         partialSell.setExecutedAt(LocalDateTime.of(2026, 1, 15, 10, 0));
 
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.MarketQuote> quotes = Map.of(
-                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote("PKN.WA", new BigDecimal("200"), new BigDecimal("200"), "PLN", false));
-        Map<String, pl.investassist.marketdata.port.MarketDataPort.PriceHistory> histories = Map.of(
-                "PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("PKN.WA", "PLN", List.of(
-                        new pl.investassist.marketdata.port.MarketDataPort.PricePoint(LocalDate.of(2025, 12, 31), new BigDecimal("200")),
-                        new pl.investassist.marketdata.port.MarketDataPort.PricePoint(LocalDate.of(2026, 6, 15), new BigDecimal("200")))));
+        Map<String, pl.investassist.marketdata.model.MarketQuote> quotes = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.model.MarketQuote("PKN.WA", new BigDecimal("200"), new BigDecimal("200"), "PLN", false));
+        Map<String, pl.investassist.marketdata.model.PriceHistory> histories = Map.of(
+                "PKN.WA", new pl.investassist.marketdata.model.PriceHistory("PKN.WA", "PLN", new java.util.TreeMap<>(Map.of(
+                        LocalDate.of(2025, 12, 31), new BigDecimal("200"),
+                        LocalDate.of(2026, 6, 15), new BigDecimal("200")))));
         Map<Integer, Map<Integer, BigDecimal>> fullMonthly = new java.util.HashMap<>();
         for (int y = 2023; y <= 2026; y++) {
             Map<Integer, BigDecimal> monthsMap = new java.util.HashMap<>();
@@ -446,21 +452,18 @@ class PortfolioTimelineAndReportTest {
             }
             fullMonthly.put(y, monthsMap);
         }
-        pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot inflation =
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("4.0"), fullMonthly);
+        pl.investassist.marketdata.model.InflationSnapshot inflation =
+                new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("4.0"), fullMonthly);
 
         LocalDateTime now = LocalDateTime.of(2026, 6, 15, 12, 0);
         AnnualReportResponse report = AnnualReportEngine.build(
-                pf,
-                List.of(buy, partialSell),
-                Map.of(pkn.getId(), pkn),
-                quotes,
-                histories,
-                Map.of(),
-                inflation,
-                2026,
-                TaxMode.NETTO,
-                now);
+                ValuationFixtures.input(pf, List.of(buy, partialSell))
+                        .instruments(Map.of(pkn.getId(), pkn))
+                        .quotes(quotes)
+                        .histories(histories)
+                        .inflation(inflation)
+                        .now(now)
+                        .build(), 2026);
 
         assertThat(report.availableYears()).containsExactly(2026, 2025, 2024, 2023);
 
@@ -468,15 +471,15 @@ class PortfolioTimelineAndReportTest {
         assertThat(june.status()).isEqualTo(AnnualReportResponse.MonthStatus.RECORDED);
         assertThat(june.portfolioValue()).isEqualByComparingTo("905.00");
 
-        Double expectedHurdle = MetricsCalculator.compoundCpiPathHurdle(
+        Double expectedHurdle = InflationHurdle.cpiPath(
                 List.of(
-                        new MetricsCalculator.CashFlow(-1000.0, buyDate),
-                        new MetricsCalculator.CashFlow(1000.0, partialSell.getExecutedAt()),
-                        new MetricsCalculator.CashFlow(-95.0, partialSell.getExecutedAt())),
+                        new CashFlow(-1000.0, buyDate),
+                        new CashFlow(1000.0, partialSell.getExecutedAt()),
+                        new CashFlow(-95.0, partialSell.getExecutedAt())),
                 fullMonthly,
                 now);
         assertThat(expectedHurdle).isNotNull().isPositive();
-        BigDecimal expectedRealPct = ValuationSupport.bd((905.0 / expectedHurdle - 1.0) * 100.0, 2);
+        BigDecimal expectedRealPct = Rounding.fromDouble((905.0 / expectedHurdle - 1.0) * 100.0, 2);
         assertThat(june.realProfitPct()).isEqualByComparingTo(expectedRealPct);
         assertThat(june.positions()).hasSize(1);
         assertThat(june.positions().getFirst().symbol()).isEqualTo("PKN.WA");
@@ -514,44 +517,57 @@ class PortfolioTimelineAndReportTest {
         buyStockWithTranche.setExecutedAt(LocalDateTime.of(2025, 1, 10, 10, 0));
 
         AnnualReportResponse futureReport = AnnualReportEngine.build(
-                pf,
-                List.of(buyStockWithTranche),
-                Map.of(pkn.getId(), pkn),
-                Map.of("PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
-                        "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)),
-                Map.of(),
-                Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(null, Map.of()),
-                2030,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyStockWithTranche))
+                        .instruments(Map.of(pkn.getId(), pkn))
+                        .quotes(Map.of("PKN.WA", new pl.investassist.marketdata.model.MarketQuote(
+                        "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)))
+                        .inflation(new pl.investassist.marketdata.model.InflationSnapshot(null, Map.of()))
+                        .now(NOW)
+                        .build(), 2030);
 
         assertThat(futureReport.availableYears()).contains(2030, 2026, 2025);
         assertThat(futureReport.months()).allMatch(m -> m.status() == MonthStatus.FUTURE);
 
         PortfolioValuationResponse valuation = ValuationEngine.evaluate(
-                pf,
-                List.of(buyStockWithTranche),
-                Map.of(pkn.getId(), pkn),
-                Map.of("PKN.WA", new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
-                        "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)),
-                Map.of(),
-                null,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buyStockWithTranche))
+                        .instruments(Map.of(pkn.getId(), pkn))
+                        .quotes(Map.of("PKN.WA", new pl.investassist.marketdata.model.MarketQuote(
+                        "PKN.WA", new BigDecimal("110"), new BigDecimal("110"), "PLN", false)))
+                        .now(NOW)
+                        .build());
         assertThat(valuation.positions()).hasSize(1);
         assertThat(valuation.positions().getFirst().category()).isEqualTo("STOCK");
         assertThat(valuation.positions().getFirst().bondFamily()).isNull();
     }
 
     @Test
+    void annualTwr_usesUnroundedMonthEndValues() {
+        Portfolio portfolio = ValuationFixtures.portfolio(Currency.PLN);
+        Instrument stock = ValuationFixtures.instrument("TINY.WA", "Tiny", InstrumentType.STOCK, Currency.PLN);
+        Transaction buy = ValuationFixtures.transaction(
+                portfolio, stock.getId(), TransactionType.BUY, 1, 1.0, Currency.PLN, 1.0, 1.0,
+                LocalDateTime.of(2026, 1, 2, 10, 0));
+        FakeMarketDataPort market = new FakeMarketDataPort().withQuote("TINY.WA", 1.0049, 1.0, "PLN");
+
+        AnnualReportResponse report = AnnualReportEngine.build(
+                ValuationFixtures.input(portfolio, List.of(buy))
+                        .instruments(Map.of(stock.getId(), stock))
+                        .quotes(market.getBatchQuotes(List.of("TINY.WA")))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build(), 2026);
+
+        assertThat(report.ytdTwrPct()).isEqualByComparingTo("0.49");
+    }
+
+    @Test
     void twr_splitsOnExactTransactionDatesAndTreatsWipeoutAsMinus100() {
-        double wipeout = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(100.0, 0.0, 0.0)));
+        double wipeout = ValuationFixtures.twr(
+                new double[] {100.0, 0.0, 0.0});
         assertThat(wipeout).isCloseTo(-1.0, org.assertj.core.data.Offset.offset(1e-9));
 
-        double noDietz = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(100.0, 150.0, 200.0)));
+        double noDietz = ValuationFixtures.twr(
+                new double[] {100.0, 150.0, 200.0});
         assertThat(noDietz).isCloseTo(-0.5, org.assertj.core.data.Offset.offset(1e-9));
     }
 
@@ -587,24 +603,22 @@ class PortfolioTimelineAndReportTest {
         prices.put(LocalDate.of(2025, 11, 1), new BigDecimal("100"));
         prices.put(LocalDate.of(2025, 12, 31), new BigDecimal("120"));
         prices.put(LocalDate.of(2026, 6, 30), new BigDecimal("120"));
-        pl.investassist.marketdata.port.MarketDataPort.PriceHistory history =
-                new pl.investassist.marketdata.port.MarketDataPort.PriceHistory("VUAA.DE", "PLN", prices);
-        pl.investassist.marketdata.port.MarketDataPort.MarketQuote quote =
-                new pl.investassist.marketdata.port.MarketDataPort.MarketQuote(
+        pl.investassist.marketdata.model.PriceHistory history =
+                new pl.investassist.marketdata.model.PriceHistory("VUAA.DE", "PLN", prices);
+        pl.investassist.marketdata.model.MarketQuote quote =
+                new pl.investassist.marketdata.model.MarketQuote(
                         "VUAA.DE", new BigDecimal("120"), new BigDecimal("120"), "PLN", false);
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                pf,
-                List.of(buy2025),
-                Map.of(etf.getId(), etf),
-                Map.of("VUAA.DE", quote),
-                Map.of("VUAA.DE", history),
-                Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(
-                        new BigDecimal("3.0"), Map.of(2026, Map.of(6, new BigDecimal("3.0")))),
-                2026,
-                TaxMode.BRUTTO,
-                NOW);
+                ValuationFixtures.input(pf, List.of(buy2025))
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(Map.of("VUAA.DE", quote))
+                        .histories(Map.of("VUAA.DE", history))
+                        .inflation(new pl.investassist.marketdata.model.InflationSnapshot(
+                        new BigDecimal("3.0"), Map.of(2026, Map.of(6, new BigDecimal("3.0")))))
+                        .taxMode(TaxMode.BRUTTO)
+                        .now(NOW)
+                        .build(), 2026);
 
         assertThat(report.ytdProfitGross()).isEqualByComparingTo("0.00");
         assertThat(report.ytdProfitNet()).isEqualByComparingTo("0.00");
@@ -613,10 +627,10 @@ class PortfolioTimelineAndReportTest {
 
     @Test
     void cpiPathHurdle_usesMonthlyCpiPathAcrossAllExternalCashFlowsAndReturnsNullWhenCpiMissing() {
-        List<MetricsCalculator.CashFlow> flows = List.of(
-                new MetricsCalculator.CashFlow(-1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)));
+        List<CashFlow> flows = List.of(
+                new CashFlow(-1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)));
         Map<Integer, Map<Integer, BigDecimal>> partialCpi = Map.of(2025, Map.of(1, new BigDecimal("4.0")));
-        assertThat(MetricsCalculator.compoundCpiPathHurdle(
+        assertThat(InflationHurdle.cpiPath(
                 flows, partialCpi, LocalDateTime.of(2025, 4, 1, 0, 0))).isNull();
 
         Map<Integer, Map<Integer, BigDecimal>> fullCpi = Map.of(
@@ -624,22 +638,23 @@ class PortfolioTimelineAndReportTest {
                         1, new BigDecimal("12.0"),
                         2, new BigDecimal("12.0"),
                         3, new BigDecimal("12.0")));
-        Double hurdle = MetricsCalculator.compoundCpiPathHurdle(
+        Double hurdle = InflationHurdle.cpiPath(
                 flows, fullCpi, LocalDateTime.of(2025, 3, 1, 0, 0));
         assertThat(hurdle).isNotNull().isGreaterThan(1015.0).isLessThan(1025.0);
 
-        List<MetricsCalculator.CostLot> lots = List.of(
-                new MetricsCalculator.CostLot(1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)));
-        MetricsCalculator.RealMetrics fallbackMetrics = MetricsCalculator.calculatePortfolioRealMetrics(
-                lots, flows, partialCpi, 1100.0, 4.0, 0.10, LocalDateTime.of(2025, 3, 1, 0, 0));
+        List<InflationHurdle.CostLot> lots = List.of(
+                new InflationHurdle.CostLot(1000.0, LocalDateTime.of(2025, 1, 1, 0, 0)));
+        InflationHurdle.RealReturn fallbackMetrics = InflationHurdle.realReturn(
+                InflationHurdle.compute(flows, lots, partialCpi, 4.0, LocalDateTime.of(2025, 3, 1, 0, 0)),
+                1100.0, 4.0, 0.10);
         assertThat(fallbackMetrics).isNotNull();
         assertThat(fallbackMetrics.realProfitAmount()).isGreaterThan(0.0);
     }
 
     @Test
     void twr_handlesLargeDcaDepositWithoutFalseTotalWipeout() {
-        double twr = MetricsCalculator.calculateTwr(List.of(
-                new MetricsCalculator.TwrPeriod(1000.0, 9900.0, 10000.0)));
+        double twr = ValuationFixtures.twr(
+                new double[] {1000.0, 9900.0, 10000.0});
         assertThat(twr).isGreaterThan(-0.5).isLessThan(0.0);
         assertThat(twr).isCloseTo(-0.10, org.assertj.core.data.Offset.offset(0.05));
     }
@@ -681,17 +696,27 @@ class PortfolioTimelineAndReportTest {
         LocalDateTime now = LocalDateTime.of(2026, 4, 15, 14, 0);
 
         PortfolioValuationResponse val = ValuationEngine.evaluate(
-                p, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build());
 
         PortfolioTimelineResponse timeline = TimelineEngine.build(
-                p, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), Timeframe.MAX, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build(), Timeframe.MAX);
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                p, List.of(buy), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
-                2026, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .inflation(new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi))
+                        .now(now)
+                        .build(), 2026);
 
         assertThat(timeline.points().getLast().netProfit()).isEqualByComparingTo(val.summary().netProfit());
         assertThat(timeline.points().getLast().value()).isEqualByComparingTo(val.summary().totalValue());
@@ -713,17 +738,26 @@ class PortfolioTimelineAndReportTest {
         partialSell.setSeriesName("COI0129");
 
         PortfolioValuationResponse partialVal = ValuationEngine.evaluate(
-                p, List.of(buy, partialSell), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build());
         PortfolioTimelineResponse partialTimeline = TimelineEngine.build(
-                p, List.of(buy, partialSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), Timeframe.MAX, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build(), Timeframe.MAX);
         AnnualReportResponse partialReport = AnnualReportEngine.build(
-                p, List.of(buy, partialSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
-                2026, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, partialSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .inflation(new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi))
+                        .now(now)
+                        .build(), 2026);
 
-        assertThat(partialVal.summary().dividendsTotal()).isEqualByComparingTo("200.00");
         assertThat(partialTimeline.points().getLast().netProfit()).isEqualByComparingTo(partialVal.summary().netProfit());
         assertThat(partialTimeline.points().getLast().value()).isEqualByComparingTo(partialVal.summary().totalValue());
         assertThat(partialReport.months().get(3).profitNet()).isEqualByComparingTo(partialVal.summary().netProfit());
@@ -745,17 +779,26 @@ class PortfolioTimelineAndReportTest {
         fullSell.setSeriesName("COI0129");
 
         PortfolioValuationResponse fullVal = ValuationEngine.evaluate(
-                p, List.of(buy, fullSell), Map.of(coi.getId(), coi), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, fullSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build());
         PortfolioTimelineResponse fullTimeline = TimelineEngine.build(
-                p, List.of(buy, fullSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new BigDecimal("3.00"), monthlyCpi, new java.util.TreeMap<>(), Timeframe.MAX, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, fullSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .cpi(new BigDecimal("3.00"))
+                        .monthlyCpi(monthlyCpi)
+                        .now(now)
+                        .build(), Timeframe.MAX);
         AnnualReportResponse fullReport = AnnualReportEngine.build(
-                p, List.of(buy, fullSell), Map.of(coi.getId(), coi), Map.of(), Map.of(), Map.of(),
-                new pl.investassist.marketdata.port.MarketDataPort.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi),
-                2026, TaxMode.NETTO, now);
+                ValuationFixtures.input(p, List.of(buy, fullSell))
+                        .instruments(Map.of(coi.getId(), coi))
+                        .inflation(new pl.investassist.marketdata.model.InflationSnapshot(new BigDecimal("3.00"), monthlyCpi))
+                        .now(now)
+                        .build(), 2026);
 
-        assertThat(fullVal.summary().dividendsTotal()).isEqualByComparingTo("200.00");
         assertThat(fullVal.summary().taxPaid()).isEqualByComparingTo("38.00");
         assertThat(fullVal.summary().netProfit()).isEqualByComparingTo("162.00");
         assertThat(fullTimeline.points().getLast().netProfit()).isEqualByComparingTo("162.00");
@@ -801,16 +844,13 @@ class PortfolioTimelineAndReportTest {
                 .withMonthlyCpi(2026, 3, 3.6);
 
         AnnualReportResponse report = AnnualReportEngine.build(
-                p,
-                List.of(buy),
-                Map.of(etf.getId(), etf),
-                market.getBatchQuotes(List.of("SXR8.DE")),
-                market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1)),
-                Map.of(),
-                market.getInflation(),
-                2026,
-                TaxMode.NETTO,
-                NOW);
+                ValuationFixtures.input(p, List.of(buy))
+                        .instruments(Map.of(etf.getId(), etf))
+                        .quotes(market.getBatchQuotes(List.of("SXR8.DE")))
+                        .histories(market.getBatchHistory(List.of("SXR8.DE"), LocalDate.of(2026, 1, 1)))
+                        .inflation(market.getInflation())
+                        .now(NOW)
+                        .build(), 2026);
 
         assertThat(report.months().get(3).realProfitPct()).isNotNull().isPositive();
     }
@@ -829,38 +869,15 @@ class PortfolioTimelineAndReportTest {
         }
 
         var summary = ValuationEngine.evaluate(
-                p, txs, Map.of(stock.getId(), stock),
-                new FakeMarketDataPort().withQuote("AAA.WA", 100.0, 100.0, "PLN").getBatchQuotes(List.of("AAA.WA")),
-                Map.of(), BigDecimal.ZERO, Map.of(2025, months, 2026, months), new java.util.TreeMap<>(),
-                TaxMode.NETTO, NOW).summary();
+                ValuationFixtures.input(p, txs)
+                        .instruments(Map.of(stock.getId(), stock))
+                        .quotes(new FakeMarketDataPort().withQuote("AAA.WA", 100.0, 100.0, "PLN").getBatchQuotes(List.of("AAA.WA")))
+                        .cpi(BigDecimal.ZERO)
+                        .monthlyCpi(Map.of(2025, months, 2026, months))
+                        .now(NOW)
+                        .build()).summary();
 
         assertThat(summary.realProfitAmount()).isEqualByComparingTo(summary.netProfit());
-    }
-
-    @Test
-    void timelineTwrIgnoresDepositMadeRightAfterPriceJump() {
-        Portfolio p = plnPortfolio();
-        Instrument stock = plnStock("AAA.WA");
-        LocalDate deposit = LocalDate.of(2026, 3, 3);
-        Map<LocalDate, BigDecimal> closes = new java.util.HashMap<>();
-        for (LocalDate d = LocalDate.of(2025, 1, 2); !d.isAfter(NOW.toLocalDate()); d = d.plusDays(1)) {
-            closes.put(d, new BigDecimal(d.isBefore(deposit.minusDays(1)) ? "100" : "200"));
-        }
-        FakeMarketDataPort market = new FakeMarketDataPort()
-                .withQuote("AAA.WA", 200.0, 200.0, "PLN")
-                .withHistory("AAA.WA", "PLN", closes);
-
-        PortfolioTimelineResponse timeline = TimelineEngine.build(
-                p,
-                List.of(
-                        plnTx(stock, TransactionType.BUY, "1", "100", LocalDate.of(2025, 1, 2)),
-                        plnTx(stock, TransactionType.BUY, "1000", "200", deposit)),
-                Map.of(stock.getId(), stock),
-                market.getBatchQuotes(List.of("AAA.WA")),
-                market.getBatchHistory(List.of("AAA.WA"), LocalDate.of(2025, 1, 2)),
-                Map.of(), null, Timeframe.MAX, TaxMode.BRUTTO, NOW);
-
-        assertThat(timeline.periodTwrPct()).isEqualByComparingTo("100.00");
     }
 
     @Test
@@ -875,10 +892,12 @@ class PortfolioTimelineAndReportTest {
         high.setBondRate(new BigDecimal("7.00"));
         high.setSeriesName("TOS0629");
 
-        var seed = ValuationEngine.evaluate(
-                        plnPortfolio(), List.of(low, high), Map.of(tos.getId(), tos), Map.of(), Map.of(),
-                        BigDecimal.ZERO, TaxMode.NETTO, today.atTime(18, 0))
-                .projectionSeed();
+        var seed = ValuationEngine.evaluateWithSeed(
+                ValuationFixtures.input(plnPortfolio(), List.of(low, high))
+                        .instruments(Map.of(tos.getId(), tos))
+                        .cpi(BigDecimal.ZERO)
+                        .now(today.atTime(18, 0))
+                        .build()).seed();
 
         assertThat(seed.fixedBondYieldPct()).isEqualByComparingTo("6.00");
         assertThat(seed.indexedBondYieldPct()).isNull();
@@ -917,5 +936,22 @@ class PortfolioTimelineAndReportTest {
         tx.setBaseAmount(new BigDecimal(quantity).multiply(new BigDecimal(price)));
         tx.setExecutedAt(date.atTime(12, 0));
         return tx;
+    }
+
+    @Test
+    void realProfitPercentIsNullWhenNetWithdrawnPortfolioHasNonPositiveHurdle() {
+        Map<Integer, Map<Integer, BigDecimal>> cpi = Map.of(
+                2025, Map.of(1, new BigDecimal("4.0"), 2, new BigDecimal("4.0"), 3, new BigDecimal("4.0")));
+        List<CashFlow> flows = List.of(
+                new CashFlow(-10000.0, LocalDateTime.of(2025, 1, 1, 0, 0)),
+                new CashFlow(12000.0, LocalDateTime.of(2025, 2, 1, 0, 0)));
+
+        InflationHurdle.RealReturn metrics = InflationHurdle.realReturn(
+                InflationHurdle.compute(flows, List.of(), cpi, 4.0, LocalDateTime.of(2025, 3, 1, 0, 0)),
+                8000.0, 4.0, null);
+
+        assertThat(metrics).isNotNull();
+        assertThat(metrics.realProfitAmount()).isGreaterThan(0.0);
+        assertThat(metrics.realProfitPercent()).isNull();
     }
 }

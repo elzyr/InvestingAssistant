@@ -1,13 +1,11 @@
 import { standardizeDate } from '../../utils/domain/dates.ts';
 import {
-  BOND_SPEC_BY_FAMILY,
-  BOND_SPEC_BY_TERM,
   findKnownBondFamily,
   isBondInstrument,
   parseBondSeriesMetadata,
 } from '../../utils/domain/assets.ts';
 import type { Currency } from '../../types/auth.ts';
-import type { InstrumentResponse } from '../../types/instrument.ts';
+import type { BondFamilyResponse, BondRateType, InstrumentResponse } from '../../types/instrument.ts';
 import type { TransactionResponse, TransactionType } from '../../types/portfolio.ts';
 
 export function getTodayLocalDateStr(): string {
@@ -30,8 +28,6 @@ export interface TransactionFormState {
   bondMargin: string;
   termMonths: string;
   loadingPrice: boolean;
-  submitting: boolean;
-  deleting: boolean;
   error: string | null;
 }
 
@@ -48,11 +44,13 @@ export type TransactionFormField =
   | 'bondMargin'
   | 'termMonths'
   | 'loadingPrice'
-  | 'submitting'
-  | 'deleting'
   | 'error';
 
-export function computeDefaultFxFeePct(
+function interestTypeOf(rateType: BondRateType): TransactionFormState['interestType'] {
+  return rateType === 'CPI' ? 'INFLATION' : 'FIXED';
+}
+
+function computeDefaultFxFeePct(
   currency: Currency,
   defaultCurrency: Currency,
   isBond: boolean
@@ -60,9 +58,19 @@ export function computeDefaultFxFeePct(
   return !isBond && currency !== defaultCurrency ? '0.5' : '0';
 }
 
-export type TransactionFormAction =
+const BASE_FORM_FLAGS = {
+  loadingPrice: false,
+  error: null as string | null,
+};
+
+type TransactionFormAction =
   | { type: 'SELECT_INSTRUMENT'; instrument: InstrumentResponse }
-  | { type: 'SET_SERIES_NAME'; value: string; preserveDate?: boolean }
+  | {
+      type: 'SET_SERIES_NAME';
+      value: string;
+      families: readonly BondFamilyResponse[];
+      preserveDate?: boolean;
+    }
   | { type: 'PRICE_LOADED'; price: number }
   | { type: 'PRICE_LOAD_FINISHED' }
   | { type: 'SET_FIELD'; field: TransactionFormField; value: TransactionFormState[TransactionFormField] };
@@ -71,13 +79,20 @@ export function createInitialTransactionFormState(params: {
   transaction?: TransactionResponse | null;
   instrument?: InstrumentResponse;
   cachedInstruments?: InstrumentResponse[];
+  bondFamilies?: readonly BondFamilyResponse[];
   defaultCurrency: Currency;
   todayDate?: string;
 }): TransactionFormState {
-  const { transaction, instrument, cachedInstruments = [], defaultCurrency, todayDate } = params;
+  const { transaction, instrument, cachedInstruments = [], bondFamilies = [], defaultCurrency, todayDate } = params;
   if (transaction) {
     const resolved = cachedInstruments.find((i) => i.id === transaction.instrumentId) || null;
-    return buildEditState(transaction, resolved, todayDate ?? getTodayLocalDateStr(), defaultCurrency);
+    return buildEditState(
+      transaction,
+      resolved,
+      bondFamilies,
+      todayDate ?? getTodayLocalDateStr(),
+      defaultCurrency
+    );
   }
   return buildNewState(instrument, defaultCurrency, todayDate ?? getTodayLocalDateStr());
 }
@@ -106,32 +121,29 @@ function buildNewState(
     bondRate: '',
     bondMargin: '',
     termMonths: isBond ? '36' : '',
-    loadingPrice: false,
-    submitting: false,
-    deleting: false,
-    error: null,
+    ...BASE_FORM_FLAGS,
   };
 }
 
 function buildEditState(
   transaction: TransactionResponse,
   resolvedInstrument: InstrumentResponse | null,
+  families: readonly BondFamilyResponse[],
   fallbackDate: string,
   defaultCurrency: Currency
 ): TransactionFormState {
-  const parsedSeries = transaction.seriesName ? parseBondSeriesMetadata(transaction.seriesName) : null;
+  const parsedSeries = transaction.seriesName
+    ? parseBondSeriesMetadata(transaction.seriesName, families)
+    : null;
   const matchedFamily = findKnownBondFamily(transaction.seriesName || resolvedInstrument?.symbol);
-  const familySpec = matchedFamily ? BOND_SPEC_BY_FAMILY[matchedFamily] : undefined;
-  const termSpec =
-    transaction.termMonths != null ? BOND_SPEC_BY_TERM[transaction.termMonths] : undefined;
-  const isExplicitFixed =
-    parsedSeries?.interestType === 'FIXED' ||
-    familySpec?.interestType === 'FIXED' ||
-    termSpec?.interestType === 'FIXED';
+  const rateTypes = [
+    parsedSeries?.rateType,
+    families.find((f) => f.family === matchedFamily)?.rateType,
+    families.find((f) => f.termMonths === transaction.termMonths)?.rateType,
+  ];
+  const isExplicitFixed = rateTypes.some((r) => r && r !== 'CPI');
   const isInflationBond =
-    parsedSeries?.interestType === 'INFLATION' ||
-    familySpec?.interestType === 'INFLATION' ||
-    termSpec?.interestType === 'INFLATION' ||
+    rateTypes.includes('CPI') ||
     (transaction.bondMargin != null && (transaction.bondMargin > 0 || !isExplicitFixed));
   const bond = isBondInstrument(resolvedInstrument) || transaction.bondRate != null;
   return {
@@ -140,28 +152,16 @@ function buildEditState(
     quantity: transaction.quantity?.toString() || '1',
     price: transaction.price?.toString() || '100',
     commission: transaction.commission?.toString() || '0',
-    fxFeePct:
-      transaction.fxFeePct !== undefined && transaction.fxFeePct !== null
-        ? transaction.fxFeePct.toString()
-        : '0',
+    fxFeePct: transaction.fxFeePct?.toString() ?? '0',
     currency: transaction.currency || defaultCurrency,
     defaultCurrency,
     transactionDate: transaction.executedAt ? standardizeDate(transaction.executedAt) : fallbackDate,
     seriesName: transaction.seriesName || '',
     interestType: isInflationBond ? 'INFLATION' : 'FIXED',
-    bondRate:
-      transaction.bondRate !== undefined && transaction.bondRate !== null
-        ? transaction.bondRate.toString()
-        : '',
-    bondMargin:
-      transaction.bondMargin !== undefined && transaction.bondMargin !== null
-        ? transaction.bondMargin.toString()
-        : '',
+    bondRate: transaction.bondRate?.toString() ?? '',
+    bondMargin: transaction.bondMargin?.toString() ?? '',
     termMonths: transaction.termMonths ? transaction.termMonths.toString() : bond ? '36' : '',
-    loadingPrice: false,
-    submitting: false,
-    deleting: false,
-    error: null,
+    ...BASE_FORM_FLAGS,
   };
 }
 
@@ -186,12 +186,12 @@ export function transactionFormReducer(
       };
     }
     case 'SET_SERIES_NAME': {
-      const parsed = parseBondSeriesMetadata(action.value);
+      const parsed = parseBondSeriesMetadata(action.value, action.families);
       const shouldAutoFillDate = state.transactionType === 'BUY' && !action.preserveDate;
       return {
         ...state,
         seriesName: action.value,
-        interestType: parsed ? parsed.interestType : state.interestType,
+        interestType: parsed ? interestTypeOf(parsed.rateType) : state.interestType,
         termMonths: parsed ? parsed.tenure.toString() : state.termMonths,
         transactionDate:
           parsed && shouldAutoFillDate ? parsed.issueDate : state.transactionDate,
@@ -208,13 +208,12 @@ export function transactionFormReducer(
       if (action.field === 'currency') {
         const nextCurrency = action.value as Currency;
         const bond = isBondInstrument(state.selectedInstrument);
-        const nextFxFee = bond
-          ? '0'
-          : nextCurrency === state.defaultCurrency
-          ? '0'
-          : state.fxFeePct === '0'
-          ? '0.5'
-          : state.fxFeePct;
+        const nextFxFee =
+          bond || nextCurrency === state.defaultCurrency
+            ? '0'
+            : state.fxFeePct === '0'
+            ? '0.5'
+            : state.fxFeePct;
         return { ...state, currency: nextCurrency, fxFeePct: nextFxFee };
       }
       return { ...state, [action.field]: action.value };

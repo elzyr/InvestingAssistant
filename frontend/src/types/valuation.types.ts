@@ -1,6 +1,6 @@
 import type { TaxMode, TimeframeOption } from './dashboard.ts';
 
-export type AssetCategoryCode =
+type AssetCategoryCode =
   | 'TREASURY_BONDS'
   | 'SP500'
   | 'ETF_ALL_WORLD'
@@ -12,25 +12,21 @@ export type AssetCategoryCode =
 
 export interface ValuationSummaryDto {
   totalValue: number;
-  grossTotalValue: number;
   totalInvested: number;
   netProfit: number;
   netProfitPct: number;
   grossProfit: number;
-  realizedProfit: number;
   taxPaid: number;
-  dividendsTotal: number;
   dailyChange: number;
   dailyChangePct: number;
   xirrPct: number | null;
   realProfitAmount: number | null;
   realReturnPct: number | null;
   realXirrPct: number | null;
-  currentCpiPct: number | null;
   positionsCount: number;
 }
 
-export interface FxDecompositionDto {
+interface FxDecompositionDto {
   quoteCurrency: string;
   baseCurrency: string;
   marketReturnPct: number;
@@ -52,7 +48,6 @@ export interface ValuationSubPositionDto {
   profitPct: number;
   xirrPct: number | null;
   currentPriceNative: number;
-  averageBuyPriceNative: number;
   bondRate: number | null;
   bondMargin: number | null;
   fxDecomposition: FxDecompositionDto | null;
@@ -68,18 +63,13 @@ export interface ValuationPositionDto {
   quoteCurrency: string;
   quantity: number;
   currentPriceNative: number;
-  averageBuyPriceNative: number;
   valueBase: number;
   investedBase: number;
   profitBase: number;
-  grossProfitBase: number;
   profitPct: number;
-  dailyChangeBase: number;
   dailyChangePct: number;
   allocationPct: number;
   xirrPct: number | null;
-  dividendsBase: number;
-  realizedProfitBase: number;
   bondFamily: string | null;
   bondRate: number | null;
   bondRateMin: number | null;
@@ -93,38 +83,15 @@ export interface ValuationPositionDto {
   subPositions: ValuationSubPositionDto[];
 }
 
-export interface EquityWeightDto {
-  symbol: string;
-  name: string;
-  categoryCode: AssetCategoryCode | string;
-  quoteCurrency: string;
-  valueBase: number;
-  weightPct: number;
-}
-
-export interface ProjectionSeedDto {
-  startTotalValue: number;
-  startEquityValue: number;
-  startBondValue: number;
-  startInvestedCapital: number;
-  weightedBondYieldPct: number | null;
-  fixedBondYieldPct: number | null;
-  indexedBondYieldPct: number | null;
-  currentCpiPct: number | null;
-  belkaTaxRate: number;
-  equityWeights: EquityWeightDto[];
-}
-
 export interface PortfolioValuationResponse {
   portfolioId: string;
   baseCurrency: string;
   taxMode: TaxMode;
   summary: ValuationSummaryDto;
   positions: ValuationPositionDto[];
-  projectionSeed: ProjectionSeedDto;
 }
 
-export interface TimelineContributorDto {
+interface TimelineContributorDto {
   id: string;
   name: string;
   symbol: string;
@@ -137,15 +104,12 @@ export interface TimelineContributorDto {
   isOther: boolean;
 }
 
-export interface TimelinePointDto {
+interface TimelinePointDto {
   date: string;
   value: number;
   invested: number;
   netProfit: number;
   returnPct: number;
-  stepGain: number;
-  equityValue: number;
-  bondValue: number;
   contributors: TimelineContributorDto[];
 }
 
@@ -154,14 +118,11 @@ export interface PortfolioTimelineResponse {
   baseCurrency: string;
   timeframe: TimeframeOption | string;
   taxMode: TaxMode;
-  periodProfit: number;
-  periodProfitPct: number;
-  periodTwrPct: number;
   points: TimelinePointDto[];
   contributors: TimelineContributorDto[];
 }
 
-export interface MonthlyCategoryDto {
+interface MonthlyCategoryDto {
   categoryCode: AssetCategoryCode | string;
   invested: number;
   currentValue: number;
@@ -172,7 +133,7 @@ export interface MonthlyCategoryDto {
   sharePct: number;
 }
 
-export interface MonthlyPositionDto {
+interface MonthlyPositionDto {
   key: string;
   symbol: string;
   name: string;
@@ -187,7 +148,7 @@ export interface MonthlyPositionDto {
   sharePct: number;
 }
 
-export interface MonthlyReportDto {
+interface MonthlyReportDto {
   monthIndex: number;
   status: 'RECORDED' | 'BEFORE_PORTFOLIO' | 'FUTURE';
   portfolioValue: number;
@@ -199,7 +160,6 @@ export interface MonthlyReportDto {
   profitNetMom: number;
   returnNetMomPct: number;
   cpiInflation: number | null;
-  inflationIsFallback: boolean;
   realProfitPct: number | null;
   breakdown: MonthlyCategoryDto[];
   positions?: MonthlyPositionDto[];
@@ -210,7 +170,6 @@ export interface AnnualReportResponse {
   baseCurrency: string;
   year: number;
   taxMode: TaxMode;
-  isCurrentYear: boolean;
   availableYears: number[];
   ytdPortfolioValue: number;
   ytdInvested: number;
@@ -226,8 +185,8 @@ export interface AnnualReportResponse {
 
 export interface ProjectionRequestPayload {
   horizonYears: number;
-  monthlyDca: number;
-  dcaEquityShare: number;
+  monthlyDca: number | null;
+  dcaEquityShare: number | null;
   taxMode: TaxMode;
   realMode: boolean;
   bondRollover: boolean;
@@ -235,7 +194,7 @@ export interface ProjectionRequestPayload {
   etfReturnOverridePct: number | null;
 }
 
-export interface ProjectionPointResponse {
+interface ProjectionPointResponse {
   monthOffset: number;
   date: string;
   p10: number;
@@ -244,7 +203,7 @@ export interface ProjectionPointResponse {
   invested: number;
 }
 
-export interface ProjectionSummaryResponse {
+interface ProjectionSummaryResponse {
   terminalP10: number;
   terminalP50: number;
   terminalP90: number;
@@ -252,8 +211,22 @@ export interface ProjectionSummaryResponse {
   goalProbability: number | null;
 }
 
+interface ProjectionInputsDto {
+  monthlyDca: number;
+  dcaEquityShare: number;
+  etfReturnPct: number | null;
+}
+
+export interface EtfStatsDto {
+  returnPct: number | null;
+  terPct: number | null;
+  volatilityPct: number | null;
+}
+
 export interface ProjectionResponse {
   points: ProjectionPointResponse[];
   proxyWarnings: string[];
   summary: ProjectionSummaryResponse;
+  inputs: ProjectionInputsDto | null;
+  etfStats: EtfStatsDto | null;
 }

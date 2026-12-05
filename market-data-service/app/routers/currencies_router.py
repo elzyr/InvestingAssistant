@@ -1,12 +1,11 @@
 import datetime
-from typing import Dict, List, Optional
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 import logging
 from app.services.fx_service import FxService
 from app.services.inflation_service import InflationService
 from app.services.market_utils import CURRENCY_PATTERN, warsaw_today
-from app.services.yahoo_service import YahooService
 
 router = APIRouter(prefix="/api/currencies", tags=["Currencies"])
 
@@ -42,19 +41,14 @@ def get_exchange_rate(
     to_currency: str = Query(..., pattern=CURRENCY_PATTERN),
     date: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
 ):
-    from_currency = from_currency.upper()
-    to_currency = to_currency.upper()
-
-    if from_currency == to_currency and date is None:
-        return {"from": from_currency, "to": to_currency, "rate": 1.0}
-
+    from_cur = from_currency.upper()
+    to_cur = to_currency.upper()
     try:
-        date_val = date if isinstance(date, str) else None
-        rate = YahooService.get_exchange_rate(from_currency, to_currency, date_val)
-        return {"from": from_currency, "to": to_currency, "rate": rate}
+        rate = FxService.get_exchange_rate(from_cur, to_cur, date)
+        return {"from": from_cur, "to": to_cur, "rate": rate}
+    except HTTPException:
+        raise
     except Exception as e:
-        if isinstance(e, HTTPException):
-            raise e
         logging.error(f"Error fetching exchange rate: {e}")
         raise HTTPException(status_code=502, detail="Upstream market provider failure")
 
@@ -66,10 +60,10 @@ def get_nbp_tax_rate(
     date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
 ):
     try:
-        return YahooService.get_nbp_tax_rate(from_currency, to_currency, date)
+        return FxService.get_nbp_tax_rate(from_currency, to_currency, date)
+    except HTTPException:
+        raise
     except Exception as e:
-        if isinstance(e, HTTPException):
-            raise e
         logging.error(f"Error fetching NBP tax exchange rate: {e}")
         raise HTTPException(status_code=502, detail="Upstream NBP tax rate failure")
 

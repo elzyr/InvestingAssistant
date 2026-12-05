@@ -7,9 +7,8 @@ import sqlite3
 import threading
 from typing import Any, Dict, Iterator, List, Optional
 from app.config import settings
-from app.services.market_utils import warsaw_today
+from app.services.market_utils import finite_float, warsaw_today
 from app.services.schema_migrations import apply_migrations
-from app.services.yahoo_service import finite_float
 
 _POOL_MAX_CONNECTIONS = 24
 _POOL_ACQUIRE_TIMEOUT_SECONDS = 10
@@ -194,10 +193,6 @@ class MarketHistoryRepository:
         except BaseException:
             self._pool_semaphore.release()
             raise
-
-    def _get_connection(self) -> tuple[Any, bool]:
-        conn, is_external, _ = self._acquire_connection()
-        return conn, is_external
 
     def _release_connection(self, conn: Any, is_external: bool, origin_pool: Any = None) -> None:
         if is_external:
@@ -419,9 +414,6 @@ class MarketHistoryRepository:
         self,
         symbol: str,
         ter: Optional[float],
-        trailing_pe: Optional[float] = None,
-        dividend_yield: Optional[float] = None,
-        beta: Optional[float] = None,
         last_updated: Optional[str] = None,
         history_checked_at: Optional[str] = None,
     ) -> None:
@@ -431,21 +423,15 @@ class MarketHistoryRepository:
             params = (
                 symbol,
                 finite_float(ter),
-                finite_float(trailing_pe),
-                finite_float(dividend_yield),
-                finite_float(beta),
                 updated,
                 history_checked_at,
             )
             cursor.execute(
                 f"""
-                INSERT INTO etf_profile_metrics (symbol, ter, trailing_pe, dividend_yield, beta, last_updated, history_checked_at)
-                VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})
+                INSERT INTO etf_profile_metrics (symbol, ter, last_updated, history_checked_at)
+                VALUES ({ph}, {ph}, {ph}, {ph})
                 ON CONFLICT (symbol) DO UPDATE SET
                     ter = EXCLUDED.ter,
-                    trailing_pe = EXCLUDED.trailing_pe,
-                    dividend_yield = EXCLUDED.dividend_yield,
-                    beta = EXCLUDED.beta,
                     last_updated = EXCLUDED.last_updated,
                     history_checked_at = COALESCE(EXCLUDED.history_checked_at, etf_profile_metrics.history_checked_at)
                 """,
@@ -455,7 +441,7 @@ class MarketHistoryRepository:
     def get_profile_metrics(self, symbol: str) -> Optional[Dict[str, Any]]:
         with self._cursor() as cursor:
             cursor.execute(
-                f"SELECT ter, trailing_pe, dividend_yield, beta, last_updated, history_checked_at FROM etf_profile_metrics WHERE symbol = {self._ph}",
+                f"SELECT ter, last_updated, history_checked_at FROM etf_profile_metrics WHERE symbol = {self._ph}",
                 (symbol,),
             )
             row = cursor.fetchone()
@@ -464,11 +450,8 @@ class MarketHistoryRepository:
             return {
                 "symbol": symbol,
                 "ter": finite_float(row[0]),
-                "trailingPe": finite_float(row[1]),
-                "dividendYield": finite_float(row[2]),
-                "beta": finite_float(row[3]),
-                "lastUpdated": row[4],
-                "historyCheckedAt": row[5],
+                "lastUpdated": row[1],
+                "historyCheckedAt": row[2],
             }
 
     def save_cpi_records(self, records: List[Dict[str, Any]], allow_overwrite_authoritative: bool = False) -> int:

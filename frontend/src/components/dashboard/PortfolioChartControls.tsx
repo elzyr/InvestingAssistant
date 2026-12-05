@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Settings2, Target, X } from 'lucide-react';
-import type { PortfolioStatsResponse } from '../../types/analytics.types.ts';
-import { formatNumberWithSpaces, roundOneDecimal } from '../../utils/reportsFormatters.ts';
+import type { EtfStatsDto } from '../../types/valuation.types.ts';
+import { useDismissOnOutside } from '../../hooks/useDismissOnOutside.ts';
+import { formatNumberWithSpaces } from '../../utils/format.ts';
 
 const PRESET_CAGRS = [
   { value: 6.0, key: 'chart.conservativeCagr' },
@@ -21,12 +22,12 @@ interface PortfolioChartControlsProps {
   dcaBondShare: number;
   onDcaBondShareChange: (val: number) => void;
   targetGoal: number | null;
-  onTargetGoalChange?: (goal: number | null) => void;
+  onTargetGoalChange: (goal: number | null) => void;
   etfReturnOverride: number | null;
   onExpectedEtfReturnChange: (val: number | null) => void;
   bondRollover: boolean;
   onBondRolloverChange: (val: boolean) => void;
-  empiricalStats?: PortfolioStatsResponse | null;
+  empiricalStats?: EtfStatsDto | null;
 }
 
 export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
@@ -47,36 +48,16 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const advancedContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!showAdvanced) return;
-    const handleMouseDown = (e: MouseEvent) => {
-      if (advancedContainerRef.current && !advancedContainerRef.current.contains(e.target as Node)) {
-        setShowAdvanced(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowAdvanced(false);
-      }
-    };
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showAdvanced]);
+  const closeAdvanced = useCallback(() => setShowAdvanced(false), []);
+  useDismissOnOutside(advancedContainerRef, showAdvanced, closeAdvanced);
 
-  const empiricalRounded =
-    empiricalStats && empiricalStats.weightedReturn != null
-      ? roundOneDecimal(empiricalStats.weightedReturn * 100)
-      : null;
+  const hasEmpiricalCagr = empiricalStats?.returnPct != null;
   const showCustomCagr =
     etfReturnOverride != null &&
     !PRESET_CAGRS.some((preset) => preset.value === etfReturnOverride);
 
   return (
-    <div className="px-4 py-2 bg-[#0e1017] border-b border-zinc-800/80 text-xs font-mono flex flex-wrap items-center justify-between gap-3">
+    <div className="px-4 py-2 bg-chrome border-b border-zinc-800/80 text-xs font-mono flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3 sm:gap-4">
         <div className="flex items-center gap-1.5">
           <span className="text-zinc-400 text-[11px] font-medium select-none">{t('chart.contributionLabel')}</span>
@@ -146,7 +127,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               onChange={(e) => {
                 const digits = e.target.value.replace(/\D/g, '');
                 const parsed = digits ? Number(digits) : 0;
-                onTargetGoalChange?.(parsed > 0 ? parsed : null);
+                onTargetGoalChange(parsed > 0 ? parsed : null);
               }}
               className="w-24 bg-transparent px-1.5 py-1 text-xs font-mono font-medium text-white text-right focus:outline-none"
             />
@@ -156,7 +137,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
             {targetGoal != null && targetGoal > 0 && (
               <button
                 type="button"
-                onClick={() => onTargetGoalChange?.(null)}
+                onClick={() => onTargetGoalChange(null)}
                 title={t('chart.removeTarget')}
                 aria-label={t('chart.removeTarget')}
                 className="px-1.5 py-1 text-zinc-400 hover:text-white transition cursor-pointer"
@@ -172,7 +153,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
           <div className="relative">
             <select
               aria-label={t('chart.etfCagrLabel')}
-              value={etfReturnOverride ?? (empiricalRounded != null ? EMPIRICAL_CAGR : '')}
+              value={etfReturnOverride ?? (hasEmpiricalCagr ? EMPIRICAL_CAGR : '')}
               onChange={(e) =>
                 onExpectedEtfReturnChange(
                   e.target.value === '' || e.target.value === EMPIRICAL_CAGR
@@ -182,20 +163,20 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               }
               className="bg-zinc-900/90 border border-zinc-700/80 text-emerald-400 font-bold text-xs rounded-md px-2 py-1 pr-6 focus:outline-none focus:border-emerald-500 cursor-pointer appearance-none"
             >
-              {etfReturnOverride == null && empiricalRounded == null && (
+              {etfReturnOverride == null && !hasEmpiricalCagr && (
                 <option value="" className="bg-zinc-900 text-zinc-400">
                   —
                 </option>
               )}
-              {empiricalStats && empiricalStats.weightedReturn != null && empiricalRounded != null && (
+              {hasEmpiricalCagr && empiricalStats?.returnPct != null && (
                 <option
                   value={EMPIRICAL_CAGR}
                   className="bg-zinc-900 text-zinc-200"
                 >
-                  {(empiricalStats.weightedReturn * 100).toFixed(1)}% ({t('chart.portfolioCagr')})
+                  {empiricalStats.returnPct.toFixed(1)}% ({t('chart.portfolioCagr')})
                 </option>
               )}
-              {showCustomCagr && etfReturnOverride != null && (
+              {showCustomCagr && (
                 <option value={etfReturnOverride} className="bg-zinc-900 text-zinc-200">
                   {etfReturnOverride.toFixed(1)}% ({t('chart.customCagr')})
                 </option>
@@ -213,13 +194,13 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
         {empiricalStats && (
           <div className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700/80 text-[10px] text-zinc-300 font-mono flex items-center gap-1.5 select-none">
             <span>ETF:</span>
-            {empiricalStats.weightedTer != null && (
-              <span className="text-zinc-400">TER {(empiricalStats.weightedTer * 100).toFixed(2)}%</span>
+            {empiricalStats.terPct != null && (
+              <span className="text-zinc-400">TER {empiricalStats.terPct.toFixed(2)}%</span>
             )}
-            {empiricalStats.weightedVolatility != null && (
+            {empiricalStats.volatilityPct != null && (
               <>
                 <span>·</span>
-                <span className="text-zinc-400">σ {(empiricalStats.weightedVolatility * 100).toFixed(1)}%</span>
+                <span className="text-zinc-400">σ {empiricalStats.volatilityPct.toFixed(1)}%</span>
               </>
             )}
           </div>

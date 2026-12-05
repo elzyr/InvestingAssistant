@@ -13,8 +13,7 @@ import type {
   ProjectionResponse,
 } from '../types/valuation.types.ts';
 import type { TaxMode, TimeframeOption } from '../types/dashboard.ts';
-import type { InstrumentResponse } from '../types/instrument.ts';
-import type { HoldingItem, PortfolioStatsResponse } from '../types/analytics.types.ts';
+import type { BondFamilyResponse, InstrumentResponse } from '../types/instrument.ts';
 
 const INSTRUMENT_ID_BATCH = 100;
 
@@ -23,7 +22,7 @@ export function instrumentIdsOf(transactions: TransactionResponse[]): string[] {
 }
 
 const portfolioTags = (portfolioId: string) =>
-  (['Valuation', 'Timeline', 'Transactions', 'AnnualReport', 'PortfolioStats', 'Projection'] as const).map(
+  (['Valuation', 'Timeline', 'Transactions', 'AnnualReport', 'Projection'] as const).map(
     (type) => ({ type, id: portfolioId })
   );
 
@@ -78,6 +77,10 @@ export const portfolioApi = baseApi.injectEndpoints({
       },
       providesTags: ['Instruments'],
     }),
+    getBondFamilies: build.query<BondFamilyResponse[], void>({
+      query: () => ({ url: '/api/bonds/families', errorKey: 'errors.generalError' }),
+      keepUnusedDataFor: 3600,
+    }),
     getAnnualReport: build.query<
       AnnualReportResponse,
       { portfolioId: string; year: number; taxMode: TaxMode }
@@ -88,26 +91,6 @@ export const portfolioApi = baseApi.injectEndpoints({
         errorKey: 'errors.generalError',
       }),
       providesTags: (_r, _e, { portfolioId }) => [{ type: 'AnnualReport', id: portfolioId }],
-    }),
-    getPortfolioStats: build.query<
-      PortfolioStatsResponse,
-      { portfolioId: string; holdings: HoldingItem[]; baseCurrency: string }
-    >({
-      query: ({ holdings, baseCurrency }) => ({
-        url: '/api/market/analytics/portfolio-stats',
-        method: 'POST',
-        data: { holdings, baseCurrency },
-        errorKey: 'errors.generalError',
-      }),
-      serializeQueryArgs: ({ endpointName, queryArgs: { portfolioId, baseCurrency, holdings } }) => {
-        const total = holdings.reduce((sum, h) => sum + (h.value ?? 0), 0) || 1;
-        const weights = holdings
-          .map((h) => `${h.symbol}:${Math.round(((h.value ?? 0) / total) * 1000)}`)
-          .sort()
-          .join('|');
-        return `${endpointName}|${portfolioId}|${baseCurrency}|${weights}`;
-      },
-      providesTags: (_r, _e, { portfolioId }) => [{ type: 'PortfolioStats', id: portfolioId }],
     }),
     getProjection: build.query<
       ProjectionResponse,
@@ -171,8 +154,8 @@ export const {
   useGetTimelineQuery,
   useGetTransactionsQuery,
   useGetInstrumentsByIdsQuery,
+  useGetBondFamiliesQuery,
   useGetAnnualReportQuery,
-  useGetPortfolioStatsQuery,
   useGetProjectionQuery,
   useCreatePortfolioMutation,
   useCreateTransactionMutation,

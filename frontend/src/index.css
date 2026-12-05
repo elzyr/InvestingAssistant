@@ -1,11 +1,23 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: #09090b;
+  --color-chrome: #0d0f15;
+  --color-panel: #10121a;
+  --color-card: #151821;
+  --color-elevated: #1b202e;
+}
+
 @layer base {
   html, body {
     min-height: 100%;
-    background-color: #09090b;
+    background-color: var(--color-canvas);
     color: #f4f4f5;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  }
+
+  body:has(dialog[open]) {
+    overflow: hidden;
   }
 
   #root {

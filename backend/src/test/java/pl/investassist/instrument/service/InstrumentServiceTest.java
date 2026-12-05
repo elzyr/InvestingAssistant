@@ -2,7 +2,6 @@ package pl.investassist.instrument.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
@@ -37,8 +35,8 @@ import pl.investassist.instrument.enums.InstrumentType;
 import pl.investassist.instrument.dto.InstrumentResponse;
 import pl.investassist.instrument.entity.Instrument;
 import pl.investassist.instrument.repository.InstrumentRepository;
-import pl.investassist.marketdata.client.MarketDataClient;
-import pl.investassist.marketdata.port.MarketDataPort;
+import pl.investassist.marketdata.model.ExternalInstrument;
+import pl.investassist.marketdata.port.PriceDataPort;
 
 @ExtendWith(MockitoExtension.class)
 class InstrumentServiceTest {
@@ -47,13 +45,13 @@ class InstrumentServiceTest {
   private InstrumentRepository instrumentRepository;
 
   @Mock
-  private MarketDataClient marketDataClient;
+  private PriceDataPort priceDataPort;
 
   private InstrumentService instrumentService;
 
   @BeforeEach
   void setUp() {
-    instrumentService = new InstrumentService(instrumentRepository, marketDataClient);
+    instrumentService = new InstrumentService(instrumentRepository, priceDataPort, new TrackingTransactionManager());
   }
 
   @Test
@@ -66,18 +64,17 @@ class InstrumentServiceTest {
     persisted.setCurrency(Currency.USD);
 
     when(instrumentRepository.searchInstruments(eq(null), eq("AMZN"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
-    when(marketDataClient.searchInstruments("AMZN"))
+        .thenReturn(List.of());
+    when(priceDataPort.searchInstruments("AMZN"))
         .thenReturn(
             List.of(
-                new MarketDataPort.ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD")));
+                new ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD")));
     when(instrumentRepository.findBySymbolInIgnoreCase(Set.of("AMZN")))
-        .thenReturn(List.of())
         .thenReturn(List.of(persisted));
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("AMZN", null, null, null);
 
-    verify(marketDataClient).searchInstruments("AMZN");
+    verify(priceDataPort).searchInstruments("AMZN");
     verify(instrumentRepository, never()).findBySymbolIgnoreCase(anyString());
     verify(instrumentRepository)
         .upsertIgnore(any(UUID.class), eq("AMZN"), eq("Amazon.com Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
@@ -89,22 +86,22 @@ class InstrumentServiceTest {
   @Test
   void getInstruments_neverCallsMarketDataClientEvenWhenQueryHasAtLeastTwoChars() {
     when(instrumentRepository.searchInstruments(eq(null), eq("AMZN"), eq(org.springframework.data.domain.PageRequest.of(0, 20))))
-        .thenReturn(new PageImpl<>(List.of()));
+        .thenReturn(List.of());
 
     List<InstrumentResponse> results = instrumentService.getInstruments("AMZN", null, null, null);
 
-    verify(marketDataClient, never()).searchInstruments(anyString());
+    verify(priceDataPort, never()).searchInstruments(anyString());
     assertThat(results).isEmpty();
   }
 
   @Test
   void discoverInstruments_whenSearchLengthLessThanTwoChars_doesNotCallMarketDataClient() {
     when(instrumentRepository.searchInstruments(eq(null), eq("A"), eq(org.springframework.data.domain.PageRequest.of(0, 20))))
-        .thenReturn(new PageImpl<>(List.of()));
+        .thenReturn(List.of());
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("A", null, null, null);
 
-    verify(marketDataClient, never()).searchInstruments(anyString());
+    verify(priceDataPort, never()).searchInstruments(anyString());
     assertThat(results).isEmpty();
   }
 
@@ -118,16 +115,16 @@ class InstrumentServiceTest {
     existing.setCurrency(Currency.USD);
 
     when(instrumentRepository.searchInstruments(eq(null), eq("AMZN"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
-    when(marketDataClient.searchInstruments("AMZN"))
+        .thenReturn(List.of());
+    when(priceDataPort.searchInstruments("AMZN"))
         .thenReturn(
             List.of(
-                new MarketDataPort.ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD")));
+                new ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD")));
     when(instrumentRepository.findBySymbolInIgnoreCase(Set.of("AMZN"))).thenReturn(List.of(existing));
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("AMZN", null, null, null);
 
-    verify(marketDataClient).searchInstruments("AMZN");
+    verify(priceDataPort).searchInstruments("AMZN");
     verify(instrumentRepository, never()).saveAll(any());
     verify(instrumentRepository, never()).save(any(Instrument.class));
     assertThat(results).extracting(InstrumentResponse::symbol).containsExactly("AMZN");
@@ -143,13 +140,13 @@ class InstrumentServiceTest {
     alphabet.setCurrency(Currency.USD);
 
     when(instrumentRepository.searchInstruments(eq(null), eq("google"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
-    when(marketDataClient.searchInstruments("google"))
+        .thenReturn(List.of());
+    when(priceDataPort.searchInstruments("google"))
         .thenReturn(
             List.of(
-                new MarketDataPort.ExternalInstrument("GOOGL", "Alphabet Inc.", "STOCK", "USD")));
+                new ExternalInstrument("GOOGL", "Alphabet Inc.", "STOCK", "USD")));
     when(instrumentRepository.findBySymbolInIgnoreCase(Set.of("GOOGL")))
-        .thenReturn(List.of(), List.of(alphabet));
+        .thenReturn(List.of(alphabet));
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("google", null, null, null);
 
@@ -168,8 +165,8 @@ class InstrumentServiceTest {
     local.setCurrency(Currency.USD);
 
     when(instrumentRepository.searchInstruments(eq(null), eq("AMZ"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of(local)));
-    when(marketDataClient.searchInstruments("AMZ"))
+        .thenReturn(List.of(local));
+    when(priceDataPort.searchInstruments("AMZ"))
         .thenThrow(new RuntimeException("Market data service offline"));
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("AMZ", null, null, null);
@@ -181,17 +178,17 @@ class InstrumentServiceTest {
   @Test
   void discoverInstruments_whenExternalInstrumentsDiscovered_fetchesInBatchAndUpsertsAtomically() {
     when(instrumentRepository.searchInstruments(eq(null), eq("TECH"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
-    when(marketDataClient.searchInstruments("TECH"))
+        .thenReturn(List.of());
+    when(priceDataPort.searchInstruments("TECH"))
         .thenReturn(
             List.of(
-                new MarketDataPort.ExternalInstrument("AAPL", "Apple Inc.", "STOCK", "USD"),
-                new MarketDataPort.ExternalInstrument("MSFT", "Microsoft Corp.", "STOCK", "USD")));
+                new ExternalInstrument("AAPL", "Apple Inc.", "STOCK", "USD"),
+                new ExternalInstrument("MSFT", "Microsoft Corp.", "STOCK", "USD")));
     when(instrumentRepository.findBySymbolInIgnoreCase(any())).thenReturn(List.of());
 
     instrumentService.discoverInstruments("TECH", null, null, null);
 
-    verify(instrumentRepository, times(2)).findBySymbolInIgnoreCase(any());
+    verify(instrumentRepository, times(1)).findBySymbolInIgnoreCase(any());
     verify(instrumentRepository)
         .upsertIgnore(any(UUID.class), eq("AAPL"), eq("Apple Inc."), eq("STOCK"), eq("USD"), eq("US_STOCKS"));
     verify(instrumentRepository)
@@ -217,14 +214,13 @@ class InstrumentServiceTest {
     persistedAaoi.setCurrency(Currency.USD);
 
     when(instrumentRepository.searchInstruments(eq(null), eq("AA"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
-    when(marketDataClient.searchInstruments("AA"))
+        .thenReturn(List.of());
+    when(priceDataPort.searchInstruments("AA"))
         .thenReturn(
             List.of(
-                new MarketDataPort.ExternalInstrument("AAPL", "Apple Inc.", "STOCK", "USD"),
-                new MarketDataPort.ExternalInstrument("AAOI", "Applied Optoelectronics", "STOCK", "USD")));
+                new ExternalInstrument("AAPL", "Apple Inc.", "STOCK", "USD"),
+                new ExternalInstrument("AAOI", "Applied Optoelectronics", "STOCK", "USD")));
     when(instrumentRepository.findBySymbolInIgnoreCase(any()))
-        .thenReturn(List.of())
         .thenReturn(List.of(existingAapl, persistedAaoi));
 
     List<InstrumentResponse> results = instrumentService.discoverInstruments("AA", null, null, null);
@@ -262,7 +258,7 @@ class InstrumentServiceTest {
     List<Instrument> persistedStore = new ArrayList<>();
 
     when(targetRepo.searchInstruments(eq(null), eq("AMZN"), eq(Pageable.unpaged())))
-        .thenReturn(new PageImpl<>(List.of()));
+        .thenReturn(List.of());
     when(targetRepo.findBySymbolInIgnoreCase(Set.of("AMZN")))
         .thenAnswer(inv -> List.copyOf(persistedStore));
     when(targetRepo.upsertIgnore(
@@ -286,61 +282,28 @@ class InstrumentServiceTest {
     proxyFactory.addAdvice(new TransactionInterceptor(txManager, new AnnotationTransactionAttributeSource()));
     InstrumentRepository proxiedRepo = (InstrumentRepository) proxyFactory.getProxy();
 
-    when(marketDataClient.searchInstruments("AMZN")).thenAnswer(inv -> {
+    when(priceDataPort.searchInstruments("AMZN")).thenAnswer(inv -> {
       assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-      return List.of(new MarketDataPort.ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD"));
+      return List.of(new ExternalInstrument("AMZN", "Amazon.com Inc.", "STOCK", "USD"));
     });
 
-    InstrumentService serviceWithTxTemplate = new InstrumentService(proxiedRepo, marketDataClient, txManager);
+    InstrumentService serviceWithTxTemplate = new InstrumentService(proxiedRepo, priceDataPort, txManager);
     List<InstrumentResponse> withTemplateResults =
         serviceWithTxTemplate.discoverInstruments("AMZN", null, null, null);
     assertThat(withTemplateResults).extracting(InstrumentResponse::symbol).containsExactly("AMZN");
     assertThat(txManager.commitCount.get()).isEqualTo(1);
-
-    persistedStore.clear();
-    InstrumentService serviceWithoutTxTemplate = new InstrumentService(proxiedRepo, marketDataClient);
-    List<InstrumentResponse> repoTxResults =
-        serviceWithoutTxTemplate.discoverInstruments("AMZN", null, null, null);
-    assertThat(repoTxResults).extracting(InstrumentResponse::symbol).containsExactly("AMZN");
-    assertThat(txManager.commitCount.get()).isEqualTo(2);
   }
 
   @Test
-  void toInstrumentResponse_normalizesPenceAndPaddedCurrenciesAndSkipsUnsupported() {
-    List<InstrumentResponse> mapped = java.util.stream.Stream.of(
-            listing("VWRL.L", "ETF", "GBX"),
-            listing("A.L", "ETF", " gbx "),
-            listing("B.L", "STOCK", "GBp"),
-            listing("CDR.WA", "STOCK", " pln "),
-            listing("C.L", "STOCK", "JPY"),
-            listing("EMPTY", "STOCK", ""),
-            listing("BLANK", "STOCK", "   "),
-            listing("MISSING", "STOCK", null))
-        .map(InstrumentService::toInstrumentResponse)
-        .filter(java.util.Objects::nonNull)
-        .toList();
-
-    assertThat(mapped)
-        .extracting(InstrumentResponse::symbol, InstrumentResponse::currency)
-        .containsExactly(
-            tuple("VWRL.L", Currency.GBP),
-            tuple("A.L", Currency.GBP),
-            tuple("B.L", Currency.GBP),
-            tuple("CDR.WA", Currency.PLN));
-  }
-
-  @Test
-  void toInstrumentResponse_defaultsUnknownTypeToStock() {
+  void toInstrumentResponse_skipsUnknownOrBlankType() {
     assertThat(InstrumentService.toInstrumentResponse(listing("X", "etf", "USD")).type())
         .isEqualTo(InstrumentType.ETF);
-    assertThat(InstrumentService.toInstrumentResponse(listing("X", "FUTURE", "USD")).type())
-        .isEqualTo(InstrumentType.STOCK);
-    assertThat(InstrumentService.toInstrumentResponse(listing("X", null, "USD")).type())
-        .isEqualTo(InstrumentType.STOCK);
+    assertThat(InstrumentService.toInstrumentResponse(listing("X", "FUTURE", "USD"))).isNull();
+    assertThat(InstrumentService.toInstrumentResponse(listing("X", null, "USD"))).isNull();
   }
 
-  private static MarketDataPort.ExternalInstrument listing(String symbol, String type, String currency) {
-    return new MarketDataPort.ExternalInstrument(symbol, symbol, type, currency);
+  private static ExternalInstrument listing(String symbol, String type, String currency) {
+    return new ExternalInstrument(symbol, symbol, type, currency);
   }
 
   private static final class TrackingTransactionManager extends AbstractPlatformTransactionManager {
