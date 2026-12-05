@@ -21,14 +21,14 @@ public enum BondFamily {
   EDO(120, 12, Payout.AT_MATURITY, RateType.CPI),
   ROD(144, 12, Payout.AT_MATURITY, RateType.CPI);
 
-  enum RateType {
+  public enum RateType {
     FIXED,
     CPI,
     NBP_REF
   }
 
   /** AT_MATURITY capitalizes interest into the principal; COUPON pays it out each period. */
-  enum Payout {
+  public enum Payout {
     AT_MATURITY,
     COUPON
   }
@@ -59,6 +59,14 @@ public enum BondFamily {
 
   public int termMonths() {
     return termMonths;
+  }
+
+  public RateType rateType() {
+    return rateType;
+  }
+
+  public Payout payout() {
+    return payout;
   }
 
   public boolean isInflationIndexed() {
