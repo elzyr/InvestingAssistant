@@ -8,13 +8,11 @@ from typing import Any, Optional
 from urllib.parse import urljoin
 from app.services.cache_service import cache_service
 from app.services.market_history_repo import market_history_repo
-from app.services.market_utils import warsaw_today
-from app.services.yahoo_service import create_retry_session, finite_float
+from app.services.market_utils import create_retry_session, finite_float, warsaw_today
 
 _http_session = create_retry_session(pool_connections=4, pool_maxsize=8)
 
 _CPI_CACHE_KEY = "macro:inflation:cpi"
-_MONTHLY_CACHE_KEY = "macro:inflation:monthly:all"
 _SYNC_COOLDOWN_KEY = "macro:inflation:sync_cooldown"
 _SYNC_LOCK_KEY = "macro:inflation:sync"
 _SYNC_COOLDOWN_SECONDS = 3600
@@ -205,7 +203,6 @@ class InflationService:
             cooldown = _SYNC_COOLDOWN_SECONDS if has_data else 60
             cache_service.set(_SYNC_COOLDOWN_KEY, 1, expire=cooldown)
             cache_service.delete(_CPI_CACHE_KEY)
-            cache_service.delete(_MONTHLY_CACHE_KEY)
 
     @staticmethod
     def _load_fresh_cpi_records() -> list[dict]:
@@ -215,12 +212,6 @@ class InflationService:
             InflationService.sync_inflation_from_upstream()
             records = market_history_repo.get_cpi_records()
         return records
-
-    @staticmethod
-    def _monthly_cpi_ttl(records: list[dict]) -> int:
-        rated = [r for r in records if r.get("rate") is not None]
-        latest = max(rated, key=lambda r: (r["year"], r["month"])) if rated else None
-        return 300 if _is_cpi_stale(latest) else 86400
 
     @staticmethod
     def get_cpi() -> dict:
@@ -248,19 +239,6 @@ class InflationService:
             ttl=lambda _: cache_ttl,
             validator=lambda c: isinstance(c, dict),
         )
-
-    @staticmethod
-    def get_monthly_cpi(year: Optional[int] = None) -> list[dict]:
-        cached = cache_service.get_or_set(
-            _MONTHLY_CACHE_KEY,
-            InflationService._load_fresh_cpi_records,
-            ttl=InflationService._monthly_cpi_ttl,
-            validator=lambda c: isinstance(c, list),
-        )
-
-        if year is not None:
-            return [r for r in cached if r.get("year") == year]
-        return cached
 
     @staticmethod
     def get_nbp_reference_rates() -> list[dict]:

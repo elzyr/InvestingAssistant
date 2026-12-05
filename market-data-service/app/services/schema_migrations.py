@@ -4,6 +4,7 @@ from typing import Any, Callable, Tuple
 _MIGRATABLE_REAL_COLUMNS = {
     ("daily_price_history", "close_price"),
     ("etf_profile_metrics", "ter"),
+    # trailing_pe, dividend_yield, beta are unused legacy columns, kept for existing DBs
     ("etf_profile_metrics", "trailing_pe"),
     ("etf_profile_metrics", "dividend_yield"),
     ("etf_profile_metrics", "beta"),

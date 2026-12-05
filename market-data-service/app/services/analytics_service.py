@@ -5,18 +5,16 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import yfinance as yf
 from app.services.cache_service import cache_service
+from app.services.fx_service import FxService
 from app.services.market_history_repo import market_history_repo
-from app.services.market_utils import resolve_fx_on_or_before, warsaw_today
+from app.services.market_utils import finite_float, resolve_fx_on_or_before, run_batch, warsaw_today
 from app.services.yahoo_service import (
-    YahooService,
-    _read_fast_info_field,
-    _safe_fast_info,
     download_clean_history,
     extract_date_col,
-    finite_float,
     infer_base_currency,
     normalize_quote_currency,
-    run_batch,
+    read_fast_info_field,
+    safe_fast_info,
 )
 
 ANALYTICS_CACHE_TTL_SECONDS = 21600
@@ -46,7 +44,7 @@ def _build_weekly_log_returns(
         start_d = str(valid_prices[0]["date"])[:10]
         end_d = str(valid_prices[-1]["date"])[:10]
         try:
-            fx_map = YahooService.get_historical_fx_rates(currency, base_currency, start_d, end_d)
+            fx_map = FxService.get_historical_fx_rates(currency, base_currency, start_d, end_d)
             for d_str, raw_rate in sorted(fx_map.items()):
                 rate = finite_float(raw_rate, positive_only=True)
                 if rate is not None:
@@ -84,7 +82,7 @@ def _build_weekly_log_returns(
     weekly_returns: Dict[str, float] = {}
     for i in range(1, len(ordered)):
         prev_close = ordered[i - 1][1][1]
-        cur_date, cur_close = ordered[i][1]
+        _, cur_close = ordered[i][1]
         if prev_close > 0.0 and cur_close > 0.0:
             ret = math.log(cur_close / prev_close)
             if math.isfinite(ret):
@@ -249,6 +247,23 @@ def _weighted_metric(
     return round(sum(w * v for w, v in valid) / covered_weight, precision)
 
 
+def _load_valid_prices_and_currency(
+    sym: str,
+    known_currency: Optional[str] = None,
+) -> tuple[List[Dict[str, Any]], Optional[str]]:
+    prices = market_history_repo.get_historical_prices(sym)
+    valid_prices = [
+        p for p in prices
+        if finite_float(p.get("closePrice"), positive_only=True) is not None
+    ]
+    currency = (
+        known_currency
+        or (valid_prices[-1].get("currency") if valid_prices else (prices[-1].get("currency") if prices else None))
+        or infer_base_currency(sym)
+    )
+    return valid_prices, currency
+
+
 class AnalyticsService:
     @staticmethod
     def extract_fund_metrics(raw_info: Dict[str, Any]) -> Dict[str, Optional[float]]:
@@ -296,8 +311,8 @@ class AnalyticsService:
                 )
                 if not hist.empty:
                     date_col = extract_date_col(hist)
-                    fast_info = _safe_fast_info(stock)
-                    currency, price_scale = normalize_quote_currency(_read_fast_info_field(fast_info, "currency"), sym)
+                    fast_info = safe_fast_info(stock)
+                    currency, price_scale = normalize_quote_currency(read_fast_info_field(fast_info, "currency"), sym)
 
                     adj_col = "Adj Close" if "Adj Close" in hist.columns else "Close"
                     replace_history = False
@@ -358,16 +373,7 @@ class AnalyticsService:
         if not profile:
             profile = AnalyticsService.extract_fund_metrics({})
 
-        prices = market_history_repo.get_historical_prices(sym)
-        valid_prices = [
-            p for p in prices
-            if (cp := finite_float(p.get("closePrice"), positive_only=True)) is not None and cp > 0.0
-        ]
-        currency = (
-            valid_prices[-1].get("currency")
-            if valid_prices
-            else (prices[-1].get("currency") if prices else None)
-        ) or infer_base_currency(sym)
+        valid_prices, currency = _load_valid_prices_and_currency(sym)
 
         weekly_returns = _build_weekly_log_returns(valid_prices, currency, base_currency)
         annual_return, annual_volatility = _compute_weekly_return_and_volatility(weekly_returns)
@@ -404,14 +410,9 @@ class AnalyticsService:
     def _load_weekly_returns(sym: str, metric: Dict[str, Any], base_currency: str = "PLN") -> Dict[str, float]:
         if isinstance(metric.get("weeklyReturns"), dict):
             return metric["weeklyReturns"]
-        prices = market_history_repo.get_historical_prices(sym)
-        valid_prices = [
-            p for p in prices
-            if (cp := finite_float(p.get("closePrice"), positive_only=True)) is not None and cp > 0.0
-        ]
+        valid_prices, currency = _load_valid_prices_and_currency(sym, metric.get("currency"))
         if not valid_prices:
             return {}
-        currency = metric.get("currency") or valid_prices[-1].get("currency") or infer_base_currency(sym)
         return _build_weekly_log_returns(valid_prices, currency, base_currency)
 
     @staticmethod

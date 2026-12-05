@@ -1,54 +1,16 @@
 import datetime
 import json
-import math
 import sqlite3
-import time
 import threading
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-import numpy as np
 import pandas as pd
 
 from app.services.cache_service import KEY_PREFIX
-
-
-class _FakeRedis:
-    def __init__(self):
-        self.store = {}
-        self.mget_calls = 0
-        self.pipeline_calls = 0
-
-    def get(self, key):
-        return self.store.get(key)
-
-    def set(self, key, value, ex=None):
-        self.store[key] = value
-
-    def mget(self, keys):
-        self.mget_calls += 1
-        return [self.store.get(k) for k in keys]
-
-    def delete(self, key):
-        self.store.pop(key, None)
-
-    def pipeline(self, transaction=False):
-        self.pipeline_calls += 1
-        parent = self
-
-        class _Pipe:
-            def __init__(self):
-                self.ops = []
-
-            def set(self, k, val, ex=None):
-                self.ops.append((k, val, ex))
-
-            def execute(self):
-                for k, val, _ in self.ops:
-                    parent.store[k] = val
-                return [True] * len(self.ops)
-
-        return _Pipe()
+from app.services.market_utils import warsaw_today
+from tests.fakes import CacheTestCase, FakeRedis
 
 
 class TestCacheServiceFixes(unittest.TestCase):
@@ -65,28 +27,27 @@ class TestCacheServiceFixes(unittest.TestCase):
         finally:
             held_lock.release()
 
-    def test_mget_and_mset_pipeline_with_redis_and_fallback(self):
+    def test_mget_and_set_with_redis_and_fallback(self):
         from app.services.cache_service import CacheService
 
         cs = CacheService()
-        fake = _FakeRedis()
+        fake = FakeRedis()
         cs.redis_client = fake
 
-        cs.mset_pipeline({"k1": {"p": 1.5}, "k2": {"p": 2.5}}, expire=60)
-        self.assertEqual(fake.pipeline_calls, 1)
+        cs.set("k1", {"p": 1.5}, expire=60)
+        cs.set("k2", {"p": 2.5}, expire=60)
         got = cs.mget(["k1", "k2", "k3"])
         self.assertEqual(fake.mget_calls, 1)
         self.assertEqual(got, {"k1": {"p": 1.5}, "k2": {"p": 2.5}})
 
         # Simulate Redis outage -> memory fallback
         broken = MagicMock()
-        broken.pipeline.side_effect = ConnectionError("down")
         broken.mget.side_effect = ConnectionError("down")
         broken.get.side_effect = ConnectionError("down")
         broken.set.side_effect = ConnectionError("down")
         cs.redis_client = broken
 
-        cs.mset_pipeline({"fb1": {"p": 9.9}}, expire=60)
+        cs.set("fb1", {"p": 9.9}, expire=60)
         self.assertEqual(cs.mget(["fb1", "missing"]), {"fb1": {"p": 9.9}})
 
         # Recover Redis and overwrite fb1 -> stale memory cache entry is cleared
@@ -124,30 +85,17 @@ class TestCacheKeyPrefix(unittest.TestCase):
         from app.services.cache_service import CacheService
 
         cs = CacheService()
-        fake = _FakeRedis()
+        fake = FakeRedis()
         cs.redis_client = fake
         cs.set("a", 1)
-        cs.mset_pipeline({"b": 2})
+        cs.set("b", 2)
         self.assertEqual(set(fake.store), {KEY_PREFIX + "a", KEY_PREFIX + "b"})
         self.assertEqual(cs.mget(["a", "b"]), {"a": 1, "b": 2})
         cs.delete("a")
         self.assertIsNone(cs.get("a"))
 
 
-class TestPricesRouterFixes(unittest.TestCase):
-    def setUp(self):
-        from app.services.cache_service import cache_service
-
-        self.fake_redis = _FakeRedis()
-        self.orig_redis = cache_service.redis_client
-        cache_service.redis_client = self.fake_redis
-        with cache_service._mem_lock:
-            cache_service._memory_cache.clear()
-
-    def tearDown(self):
-        from app.services.cache_service import cache_service
-
-        cache_service.redis_client = self.orig_redis
+class TestPricesRouterFixes(CacheTestCase):
 
     def test_batch_prices_deduplicates_uses_mget_and_pipelines_misses(self):
         from app.routers.prices_router import BatchPricesRequest, get_batch_prices
@@ -226,7 +174,7 @@ class TestPricesRouterFixes(unittest.TestCase):
         from app.services.price_service import PriceService
         _fetch_symbol_history = PriceService.fetch_symbol_history
 
-        d1 = (datetime.date.today() - datetime.timedelta(days=20)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=20)).isoformat()
         rows = [{"date": d1, "closePrice": 10.0, "close": 10.0, "currency": "USD", "volume": 1}]
         not_found = HTTPException(status_code=404, detail="Not Found")
         repo = "app.services.market_history_repo.market_history_repo"
@@ -250,7 +198,7 @@ class TestPricesRouterFixes(unittest.TestCase):
         from app.services.price_service import PriceService
         _fetch_symbol_history = PriceService.fetch_symbol_history
 
-        today = datetime.date.today()
+        today = warsaw_today()
         d1 = (today - datetime.timedelta(days=5)).isoformat()
         d2 = (today - datetime.timedelta(days=1)).isoformat()
 
@@ -294,7 +242,7 @@ class TestPricesRouterFixes(unittest.TestCase):
         from app.services.price_service import PriceService
         _fetch_symbol_history = PriceService.fetch_symbol_history
 
-        d1 = (datetime.date.today() - datetime.timedelta(days=20)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=20)).isoformat()
         db_rows = [
             {"symbol": "VOD.L", "date": d1, "closePrice": 1.0, "close": 1.0, "currency": "GBP", "volume": 500},
         ]
@@ -317,20 +265,7 @@ class TestPricesRouterFixes(unittest.TestCase):
                 self.assertEqual(ctx.exception.status_code, 503)
 
 
-class TestYahooServiceFixes(unittest.TestCase):
-    def setUp(self):
-        from app.services.cache_service import cache_service
-
-        self.fake_redis = _FakeRedis()
-        self.orig_redis = cache_service.redis_client
-        cache_service.redis_client = self.fake_redis
-        with cache_service._mem_lock:
-            cache_service._memory_cache.clear()
-
-    def tearDown(self):
-        from app.services.cache_service import cache_service
-
-        cache_service.redis_client = self.orig_redis
+class TestYahooServiceFixes(CacheTestCase):
 
     def test_intraday_interval_preserves_timestamps_and_handles_inf_volume(self):
         from app.services.yahoo_service import YahooService
@@ -409,8 +344,8 @@ class TestYahooServiceFixes(unittest.TestCase):
             ],
             start_date="2025-01-01",
         )
-        with patch("app.routers.currencies_router.YahooService.get_exchange_rate", return_value=4.28):
-            with patch("app.services.fx_service.YahooService.get_historical_fx_rates", return_value={"2025-01-02": 4.26}):
+        with patch("app.services.fx_service.FxService.get_exchange_rate", return_value=4.28):
+            with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value={"2025-01-02": 4.26}):
                 fx_res = get_batch_fx_history(fx_req)
                 self.assertEqual(set(fx_res.keys()), {"EUR:PLN", "PLN:PLN"})
                 self.assertAlmostEqual(fx_res["EUR:PLN"]["spotRate"], 4.28)
@@ -426,7 +361,7 @@ class TestYahooServiceFixes(unittest.TestCase):
         self.assertEqual(normalize_quote_currency("GBx", "VWRL.L"), ("GBP", 0.01))
         self.assertEqual(normalize_quote_currency("GBp", "VWRL.L"), ("GBP", 0.01))
 
-        d1 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         with patch("app.services.market_history_repo.market_history_repo.get_max_date", return_value=d1):
             with patch(
                 "app.services.market_history_repo.market_history_repo.get_historical_prices",
@@ -441,7 +376,7 @@ class TestYahooServiceFixes(unittest.TestCase):
         _fetch_symbol_history = PriceService.fetch_symbol_history
         _is_db_history_complete = PriceService.is_db_history_complete
 
-        today = datetime.date.today()
+        today = warsaw_today()
         req_start = (today - datetime.timedelta(days=40)).isoformat()
         gapped = [
             {"date": (today - datetime.timedelta(days=39)).isoformat(), "closePrice": 100.0},
@@ -465,36 +400,31 @@ class TestYahooServiceFixes(unittest.TestCase):
                 self.assertIsNone(res["history"][0]["low"])
 
     def test_search_transient_error_is_not_negative_cached(self):
-        from app.services.cache_service import cache_service
         from app.services.yahoo_service import YahooService
 
-        fake_redis = _FakeRedis()
-        with patch.object(cache_service, "redis_client", fake_redis):
-            with patch("app.services.yahoo_service.yf.Search", side_effect=RuntimeError("429")):
-                self.assertEqual(YahooService.search_instruments("apple"), [])
-        self.assertNotIn(KEY_PREFIX + "search:APPLE", fake_redis.store)
+        with patch("app.services.yahoo_service.yf.Search", side_effect=RuntimeError("429")):
+            self.assertEqual(YahooService.search_instruments("apple"), [])
+        self.assertNotIn(KEY_PREFIX + "search:APPLE", self.fake_redis.store)
 
     def test_historical_fx_invalid_date_and_future_dates_raise_400(self):
         from fastapi import HTTPException
-        from app.services.market_utils import warsaw_today
-        from app.services.yahoo_service import YahooService
+        from app.services.fx_service import FxService
 
         with self.assertRaises(HTTPException) as bad_req:
-            YahooService.get_historical_fx_rates("USD", "PLN", "not-a-date")
+            FxService.get_historical_fx_rates("USD", "PLN", "not-a-date")
         self.assertEqual(bad_req.exception.status_code, 400)
 
         tomorrow_str = (warsaw_today() + datetime.timedelta(days=1)).isoformat()
         with self.assertRaises(HTTPException) as fut_spot:
-            YahooService.get_exchange_rate("USD", "PLN", tomorrow_str)
+            FxService.get_exchange_rate("USD", "PLN", tomorrow_str)
         self.assertEqual(fut_spot.exception.status_code, 400)
 
         with self.assertRaises(HTTPException) as fut_hist:
-            YahooService.get_historical_fx_rates("USD", "PLN", tomorrow_str)
+            FxService.get_historical_fx_rates("USD", "PLN", tomorrow_str)
         self.assertEqual(fut_hist.exception.status_code, 400)
 
     def test_today_prefixed_nbp_rate_uses_short_ttl_even_if_effective_today(self):
-        from app.services.market_utils import warsaw_today
-        from app.services.yahoo_service import YahooService, _session
+        from app.services.fx_service import FxService, _session
         from app.services.cache_service import cache_service
 
         today_str = warsaw_today().isoformat()
@@ -504,23 +434,12 @@ class TestYahooServiceFixes(unittest.TestCase):
 
         with patch.object(_session, "get", return_value=mock_resp):
             with patch.object(cache_service, "set", wraps=cache_service.set) as spy_set:
-                rate = YahooService.get_exchange_rate("EUR", "PLN", today_str)
+                rate = FxService.get_exchange_rate("EUR", "PLN", today_str)
                 self.assertEqual(rate, 4.10)
                 self.assertEqual(spy_set.call_args.kwargs.get("expire"), 900)
 
 
-class TestAnalyticsServiceFixes(unittest.TestCase):
-    def setUp(self):
-        from app.services.cache_service import cache_service
-
-        self.fake_redis = _FakeRedis()
-        self.orig_redis = cache_service.redis_client
-        cache_service.redis_client = self.fake_redis
-
-    def tearDown(self):
-        from app.services.cache_service import cache_service
-
-        cache_service.redis_client = self.orig_redis
+class TestAnalyticsServiceFixes(CacheTestCase):
 
     def test_zero_close_price_does_not_cause_div_by_zero_or_nan(self):
         from app.services.analytics_service import AnalyticsService
@@ -543,7 +462,7 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
                 return_value={"ter": None, "lastUpdated": today.isoformat()},
             ):
                 with patch("app.services.market_history_repo.market_history_repo.get_historical_prices", return_value=prices):
-                    with patch("app.services.yahoo_service.YahooService.get_historical_fx_rates", return_value={d1: 4.0, d2: 4.0, d3: 4.0}):
+                    with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value={d1: 4.0, d2: 4.0, d3: 4.0}):
                         metrics = AnalyticsService.fetch_etf_market_metrics("TEST")
                         self.assertIsNone(metrics["annualReturn"])
                         self.assertIsNone(metrics["annualVolatility"])
@@ -561,8 +480,8 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
-        d1 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
-        d2 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=2)).isoformat()
+        d2 = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         conn.execute(
             "INSERT INTO daily_price_history (symbol, date, close_price, currency, volume) VALUES (?, ?, ?, ?, ?)",
             ("DIV", d1, 90.0, "USD", 1),
@@ -582,8 +501,8 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
 
-        d1 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
-        d2 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=2)).isoformat()
+        d2 = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         idx = pd.to_datetime([d1, d2])
         hist_df = pd.DataFrame({"Close": [100.0, 102.0], "Volume": [1000, 1100]}, index=idx)
 
@@ -593,7 +512,7 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         mock_ticker.info = {}
 
         with patch("app.services.analytics_service.market_history_repo", repo):
-            with patch("app.services.yahoo_service.YahooService.get_historical_fx_rates", return_value={d1: 4.0, d2: 4.0}):
+            with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value={d1: 4.0, d2: 4.0}):
                 with patch("app.services.analytics_service.yf.Ticker", return_value=mock_ticker) as mock_yf:
                     m1 = AnalyticsService.fetch_etf_market_metrics("UNKNOWN.US")
                     self.assertIsNone(m1["ter"])
@@ -620,11 +539,11 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
-        d_recent = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d_recent = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         repo.save_eod_prices_bulk("PARTIAL.US", [{"date": d_recent, "close_price": 100.0}], currency="USD")
 
         idx = pd.to_datetime([
-            (datetime.date.today() - datetime.timedelta(days=10)).isoformat(),
+            (warsaw_today() - datetime.timedelta(days=10)).isoformat(),
             d_recent,
         ])
         full_df = pd.DataFrame({"Close": [95.0, 100.0], "Volume": [100, 100]}, index=idx)
@@ -634,7 +553,7 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         mock_ticker.info = {"netExpenseRatio": 0.15}
 
         with patch("app.services.analytics_service.market_history_repo", repo):
-            with patch("app.services.yahoo_service.YahooService.get_historical_fx_rates", return_value={d_recent: 4.0}):
+            with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value={d_recent: 4.0}):
                 with patch("app.services.analytics_service.yf.Ticker", return_value=mock_ticker):
                     metrics = AnalyticsService.fetch_etf_market_metrics("PARTIAL.US")
                     self.assertAlmostEqual(metrics["ter"], 0.0015, places=6)
@@ -663,8 +582,8 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
-        d1 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
-        d2 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=2)).isoformat()
+        d2 = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         self.assertEqual(repo.save_eod_prices_bulk("ERR", [{"date": d1, "close": 12.34}]), 0)
         saved = repo.save_eod_prices_bulk("ERR", [
             {"date": d1, "close": None},
@@ -690,44 +609,14 @@ class TestAnalyticsServiceFixes(unittest.TestCase):
         self.assertEqual(rows[2]["source"], "GUS")
 
 
-class TestInflationServiceFixes(unittest.TestCase):
-    def setUp(self):
-        from app.services.cache_service import cache_service
-
-        self.fake_redis = _FakeRedis()
-        self.orig_redis = cache_service.redis_client
-        cache_service.redis_client = self.fake_redis
-
-    def tearDown(self):
-        from app.services.cache_service import cache_service
-
-        cache_service.redis_client = self.orig_redis
-
-    def test_monthly_cpi_uses_redis_and_does_not_rescrape_on_missing_year(self):
-        from app.services.inflation_service import InflationService, _expected_latest_cpi_month
-
-        exp_year, exp_month = _expected_latest_cpi_month()
-        sample_rows = [
-            {"year": exp_year - 1, "month": 12, "rate": 4.7, "source": "GUS"},
-            {"year": exp_year, "month": exp_month, "rate": 4.9, "source": "GUS"},
-        ]
-        with patch("app.services.market_history_repo.market_history_repo.get_cpi_records", return_value=sample_rows) as mock_db:
-            with patch("app.services.inflation_service.InflationService.sync_inflation_from_upstream") as mock_sync:
-                res_missing_year = InflationService.get_monthly_cpi(year=1900)
-                self.assertEqual(res_missing_year, [])
-                mock_sync.assert_not_called()
-
-                res_current = InflationService.get_monthly_cpi(year=exp_year)
-                self.assertEqual(len(res_current), 1)
-                mock_db.assert_called_once()
-
-    def test_monthly_cpi_rescrapes_when_latest_month_is_stale_and_handles_flash_decline(self):
+class TestInflationServiceFixes(CacheTestCase):
+    def test_cpi_rescrapes_when_latest_month_is_stale_and_handles_flash_decline(self):
         from app.services.inflation_service import InflationService
 
         stale_rows = [{"year": 2025, "month": 1, "rate": 4.9, "source": "GUS"}]
         with patch("app.services.market_history_repo.market_history_repo.get_cpi_records", return_value=stale_rows):
             with patch("app.services.inflation_service.InflationService.sync_inflation_from_upstream") as mock_sync:
-                InflationService.get_monthly_cpi()
+                InflationService.get_cpi()
                 mock_sync.assert_called_once()
 
         sdp_rr = MagicMock(status_code=200, json=lambda: {"data": [{"rok": 2025, "id-okres": 1, "wartosc": 104.9}]})
@@ -761,14 +650,8 @@ class TestInflationServiceFixes(unittest.TestCase):
                     InflationService.get_cpi()
                     self.assertEqual(mock_get.call_count, first_count)
 
-    def test_align_fx_rates_supports_unsorted_and_sparse_dates(self):
-        from app.services.yahoo_service import align_fx_rates, _extract_fx_rate_map
-        import pandas as pd
-
-        rates = {"2025-01-02": 4.20, "2025-01-06": 4.30}
-        aligned = align_fx_rates(["2025-01-07", "2025-01-03", "2025-01-02"], rates)
-        self.assertEqual(aligned, [4.30, 4.20, 4.20])
-        self.assertIsNone(align_fx_rates(["2025-01-01"], rates))
+    def test_extract_fx_rate_map_filters_invalid_rates(self):
+        from app.services.fx_service import _extract_fx_rate_map
 
         df = pd.DataFrame(
             {"Close": [4.21, -1.0, float("nan"), 4.25]},
@@ -776,38 +659,39 @@ class TestInflationServiceFixes(unittest.TestCase):
         )
         self.assertEqual(_extract_fx_rate_map(df), {"2025-01-02": 4.21, "2025-01-05": 4.25})
 
-    def test_cache_service_handles_nan_without_crashing_and_preserves_valid_batch_items(self):
+    def test_cache_service_handles_nan_without_crashing(self):
         from app.services.cache_service import CacheService
 
         cs = CacheService()
-        fake = _FakeRedis()
+        fake = FakeRedis()
         cs.redis_client = fake
 
         cs.set("bad-nan", {"p": float("nan")}, expire=60)
+        cs.set("bad-inf", {"p": float("inf")}, expire=60)
+        cs.set("good", {"p": 12.5}, expire=60)
         self.assertNotIn(KEY_PREFIX + "bad-nan", fake.store)
-
-        cs.mset_pipeline({"bad": {"p": float("inf")}, "good": {"p": 12.5}}, expire=60)
-        self.assertNotIn(KEY_PREFIX + "bad", fake.store)
+        self.assertNotIn(KEY_PREFIX + "bad-inf", fake.store)
         self.assertEqual(cs.get("good"), {"p": 12.5})
+        self.assertEqual(cs.mget(["bad-nan", "good"]), {"good": {"p": 12.5}})
 
     def test_historical_fx_does_not_fallback_to_spot_and_validates_date_order(self):
         from fastapi import HTTPException
-        from app.services.yahoo_service import YahooService, _session
+        from app.services.fx_service import FxService, _session
 
-        past_date = (datetime.date.today() - datetime.timedelta(days=30)).isoformat()
+        past_date = (warsaw_today() - datetime.timedelta(days=30)).isoformat()
         nbp_404 = MagicMock(status_code=404)
         mock_ticker = MagicMock()
         mock_ticker.history.return_value = pd.DataFrame()
         mock_ticker.fast_info = MagicMock(last_price=4.99)
 
         with patch.object(_session, "get", return_value=nbp_404):
-            with patch("app.services.yahoo_service.yf.Ticker", return_value=mock_ticker):
+            with patch("app.services.fx_service.yf.Ticker", return_value=mock_ticker):
                 with self.assertRaises(HTTPException) as ctx:
-                    YahooService.get_exchange_rate("EUR", "PLN", past_date)
+                    FxService.get_exchange_rate("EUR", "PLN", past_date)
                 self.assertEqual(ctx.exception.status_code, 503)
 
         with self.assertRaises(HTTPException) as bad_range:
-            YahooService.get_historical_fx_rates("USD", "PLN", "2025-02-10", "2025-02-01")
+            FxService.get_historical_fx_rates("USD", "PLN", "2025-02-10", "2025-02-01")
         self.assertEqual(bad_range.exception.status_code, 400)
 
     def test_zero_fast_info_price_falls_back_to_history_and_missing_ohlc_stays_none(self):
@@ -864,8 +748,8 @@ class TestInflationServiceFixes(unittest.TestCase):
     def test_currency_inference_no_usd_or_l_fallback_and_nbp_tax_rate_t_minus_1(self):
         from fastapi import HTTPException
         from app.routers.currencies_router import get_nbp_tax_rate
-        from app.services.market_utils import warsaw_today
-        from app.services.yahoo_service import YahooService, _session, infer_base_currency, normalize_quote_currency
+        from app.services.fx_service import FxService, _session
+        from app.services.yahoo_service import infer_base_currency, normalize_quote_currency
 
         self.assertEqual(infer_base_currency("NESN.SW"), "CHF")
         self.assertIsNone(infer_base_currency("VWRL.L"))
@@ -891,22 +775,22 @@ class TestInflationServiceFixes(unittest.TestCase):
             self.assertNotIn("2025-05-09", spy_get.call_args_list[0][0][0])
 
         with patch.object(_session, "get", return_value=table_a_404):
-            with patch("app.services.yahoo_service.yf.Ticker") as spy_yf:
+            with patch("app.services.fx_service.yf.Ticker") as spy_yf:
                 with self.assertRaises(HTTPException) as nbp_miss:
-                    YahooService.get_nbp_tax_rate("USD", "PLN", "2025-05-06")
+                    FxService.get_nbp_tax_rate("USD", "PLN", "2025-05-06")
                 self.assertEqual(nbp_miss.exception.status_code, 503)
                 spy_yf.assert_not_called()
 
         future_str = (warsaw_today() + datetime.timedelta(days=1)).isoformat()
         with self.assertRaises(HTTPException) as fut_err:
-            YahooService.get_nbp_tax_rate("USD", "PLN", future_str)
+            FxService.get_nbp_tax_rate("USD", "PLN", future_str)
         self.assertEqual(fut_err.exception.status_code, 400)
 
     def test_inflation_skips_flash_when_csv_has_month_and_uses_short_cooldown_when_empty(self):
         from app.services.inflation_service import InflationService
         from app.services.cache_service import cache_service
 
-        cur_yr = datetime.date.today().year
+        cur_yr = warsaw_today().year
         csv_bytes = (
             "Kategoria;Zmienna;Sposób prezentacji;Rok;Miesiąc;Wartość\r\n"
             f"CPI;;Analogiczny miesiąc poprzedniego roku = 100;{cur_yr};3;104,5\r\n"
@@ -947,7 +831,6 @@ class TestInflationServiceFixes(unittest.TestCase):
                     self.assertEqual(cooldown_calls[0].kwargs.get("expire"), 60)
 
     def test_sqlite_wal_set_in_init_db_and_save_cpi_postgres_uses_excluded(self):
-        from unittest.mock import ANY
         from app.services.market_history_repo import MarketHistoryRepository
         import tempfile
         import os
@@ -977,9 +860,9 @@ class TestInflationServiceFixes(unittest.TestCase):
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
 
-        d1 = (datetime.date.today() - datetime.timedelta(days=3)).isoformat()
-        d2 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
-        d3 = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        d1 = (warsaw_today() - datetime.timedelta(days=3)).isoformat()
+        d2 = (warsaw_today() - datetime.timedelta(days=2)).isoformat()
+        d3 = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
 
         conn.execute(
             "INSERT INTO daily_price_history (symbol, date, close_price, currency, volume) VALUES (?, ?, ?, ?, ?)",
@@ -1025,7 +908,7 @@ class TestInflationServiceFixes(unittest.TestCase):
         from pydantic import ValidationError
         from app.routers.currencies_router import BatchFxHistoryRequest
         from app.routers.prices_router import BatchHistoryRequest
-        from app.services.yahoo_service import _fetch_nbp_rate, _session
+        from app.services.fx_service import _fetch_nbp_rate, _session
 
         with self.assertRaises(ValidationError):
             BatchFxHistoryRequest(pairs=[], start_date="2025-02-30")
@@ -1131,7 +1014,7 @@ class TestInflationServiceFixes(unittest.TestCase):
         from app.services.inflation_service import InflationService
         from app.services import cache_service, market_history_repo
 
-        today = datetime.date.today()
+        today = warsaw_today()
         records = [
             {"year": today.year - 1, "month": 12, "rate": 3.8, "rateMm": 0.2, "source": "GUS"},
             {"year": today.year, "month": today.month, "rate": 4.2, "rateMm": 0.1, "source": "GUS"},
@@ -1180,7 +1063,7 @@ class TestInflationServiceFixes(unittest.TestCase):
             with patch.object(cache_service.cache_service, "get_or_set", side_effect=lambda k, fn, **kw: fn()):
                 with patch.object(analytics_mod.yf, "Ticker", return_value=fake_stock):
                     with patch.object(analytics_mod, "download_clean_history", return_value=yf_hist):
-                        with patch.object(analytics_mod.YahooService, "get_historical_fx_rates", return_value={}):
+                        with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value={}):
                             AnalyticsService.fetch_etf_market_metrics("OLD.DE")
 
         saved_dates = {row["date"] for row in repo.get_historical_prices("OLD.DE")}
