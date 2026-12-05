@@ -20,4 +20,7 @@ public record RegisterRequest(
     @NotBlank(message = "Last name cannot be blank")
         @Size(max = 255, message = "Last name cannot exceed 255 characters")
         String lastName,
-    Currency baseCurrency) {}
+    Currency baseCurrency,
+    @NotBlank(message = "Invite code cannot be blank")
+        @Size(max = 128, message = "Invite code cannot exceed 128 characters")
+        String inviteCode) {}

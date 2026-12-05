@@ -1,5 +1,6 @@
 package pl.investassist.auth.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -40,8 +41,12 @@ public class AuthController {
   }
 
   @PostMapping("/login")
-  public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-    return responseWithCookie(HttpStatus.OK, authService.login(request));
+  public ResponseEntity<AuthResponse> login(
+      @Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+    String realIp = httpRequest.getHeader("X-Real-IP");
+    String clientIp =
+        (realIp != null && !realIp.isBlank()) ? realIp.trim() : httpRequest.getRemoteAddr();
+    return responseWithCookie(HttpStatus.OK, authService.login(request, clientIp));
   }
 
   @PostMapping("/refresh")

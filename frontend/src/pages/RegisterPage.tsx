@@ -20,6 +20,7 @@ export const RegisterPage = () => {
     email: '',
     password: '',
     baseCurrency: 'PLN' as Currency,
+    inviteCode: '',
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -123,6 +124,22 @@ export const RegisterPage = () => {
               </option>
             ))}
           </Select>
+        </div>
+
+        <div>
+          <FieldLabel htmlFor={`${formId}-6`} tone="strong">
+            {t('auth.inviteCodeLabel')}
+          </FieldLabel>
+          <Input
+            id={`${formId}-6`}
+            type="text"
+            required
+            name="inviteCode"
+            value={formData.inviteCode}
+            onChange={handleChange}
+            placeholder={t('auth.inviteCodePlaceholder')}
+            autoComplete="off"
+          />
         </div>
 
         <Button
