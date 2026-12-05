@@ -12,7 +12,14 @@ import {
   useGetTimelineQuery,
   useGetTransactionsQuery,
   useGetValuationQuery,
+  useImportPortfolioMutation,
+  useLazyExportPortfolioQuery,
 } from '../api/portfolioApi.ts';
+import {
+  downloadPortfolioJson,
+  MAX_PORTFOLIO_IMPORT_BYTES,
+  parsePortfolioTransferJson,
+} from '../utils/portfolioTransfer.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { CreatePortfolioModal } from '../components/portfolio/CreatePortfolioModal.tsx';
@@ -65,9 +72,14 @@ export const DashboardPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<AssetFilterType>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('value');
+  const [transferError, setTransferError] = useState<string | null>(null);
+
+  const [triggerExport, { isFetching: exporting }] = useLazyExportPortfolioQuery();
+  const [importPortfolio, { isLoading: importing }] = useImportPortfolioMutation();
 
   const {
     portfolios,
+    activePortfolio,
     activePortfolioId,
     baseCurrency,
     selectPortfolio,
@@ -155,6 +167,36 @@ export const DashboardPage = () => {
     refetchProjection();
   };
 
+  const handleExportPortfolio = async () => {
+    if (!activePortfolioId) return;
+    setTransferError(null);
+    try {
+      const payload = await triggerExport(activePortfolioId).unwrap();
+      downloadPortfolioJson(payload, activePortfolio?.name);
+    } catch (err: unknown) {
+      setTransferError(getApiErrorMessage(err, t('errors.exportPortfolio')));
+    }
+  };
+
+  const handleImportPortfolio = async (file: File) => {
+    setTransferError(null);
+    if (file.size > MAX_PORTFOLIO_IMPORT_BYTES) {
+      setTransferError(t('errors.importFileTooLarge'));
+      return;
+    }
+    try {
+      const parsed = parsePortfolioTransferJson(await file.text());
+      if (!parsed) {
+        setTransferError(t('errors.importInvalidFile'));
+        return;
+      }
+      const imported = await importPortfolio(parsed).unwrap();
+      selectPortfolio(imported.id);
+    } catch (err: unknown) {
+      setTransferError(getApiErrorMessage(err, t('errors.importPortfolio')));
+    }
+  };
+
   const editingTx = txModalState && txModalState !== 'new' ? txModalState : null;
 
   return (
@@ -164,10 +206,13 @@ export const DashboardPage = () => {
         portfolios={portfolios}
         activePortfolioId={activePortfolioId}
         loading={portfoliosFetching || valuationQuery.isFetching || timelineQuery.isFetching}
+        transferring={exporting || importing}
         taxMode={taxMode}
         onTaxModeChange={setTaxMode}
         onSelectPortfolio={selectPortfolio}
         onCreatePortfolio={() => setIsCreatePortfolioOpen(true)}
+        onExportPortfolio={() => void handleExportPortfolio()}
+        onImportPortfolio={(file) => void handleImportPortfolio(file)}
         onRefresh={handleRefresh}
         onAddTransaction={() => {
           if (activePortfolioId) setTxModalState('new');
@@ -178,8 +223,9 @@ export const DashboardPage = () => {
       />
 
       <ErrorBanner
-        error={error ?? projectionError}
+        error={transferError ?? error ?? projectionError}
         onDismiss={() => {
+          setTransferError(null);
           dismissError();
           dismissProjectionError();
         }}

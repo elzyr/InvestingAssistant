@@ -91,6 +91,8 @@
     "bondsYearlySplit": "Podział roczników obligacji",
     "equityLotsSplit": "Partie zakupowe (loty)",
     "createPortfolio": "Utwórz nowy portfel",
+    "exportPortfolio": "Eksportuj portfel (JSON)",
+    "importPortfolio": "Importuj portfel (JSON)",
     "positionCount": "{{count}} pozycji",
     "taxNettoTitle": "Zysk netto po uwzględnieniu podatku Belki (19%)",
     "taxBruttoTitle": "Zysk brutto (przed podatkiem Belki)",
@@ -365,6 +367,10 @@
     "updateTransaction": "Nie udało się zaktualizować transakcji",
     "deleteTransaction": "Nie udało się usunąć transakcji",
     "createPortfolio": "Nie udało się utworzyć portfela",
+    "exportPortfolio": "Nie udało się wyeksportować portfela",
+    "importPortfolio": "Nie udało się zaimportować portfela",
+    "importInvalidFile": "Nieprawidłowy format pliku JSON portfela",
+    "importFileTooLarge": "Plik importu przekracza maksymalny rozmiar 1 MB",
     "generalError": "Wystąpił błąd podczas przetwarzania"
   }
 }
