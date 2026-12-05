@@ -505,7 +505,7 @@ class TransactionServiceTest {
     assertThat(validator.validate(loginReq)).isNotEmpty();
 
     RegisterRequest regReq = new RegisterRequest(
-        "test@example.com", longPassword, "First", "Last", Currency.PLN);
+        "test@example.com", longPassword, "First", "Last", Currency.PLN, "INVITE-1");
     assertThat(validator.validate(regReq)).isNotEmpty();
   }
 
@@ -946,7 +946,7 @@ class TransactionServiceTest {
 
     pl.investassist.auth.dto.RegisterRequest registerReq =
         new pl.investassist.auth.dto.RegisterRequest(
-            "user@example.com", thirtySevenMultiByte, "Jan", "Kowalski", Currency.PLN);
+            "user@example.com", thirtySevenMultiByte, "Jan", "Kowalski", Currency.PLN, "INVITE-1");
     pl.investassist.auth.dto.LoginRequest loginReq =
         new pl.investassist.auth.dto.LoginRequest("user@example.com", thirtySevenMultiByte);
 

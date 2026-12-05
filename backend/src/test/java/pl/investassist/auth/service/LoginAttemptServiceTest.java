@@ -23,10 +23,11 @@ class LoginAttemptServiceTest {
   @Test
   @SuppressWarnings("unchecked")
   void recordFailure_incrementsAndSetsTtlInOneScript() {
-    service.recordFailure("user@example.com");
+    service.recordFailure("user@example.com", "203.0.113.10");
 
     ArgumentCaptor<RedisScript<Long>> script = ArgumentCaptor.forClass(RedisScript.class);
-    verify(redis).execute(script.capture(), anyList(), eq("900"));
+    verify(redis, org.mockito.Mockito.times(2))
+        .execute(script.capture(), anyList(), eq("900"));
     assertThat(script.getValue().getScriptAsString()).contains("INCR", "TTL", "EXPIRE");
   }
 
@@ -38,8 +39,9 @@ class LoginAttemptServiceTest {
     when(redis.execute(any(RedisScript.class), anyList(), any())).thenThrow(down);
     when(redis.delete(anyString())).thenThrow(down);
 
-    assertThat(service.isBlocked("user@example.com")).isFalse();
-    assertThatCode(() -> service.recordFailure("user@example.com")).doesNotThrowAnyException();
+    assertThat(service.isBlocked("user@example.com", "203.0.113.10")).isFalse();
+    assertThatCode(() -> service.recordFailure("user@example.com", "203.0.113.10"))
+        .doesNotThrowAnyException();
     assertThatCode(() -> service.reset("user@example.com")).doesNotThrowAnyException();
   }
 }

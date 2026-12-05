@@ -44,6 +44,8 @@
     "lastNameLabel": "Nazwisko",
     "lastNamePlaceholder": "Kowalski",
     "baseCurrencyLabel": "Waluta bazowa portfela",
+    "inviteCodeLabel": "Kod zaproszenia",
+    "inviteCodePlaceholder": "Wpisz jednorazowy kod zaproszenia",
     "submitLogin": "Zaloguj się",
     "submitRegister": "Zarejestruj się",
     "noAccount": "Nie masz konta?",
