@@ -152,30 +152,6 @@ class CacheService:
             with self._mem_lock:
                 self._mem_set_unlocked(key, raw_json, expire, now)
 
-    def mset_pipeline(self, items: Dict[str, Any], expire: int = 300) -> None:
-        if not items:
-            return
-        serialized: Dict[str, str] = {}
-        for key, value in items.items():
-            try:
-                serialized[key] = json.dumps(value, allow_nan=False)
-            except (TypeError, ValueError) as e:
-                logging.error(f"Cache serialize error for {key}: {e}")
-        if not serialized:
-            return
-        try:
-            pipe = self.redis_client.pipeline(transaction=False)
-            for key, raw_json in serialized.items():
-                pipe.set(KEY_PREFIX + key, raw_json, ex=expire)
-            pipe.execute()
-            self._mem_delete(*serialized.keys())
-        except Exception as e:
-            logging.warning(f"Redis mset_pipeline error: {e}, storing in in-memory fallback")
-            now = time.time()
-            with self._mem_lock:
-                for key, raw_json in serialized.items():
-                    self._mem_set_unlocked(key, raw_json, expire, now)
-
     def delete(self, key: str):
         try:
             self.redis_client.delete(KEY_PREFIX + key)
