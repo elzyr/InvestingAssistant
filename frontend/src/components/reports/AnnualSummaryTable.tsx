@@ -5,8 +5,11 @@ import {
   formatCurrency,
   formatPercent,
   getValueColorClass,
-} from '../../utils/reportsFormatters.ts';
+  toLocale,
+} from '../../utils/format.ts';
 import { ArrowUpRight, ArrowDownRight, Clock } from 'lucide-react';
+import { ReportCell } from './ReportCell.tsx';
+import { Tfoot, Th, Thead } from '../common/Table.tsx';
 
 interface AnnualSummaryTableProps {
   summary: AnnualSummaryData;
@@ -20,7 +23,7 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
   selectedMonthIndex,
 }) => {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
+  const locale = toLocale(i18n.language);
   const recordedRecords = summary.records.filter((r) => r.status === 'RECORDED');
   const latestRecordedMonth =
     recordedRecords.length > 0
@@ -29,6 +32,13 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
   const ytdLabel = latestRecordedMonth
     ? t('reports.ytdSummaryWithMonth', { month: latestRecordedMonth })
     : t('reports.ytdSummary');
+
+  const fmtMoney = (val: number, signed = false) =>
+    formatCurrency(val, signed, summary.baseCurrency, locale);
+  const fmtPct = (val: number) => formatPercent(val, true, 2, locale);
+  const fmtCpi = (val: number | null) => (val != null ? `${val.toFixed(1)}%` : '—');
+  const ytdInProfit = summary.ytdProfitNet >= 0;
+  const TrendIcon = ytdInProfit ? ArrowUpRight : ArrowDownRight;
 
   return (
     <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl overflow-hidden">
@@ -46,31 +56,31 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
             <div className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-3 py-1.5 rounded-lg border border-zinc-700/40">
               TWR YTD:{' '}
               <span className={`font-semibold ${getValueColorClass(summary.ytdTwr)}`}>
-                {formatPercent(summary.ytdTwr, true, 2, locale)}
+                {fmtPct(summary.ytdTwr)}
               </span>
             </div>
           )}
           <div className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-3 py-1.5 rounded-lg border border-zinc-700/40">
-            {t('reports.avgCpi')} <span className="text-zinc-200 font-semibold">{summary.avgCpi != null ? `${summary.avgCpi.toFixed(1)}%` : '—'}</span>
+            {t('reports.avgCpi')} <span className="text-zinc-200 font-semibold">{fmtCpi(summary.avgCpi)}</span>
           </div>
         </div>
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-[#0e0f15] text-zinc-400 font-semibold uppercase tracking-wider text-[11px] border-b border-zinc-800/80">
+          <Thead>
             <tr>
-              <th className="py-2.5 px-3 whitespace-nowrap">{t('reports.month')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.portfolioValue')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.grossProfit')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.grossReturn')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netProfit')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netReturn')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.cpi')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.realProfit')}</th>
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.action')}</th>
+              <Th nowrap>{t('reports.month')}</Th>
+              <Th align="right" nowrap>{t('reports.portfolioValue')}</Th>
+              <Th align="right" nowrap>{t('reports.grossProfit')}</Th>
+              <Th align="right" nowrap>{t('reports.grossReturn')}</Th>
+              <Th align="right" nowrap>{t('reports.netProfit')}</Th>
+              <Th align="right" nowrap>{t('reports.netReturn')}</Th>
+              <Th align="right" nowrap>{t('reports.cpi')}</Th>
+              <Th align="right" nowrap>{t('reports.realProfit')}</Th>
+              <Th align="right" nowrap>{t('reports.action')}</Th>
             </tr>
-          </thead>
+          </Thead>
           <tbody className="divide-y divide-zinc-800/50 font-mono">
             {summary.records.map((r) => {
               const isNonRecorded = r.status === 'FUTURE' || r.status === 'BEFORE_PORTFOLIO';
@@ -85,15 +95,11 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                     <td className="py-2.5 px-3 font-sans font-medium text-zinc-400 whitespace-nowrap">
                       {r.monthName}
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                      {r.cpiInflation != null ? `${r.cpiInflation.toFixed(1)}%` : '—'}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">—</td>
+                    {Array.from({ length: 5 }, (_, i) => (
+                      <ReportCell key={i}>—</ReportCell>
+                    ))}
+                    <ReportCell>{fmtCpi(r.cpiInflation)}</ReportCell>
+                    <ReportCell>—</ReportCell>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       {r.status === 'FUTURE' ? (
                         <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500 bg-zinc-800/30 px-2 py-0.5 rounded font-sans">
@@ -123,47 +129,13 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                       <span>{r.monthName}</span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                    {formatCurrency(r.portfolioValue, false, summary.baseCurrency, locale)}
-                  </td>
-                  <td
-                    className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                      r.profitGross
-                    )}`}
-                  >
-                    {formatCurrency(r.profitGross, true, summary.baseCurrency, locale)}
-                  </td>
-                  <td
-                    className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                      r.returnGrossPct
-                    )}`}
-                  >
-                    {formatPercent(r.returnGrossPct, true, 2, locale)}
-                  </td>
-                  <td
-                    className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                      r.profitNet
-                    )}`}
-                  >
-                    {formatCurrency(r.profitNet, true, summary.baseCurrency, locale)}
-                  </td>
-                  <td
-                    className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                      r.returnNetPct
-                    )}`}
-                  >
-                    {formatPercent(r.returnNetPct, true, 2, locale)}
-                  </td>
-                  <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                    {r.cpiInflation != null ? `${r.cpiInflation.toFixed(1)}%` : '—'}
-                  </td>
-                  <td
-                    className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${
-                      r.realProfitPct != null ? getValueColorClass(r.realProfitPct) : 'text-zinc-500'
-                    }`}
-                  >
-                    {r.realProfitPct != null ? formatPercent(r.realProfitPct, true, 2, locale) : '—'}
-                  </td>
+                  <ReportCell className="font-medium text-zinc-100">{fmtMoney(r.portfolioValue)}</ReportCell>
+                  <ReportCell tone={r.profitGross}>{fmtMoney(r.profitGross, true)}</ReportCell>
+                  <ReportCell tone={r.returnGrossPct}>{fmtPct(r.returnGrossPct)}</ReportCell>
+                  <ReportCell tone={r.profitNet} className="font-semibold">{fmtMoney(r.profitNet, true)}</ReportCell>
+                  <ReportCell tone={r.returnNetPct} className="font-semibold">{fmtPct(r.returnNetPct)}</ReportCell>
+                  <ReportCell className="text-zinc-400">{fmtCpi(r.cpiInflation)}</ReportCell>
+                  <ReportCell tone={r.realProfitPct ?? null} className="font-semibold">{r.realProfitPct != null ? fmtPct(r.realProfitPct) : '—'}</ReportCell>
                   <td className="py-2.5 px-3 text-right font-sans whitespace-nowrap">
                     <button
                       onClick={(e) => {
@@ -180,65 +152,25 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
             })}
           </tbody>
 
-                    <tfoot className="bg-[#0b0c10] border-t-2 border-zinc-700/80 font-mono text-xs">
+                    <Tfoot>
             <tr className="font-semibold text-zinc-200">
               <td className="py-3 px-3 font-sans text-xs sm:text-sm text-zinc-100 whitespace-nowrap">
                 {ytdLabel}
               </td>
-              <td className="py-3 px-3 text-right text-zinc-100 text-xs sm:text-sm tabular-nums whitespace-nowrap">
-                {formatCurrency(summary.ytdPortfolioValue, false, summary.baseCurrency, locale)}
-              </td>
-              <td
-                className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                  summary.ytdProfitGross
-                )}`}
-              >
-                {formatCurrency(summary.ytdProfitGross, true, summary.baseCurrency, locale)}
-              </td>
-              <td
-                className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                  summary.ytdReturnGrossPct
-                )}`}
-              >
-                {formatPercent(summary.ytdReturnGrossPct, true, 2, locale)}
-              </td>
-              <td
-                className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
-                  summary.ytdProfitNet
-                )}`}
-              >
-                {formatCurrency(summary.ytdProfitNet, true, summary.baseCurrency, locale)}
-              </td>
-              <td
-                className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
-                  summary.ytdReturnNetPct
-                )}`}
-              >
-                {formatPercent(summary.ytdReturnNetPct, true, 2, locale)}
-              </td>
-              <td className="py-3 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                {summary.avgCpi != null ? `${summary.avgCpi.toFixed(1)}%` : '—'}
-              </td>
-              <td
-                className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${
-                  summary.ytdRealReturnPct != null ? getValueColorClass(summary.ytdRealReturnPct) : 'text-zinc-500'
-                }`}
-              >
-                {summary.ytdRealReturnPct != null ? formatPercent(summary.ytdRealReturnPct, true, 2, locale) : '—'}
-              </td>
-              <td className="py-3 px-3 text-right font-sans text-emerald-400 text-[11px] whitespace-nowrap">
-                {summary.ytdProfitNet >= 0 ? (
-                  <span className="inline-flex items-center gap-0.5 justify-end">
-                    <ArrowUpRight className="w-3.5 h-3.5" /> {t('reports.inProfit')}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-0.5 justify-end text-rose-400">
-                    <ArrowDownRight className="w-3.5 h-3.5" /> {t('reports.inLoss')}
-                  </span>
-                )}
+              <ReportCell foot className="text-zinc-100 text-xs sm:text-sm">{fmtMoney(summary.ytdPortfolioValue)}</ReportCell>
+              <ReportCell tone={summary.ytdProfitGross} foot>{fmtMoney(summary.ytdProfitGross, true)}</ReportCell>
+              <ReportCell tone={summary.ytdReturnGrossPct} foot>{fmtPct(summary.ytdReturnGrossPct)}</ReportCell>
+              <ReportCell tone={summary.ytdProfitNet} foot className="text-xs sm:text-sm">{fmtMoney(summary.ytdProfitNet, true)}</ReportCell>
+              <ReportCell tone={summary.ytdReturnNetPct} foot className="text-xs sm:text-sm">{fmtPct(summary.ytdReturnNetPct)}</ReportCell>
+              <ReportCell foot className="text-zinc-400">{fmtCpi(summary.avgCpi)}</ReportCell>
+              <ReportCell tone={summary.ytdRealReturnPct ?? null} foot className="text-xs sm:text-sm">{summary.ytdRealReturnPct != null ? fmtPct(summary.ytdRealReturnPct) : '—'}</ReportCell>
+              <td className="py-3 px-3 text-right font-sans text-[11px] whitespace-nowrap">
+                <span className={`inline-flex items-center gap-0.5 justify-end ${ytdInProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  <TrendIcon className="w-3.5 h-3.5" /> {t(ytdInProfit ? 'reports.inProfit' : 'reports.inLoss')}
+                </span>
               </td>
             </tr>
-          </tfoot>
+          </Tfoot>
         </table>
       </div>
     </div>

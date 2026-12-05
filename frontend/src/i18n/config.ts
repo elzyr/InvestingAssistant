@@ -5,7 +5,7 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import translationPL from '../locales/pl/translation.json' with { type: 'json' };
 import translationEN from '../locales/en/translation.json' with { type: 'json' };
 
-export const resources = {
+const resources = {
   pl: {
     translation: translationPL,
   },
@@ -28,5 +28,10 @@ i18n
       caches: ['localStorage'],
     },
   });
+
+document.documentElement.lang = i18n.language;
+i18n.on('languageChanged', (lng) => {
+  document.documentElement.lang = lng;
+});
 
 export default i18n;

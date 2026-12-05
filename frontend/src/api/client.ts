@@ -40,18 +40,13 @@ export const apiClient = axios.create({
   withCredentials: true,
 });
 
-export function extractApiErrorMessage(
-  error: unknown,
-  fallback: string,
-  preferFallbackOnTransport = false
-): string {
+export function extractApiErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError<{ message?: string; detail?: unknown }>(error)) {
     const data = error.response?.data;
     // FastAPI reports errors in `detail`, which is a list for validation failures
     const serverMessage =
       data?.message || (typeof data?.detail === 'string' ? data.detail : undefined);
     if (serverMessage) return serverMessage;
-    if (!preferFallbackOnTransport && error.message) return error.message;
   }
   return fallback;
 }

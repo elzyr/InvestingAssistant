@@ -5,9 +5,12 @@ import {
   formatNumberWithSpaces,
   formatSignedFixedPercent,
   formatSignedNumberWithSpaces,
-  formatSignedPercentPoints,
-} from '../../utils/reportsFormatters.ts';
-import { CONTRIBUTOR_COLORS } from './portfolioChartSeriesSync.ts';
+} from '../../utils/format.ts';
+import {
+  CONTRIBUTOR_COLORS,
+  formatChartPrice,
+  formatContributorValue,
+} from './portfolioChartSeriesSync.ts';
 
 interface PortfolioChartTooltipProps {
   point: ChartPoint;
@@ -41,9 +44,12 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
             {point.isFuture ? t('chart.medianLabel') : t('chart.portfolioValuation')}
           </span>
           <span className="font-bold text-sm text-sky-300">
-            {metricMode === 'PLN'
-              ? `${formatNumberWithSpaces(point.valuation)} ${baseCurrency}`
-              : formatSignedFixedPercent(point.returnPct, 2)}
+            {formatChartPrice(
+              metricMode === 'PLN' ? point.valuation : point.returnPct,
+              metricMode,
+              false,
+              baseCurrency
+            )}
           </span>
         </div>
 
@@ -84,9 +90,7 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
                     </div>
                     <div className="flex items-center gap-1 font-mono shrink-0">
                       <span className={c.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        {metricMode === 'PLN'
-                          ? `${formatSignedNumberWithSpaces(c.profit)} ${baseCurrency}`
-                          : formatSignedPercentPoints(c.returnContributionPct, 2)}
+                        {formatContributorValue(c, metricMode, baseCurrency)}
                       </span>
                       <span className="text-zinc-500">
                         ({formatSignedFixedPercent(c.sharePct, 1)})
@@ -103,17 +107,23 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
             <div className="flex justify-between text-sky-300/80">
               <span>{t('chart.bullMarket')}</span>
               <span className="font-mono font-medium">
-                {metricMode === 'PLN'
-                  ? `${formatNumberWithSpaces(point.netP90 ?? 0)} ${baseCurrency}`
-                  : formatSignedFixedPercent(point.returnP90 ?? point.returnPct, 2)}
+                {formatChartPrice(
+                  metricMode === 'PLN' ? (point.netP90 ?? 0) : (point.returnP90 ?? point.returnPct),
+                  metricMode,
+                  false,
+                  baseCurrency
+                )}
               </span>
             </div>
             <div className="flex justify-between text-sky-400/70">
               <span>{t('chart.bearMarket')}</span>
               <span className="font-mono font-medium">
-                {metricMode === 'PLN'
-                  ? `${formatNumberWithSpaces(point.netP10 ?? 0)} ${baseCurrency}`
-                  : formatSignedFixedPercent(point.returnP10 ?? point.returnPct, 2)}
+                {formatChartPrice(
+                  metricMode === 'PLN' ? (point.netP10 ?? 0) : (point.returnP10 ?? point.returnPct),
+                  metricMode,
+                  false,
+                  baseCurrency
+                )}
               </span>
             </div>
           </div>

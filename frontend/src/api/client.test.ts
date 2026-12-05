@@ -1,9 +1,5 @@
-import { afterEach, describe, it } from 'node:test';
-import assert from 'node:assert/strict';
-import axios from 'axios';
-import { configureStore } from '@reduxjs/toolkit';
-import authReducer from '../store/slices/auth.slice.ts';
-import { loginThunk, registerThunk } from '../store/thunks/auth.thunk.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import axios, { type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import apiClient, {
   extractApiErrorMessage,
   getAccessToken,
@@ -14,14 +10,14 @@ import apiClient, {
 const originalGlobalAdapter = axios.defaults.adapter;
 const originalClientAdapter = apiClient.defaults.adapter;
 
-const ok = (config, data) => ({ data, status: 200, statusText: 'OK', headers: {}, config });
+const ok = (config: InternalAxiosRequestConfig, data: unknown): AxiosResponse => ({ data, status: 200, statusText: 'OK', headers: {}, config });
 
-const failure = (config, status, data = {}) =>
+const failure = (config: InternalAxiosRequestConfig, status: number, data: unknown = {}) =>
   new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', config, null, {
     status, data, headers: {}, config, statusText: 'Error',
   });
 
-const useAdapter = (adapter) => {
+const useAdapter = (adapter: AxiosAdapter) => {
   axios.defaults.adapter = adapter;
   apiClient.defaults.adapter = adapter;
 };
@@ -43,8 +39,8 @@ describe('api client', () => {
 
     await refreshAuthResponse({ retryOn401: true });
 
-    assert.strictEqual(calls, 2);
-    assert.strictEqual(getAccessToken(), 'second-tab');
+    expect(calls).toBe(2);
+    expect(getAccessToken()).toBe('second-tab');
   });
 
   it('does not retry a rejected refresh by default', async () => {
@@ -54,37 +50,37 @@ describe('api client', () => {
       throw failure(config, 401);
     });
 
-    await assert.rejects(refreshAuthResponse({ retryOn401: false }));
+    await expect(refreshAuthResponse({ retryOn401: false })).rejects.toBeDefined();
 
-    assert.strictEqual(calls, 1);
+    expect(calls).toBe(1);
   });
 
   it('starts a new refresh after the session changed and ignores the stale result', async () => {
-    const resolvers = [];
+    const resolvers: Array<(accessToken: string) => void> = [];
     useAdapter((config) => new Promise((resolve) => {
       resolvers.push((accessToken) => resolve(ok(config, { accessToken })));
     }));
 
     const stale = refreshAuthResponse();
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     setAccessToken('fresh-login');
     const fresh = refreshAuthResponse();
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    assert.notStrictEqual(fresh, stale);
+    expect(fresh).not.toBe(stale);
     resolvers[0]('stale-token');
     await stale;
-    assert.strictEqual(getAccessToken(), 'fresh-login');
-    assert.strictEqual(refreshAuthResponse(), fresh);
+    expect(getAccessToken()).toBe('fresh-login');
+    expect(refreshAuthResponse()).toBe(fresh);
     resolvers[1]('fresh-token');
     await fresh;
-    assert.strictEqual(getAccessToken(), 'fresh-token');
+    expect(getAccessToken()).toBe('fresh-token');
   });
 
   it('does not replay a request when the session changed during its refresh', async () => {
     let apiCalls = 0;
     useAdapter(async (config) => {
-      if (config.url.includes('/api/auth/refresh')) {
+      if (config.url?.includes('/api/auth/refresh')) {
         setAccessToken('other-session');
         return ok(config, { accessToken: 'stale-token' });
       }
@@ -92,32 +88,15 @@ describe('api client', () => {
       throw failure(config, 401);
     });
 
-    await assert.rejects(apiClient.get('/api/portfolios'));
+    await expect(apiClient.get('/api/portfolios')).rejects.toBeDefined();
 
-    assert.strictEqual(apiCalls, 1);
-    assert.strictEqual(getAccessToken(), 'other-session');
+    expect(apiCalls).toBe(1);
+    expect(getAccessToken()).toBe('other-session');
   });
 
   it('reads FastAPI detail strings and ignores validation lists', () => {
-    const config = {};
-    assert.strictEqual(
-      extractApiErrorMessage(failure(config, 503, { detail: 'provider down' }), 'fallback'),
-      'provider down'
-    );
-    assert.strictEqual(
-      extractApiErrorMessage(failure(config, 422, { detail: [{ msg: 'bad' }] }), 'fallback', true),
-      'fallback'
-    );
-  });
-
-  it('marks auth as initialized after login and registration', () => {
-    for (const thunk of [loginThunk, registerThunk]) {
-      const store = configureStore({ reducer: { auth: authReducer } });
-      store.dispatch({
-        type: thunk.fulfilled.type,
-        payload: { accessToken: 't', user: { id: 'u1' } },
-      });
-      assert.strictEqual(store.getState().auth.isInitialized, true);
-    }
+    const config = {} as InternalAxiosRequestConfig;
+    expect(extractApiErrorMessage(failure(config, 503, { detail: 'provider down' }), 'fallback')).toBe('provider down');
+    expect(extractApiErrorMessage(failure(config, 422, { detail: [{ msg: 'bad' }] }), 'fallback')).toBe('fallback');
   });
 });

@@ -34,8 +34,6 @@ export interface ChartPoint {
   netP10?: number;
 
   goalProbability?: number;
-  weightedTer?: number | null;
-  diversifiedVolatility?: number | null;
 }
 
 export interface SubPosition {
@@ -107,10 +105,10 @@ export interface ProjectionConfig {
   onExpectedEtfReturnChange: (val: number | null) => void;
   bondRollover: boolean;
   onBondRolloverChange: (val: boolean) => void;
-  inflationAdjustMode?: InflationAdjustMode;
-  onInflationAdjustModeChange?: (mode: InflationAdjustMode) => void;
-  targetGoal?: number | null;
-  onTargetGoalChange?: (goal: number | null) => void;
+  inflationAdjustMode: InflationAdjustMode;
+  onInflationAdjustModeChange: (mode: InflationAdjustMode) => void;
+  targetGoal: number | null;
+  onTargetGoalChange: (goal: number | null) => void;
   empiricalStats?: EtfStatsDto | null;
   proxyWarnings?: string[];
 }

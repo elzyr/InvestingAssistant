@@ -5,8 +5,11 @@ import {
   formatCurrency,
   formatPercent,
   getValueColorClass,
-} from '../../utils/reportsFormatters.ts';
+  toLocale,
+} from '../../utils/format.ts';
 import { MonthDonutChart } from './MonthDonutChart.tsx';
+import { ReportCell } from './ReportCell.tsx';
+import { Tfoot, Th, Thead } from '../common/Table.tsx';
 import {
   Wallet,
   TrendingUp,
@@ -55,11 +58,27 @@ const MonthSummaryCard: React.FC<MonthSummaryCardProps> = ({
   </div>
 );
 
+const PanelHeader: React.FC<{ eyebrow: string; title: string; badge: string }> = ({
+  eyebrow,
+  title,
+  badge,
+}) => (
+  <div className="p-4 sm:p-5 border-b border-zinc-800/80 flex items-center justify-between">
+    <div>
+      <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{eyebrow}</span>
+      <h3 className="text-sm font-medium text-zinc-200 mt-0.5">{title}</h3>
+    </div>
+    <span className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-2.5 py-1 rounded border border-zinc-700/40">
+      {badge}
+    </span>
+  </div>
+);
+
 export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
   record,
 }) => {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
+  const locale = toLocale(i18n.language);
   if (record.status === 'FUTURE') {
     return (
       <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-12 text-center">
@@ -75,6 +94,8 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
   }
 
   const currency = record.baseCurrency || 'PLN';
+  const fmtMoney = (val: number, signed = false) => formatCurrency(val, signed, currency, locale);
+  const fmtPct = (val: number, signed = true) => formatPercent(val, signed, 2, locale);
 
   return (
     <div className="space-y-6">
@@ -82,66 +103,58 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
         <MonthSummaryCard
           label={t('reports.valuation')}
           icon={<Wallet className="w-4 h-4 text-emerald-400" />}
-          value={formatCurrency(record.portfolioValue, false, currency, locale)}
+          value={fmtMoney(record.portfolioValue)}
           subLabel={t('reports.invested')}
-          subValue={formatCurrency(record.investedTotal, false, currency, locale)}
+          subValue={fmtMoney(record.investedTotal)}
         />
         <MonthSummaryCard
           label={t('reports.netProfitBelka')}
           icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
-          value={formatCurrency(record.profitNet, true, currency, locale)}
+          value={fmtMoney(record.profitNet, true)}
           valueClassName={getValueColorClass(record.profitNet)}
           subLabel={t('reports.gross')}
-          subValue={formatCurrency(record.profitGross, true, currency, locale)}
+          subValue={fmtMoney(record.profitGross, true)}
         />
         <MonthSummaryCard
           label={t('reports.netReturnRate')}
           icon={<Percent className="w-4 h-4 text-cyan-400" />}
-          value={formatPercent(record.returnNetPct, true, 2, locale)}
+          value={fmtPct(record.returnNetPct)}
           valueClassName={getValueColorClass(record.returnNetPct)}
           subLabel={t('reports.gross')}
-          subValue={formatPercent(record.returnGrossPct, true, 2, locale)}
+          subValue={fmtPct(record.returnGrossPct)}
         />
         <MonthSummaryCard
           label={t('reports.momProfit')}
           icon={<TrendingUp className="w-4 h-4 text-amber-400" />}
-          value={formatCurrency(record.profitNetMom, true, currency, locale)}
+          value={fmtMoney(record.profitNetMom, true)}
           valueClassName={getValueColorClass(record.profitNetMom)}
           subLabel={t('reports.momChange')}
-          subValue={formatPercent(record.returnNetMomPct, true, 2, locale)}
+          subValue={fmtPct(record.returnNetMomPct)}
           subValueClassName={getValueColorClass(record.returnNetMomPct)}
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 bg-zinc-900/50 border border-zinc-800/80 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-zinc-800/80 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                {t('reports.breakdownTitle')}
-              </span>
-              <h3 className="text-sm font-medium text-zinc-200 mt-0.5">
-                {t('reports.breakdownSubtitle', { month: record.monthName, year: record.year })}
-              </h3>
-            </div>
-            <span className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-2.5 py-1 rounded border border-zinc-700/40">
-              {t('reports.positionsCount', { count: record.breakdown.length })}
-            </span>
-          </div>
+          <PanelHeader
+            eyebrow={t('reports.breakdownTitle')}
+            title={t('reports.breakdownSubtitle', { month: record.monthName, year: record.year })}
+            badge={t('reports.positionsCount', { count: record.breakdown.length })}
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full table-auto text-xs text-left">
-              <thead className="bg-[#0e0f15] text-zinc-400 font-semibold uppercase tracking-wider text-[11px] border-b border-zinc-800/80">
+              <Thead>
                 <tr>
-                  <th className="py-2.5 px-3 text-left whitespace-nowrap">{t('reports.category')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.invested')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.valuation')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.grossProfit')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netProfit')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.grossReturn')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netReturn')}</th>
+                  <Th align="left" nowrap>{t('reports.category')}</Th>
+                  <Th align="right" nowrap>{t('reports.invested')}</Th>
+                  <Th align="right" nowrap>{t('reports.valuation')}</Th>
+                  <Th align="right" nowrap>{t('reports.grossProfit')}</Th>
+                  <Th align="right" nowrap>{t('reports.netProfit')}</Th>
+                  <Th align="right" nowrap>{t('reports.grossReturn')}</Th>
+                  <Th align="right" nowrap>{t('reports.netReturn')}</Th>
                 </tr>
-              </thead>
+              </Thead>
               <tbody className="divide-y divide-zinc-800/50 font-mono text-[11px] sm:text-xs">
                 {record.breakdown.map((item) => (
                   <tr key={item.category} className="hover:bg-zinc-800/30 transition-colors">
@@ -154,85 +167,29 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
                         <span className="truncate">{item.category}</span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatCurrency(item.invested, false, currency, locale)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                      {formatCurrency(item.currentValue, false, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                        item.profitGross
-                      )}`}
-                    >
-                      {formatCurrency(item.profitGross, true, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                        item.profitNet
-                      )}`}
-                    >
-                      {formatCurrency(item.profitNet, true, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                        item.returnGrossPct
-                      )}`}
-                    >
-                      {formatPercent(item.returnGrossPct, true, 2, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                        item.returnNetPct
-                      )}`}
-                    >
-                      {formatPercent(item.returnNetPct, true, 2, locale)}
-                    </td>
+                    <ReportCell className="text-zinc-400">{fmtMoney(item.invested)}</ReportCell>
+                    <ReportCell className="font-medium text-zinc-100">{fmtMoney(item.currentValue)}</ReportCell>
+                    <ReportCell tone={item.profitGross}>{fmtMoney(item.profitGross, true)}</ReportCell>
+                    <ReportCell tone={item.profitNet} className="font-semibold">{fmtMoney(item.profitNet, true)}</ReportCell>
+                    <ReportCell tone={item.returnGrossPct}>{fmtPct(item.returnGrossPct)}</ReportCell>
+                    <ReportCell tone={item.returnNetPct} className="font-semibold">{fmtPct(item.returnNetPct)}</ReportCell>
                   </tr>
                 ))}
               </tbody>
 
-              <tfoot className="bg-[#0b0c10] border-t-2 border-zinc-700/80 font-mono text-xs">
+              <Tfoot>
                 <tr className="font-semibold text-zinc-200">
                   <td className="py-3 px-3 font-sans text-xs sm:text-sm text-zinc-100 whitespace-nowrap">
                     {t('reports.total')}
                   </td>
-                  <td className="py-3 px-3 text-right text-zinc-300 tabular-nums whitespace-nowrap">
-                    {formatCurrency(record.investedTotal, false, currency, locale)}
-                  </td>
-                  <td className="py-3 px-3 text-right text-zinc-100 text-xs sm:text-sm tabular-nums whitespace-nowrap">
-                    {formatCurrency(record.portfolioValue, false, currency, locale)}
-                  </td>
-                  <td
-                    className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                      record.profitGross
-                    )}`}
-                  >
-                    {formatCurrency(record.profitGross, true, currency, locale)}
-                  </td>
-                  <td
-                    className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
-                      record.profitNet
-                    )}`}
-                  >
-                    {formatCurrency(record.profitNet, true, currency, locale)}
-                  </td>
-                  <td
-                    className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${getValueColorClass(
-                      record.returnGrossPct
-                    )}`}
-                  >
-                    {formatPercent(record.returnGrossPct, true, 2, locale)}
-                  </td>
-                  <td
-                    className={`py-3 px-3 text-right text-xs sm:text-sm tabular-nums whitespace-nowrap ${getValueColorClass(
-                      record.returnNetPct
-                    )}`}
-                  >
-                    {formatPercent(record.returnNetPct, true, 2, locale)}
-                  </td>
+                  <ReportCell foot className="text-zinc-300">{fmtMoney(record.investedTotal)}</ReportCell>
+                  <ReportCell foot className="text-zinc-100 text-xs sm:text-sm">{fmtMoney(record.portfolioValue)}</ReportCell>
+                  <ReportCell tone={record.profitGross} foot>{fmtMoney(record.profitGross, true)}</ReportCell>
+                  <ReportCell tone={record.profitNet} foot className="text-xs sm:text-sm">{fmtMoney(record.profitNet, true)}</ReportCell>
+                  <ReportCell tone={record.returnGrossPct} foot>{fmtPct(record.returnGrossPct)}</ReportCell>
+                  <ReportCell tone={record.returnNetPct} foot className="text-xs sm:text-sm">{fmtPct(record.returnNetPct)}</ReportCell>
                 </tr>
-              </tfoot>
+              </Tfoot>
             </table>
           </div>
         </div>
@@ -248,33 +205,25 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
 
       {record.positions.length > 0 && (
         <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-zinc-800/80 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                {t('reports.positionsBreakdownTitle')}
-              </span>
-              <h3 className="text-sm font-medium text-zinc-200 mt-0.5">
-                {t('reports.positionsBreakdownSubtitle', { month: record.monthName, year: record.year })}
-              </h3>
-            </div>
-            <span className="text-xs font-mono text-zinc-400 bg-zinc-800/40 px-2.5 py-1 rounded border border-zinc-700/40">
-              {t('reports.positionsCount', { count: record.positions.length })}
-            </span>
-          </div>
+          <PanelHeader
+            eyebrow={t('reports.positionsBreakdownTitle')}
+            title={t('reports.positionsBreakdownSubtitle', { month: record.monthName, year: record.year })}
+            badge={t('reports.positionsCount', { count: record.positions.length })}
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full table-auto text-xs text-left">
-              <thead className="bg-[#0e0f15] text-zinc-400 font-semibold uppercase tracking-wider text-[11px] border-b border-zinc-800/80">
+              <Thead>
                 <tr>
-                  <th className="py-2.5 px-3 text-left whitespace-nowrap">{t('reports.position')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.sharePct')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.invested')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.valuation')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.momGain')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netProfit')}</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('reports.netReturn')}</th>
+                  <Th align="left" nowrap>{t('reports.position')}</Th>
+                  <Th align="right" nowrap>{t('reports.sharePct')}</Th>
+                  <Th align="right" nowrap>{t('reports.invested')}</Th>
+                  <Th align="right" nowrap>{t('reports.valuation')}</Th>
+                  <Th align="right" nowrap>{t('reports.momGain')}</Th>
+                  <Th align="right" nowrap>{t('reports.netProfit')}</Th>
+                  <Th align="right" nowrap>{t('reports.netReturn')}</Th>
                 </tr>
-              </thead>
+              </Thead>
               <tbody className="divide-y divide-zinc-800/50 font-mono text-[11px] sm:text-xs">
                 {record.positions.map((pos) => (
                   <tr key={pos.key} className="hover:bg-zinc-800/30 transition-colors">
@@ -292,36 +241,12 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
                         </div>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatPercent(pos.sharePct, false, 2, locale)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-zinc-400 tabular-nums whitespace-nowrap">
-                      {formatCurrency(pos.invested, false, currency, locale)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-medium text-zinc-100 tabular-nums whitespace-nowrap">
-                      {formatCurrency(pos.currentValue, false, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                        pos.profitNetMom
-                      )}`}
-                    >
-                      {formatCurrency(pos.profitNetMom, true, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                        pos.profitNet
-                      )}`}
-                    >
-                      {formatCurrency(pos.profitNet, true, currency, locale)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold tabular-nums whitespace-nowrap ${getValueColorClass(
-                        pos.returnNetPct
-                      )}`}
-                    >
-                      {formatPercent(pos.returnNetPct, true, 2, locale)}
-                    </td>
+                    <ReportCell className="text-zinc-400">{fmtPct(pos.sharePct, false)}</ReportCell>
+                    <ReportCell className="text-zinc-400">{fmtMoney(pos.invested)}</ReportCell>
+                    <ReportCell className="font-medium text-zinc-100">{fmtMoney(pos.currentValue)}</ReportCell>
+                    <ReportCell tone={pos.profitNetMom} className="font-semibold">{fmtMoney(pos.profitNetMom, true)}</ReportCell>
+                    <ReportCell tone={pos.profitNet} className="font-semibold">{fmtMoney(pos.profitNet, true)}</ReportCell>
+                    <ReportCell tone={pos.returnNetPct} className="font-semibold">{fmtPct(pos.returnNetPct)}</ReportCell>
                   </tr>
                 ))}
               </tbody>

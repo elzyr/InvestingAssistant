@@ -4,12 +4,13 @@ import {
   HistogramSeries,
   type DeepPartial,
   type ChartOptions,
+  type IChartApi,
   type ISeriesApi,
   type Time,
   type HistogramData,
 } from 'lightweight-charts';
 import type { MonthlyReportRecord } from '../../types/reports.types.ts';
-import { formatCurrency, formatPercent, normalizeZero } from '../../utils/reportsFormatters.ts';
+import { formatCurrency, formatNumber, formatPercent, normalizeZero, toLocale } from '../../utils/format.ts';
 import {
   getShortMonthName,
   normalizeChartDateStr,
@@ -24,6 +25,23 @@ interface MonthlyProfitBarChartProps {
   selectedMonthIndex?: number;
 }
 
+const BAR_COLORS = {
+  selected: { up: '#38bdf8', down: '#fb7185' },
+  normal: { up: '#10b981', down: '#f43f5e' },
+};
+
+function recordMonthKey(r: MonthlyReportRecord): string {
+  return `${r.year}-${String(r.monthIndex + 1).padStart(2, '0')}-01`;
+}
+
+function findRecordByTime(
+  records: MonthlyReportRecord[],
+  rawTime: Time
+): MonthlyReportRecord | undefined {
+  const timeStr = normalizeChartDateStr(rawTime);
+  return records.find((r) => recordMonthKey(r) === timeStr);
+}
+
 export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
   records,
   baseCurrency,
@@ -31,7 +49,7 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
   selectedMonthIndex,
 }) => {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language.startsWith('en') ? 'en-US' : 'pl-PL';
+  const locale = toLocale(i18n.language);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const seriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const [hoveredRecord, setHoveredRecord] = useState<MonthlyReportRecord | null>(null);
@@ -52,7 +70,7 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
   const formatBarProfit = useCallback(
     (val: number) => {
       const rounded = normalizeZero(Math.round(val));
-      return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString(i18n.language)} ${currency}`;
+      return `${rounded > 0 ? '+' : ''}${formatNumber(rounded, i18n.language)} ${currency}`;
     },
     [currency, i18n.language]
   );
@@ -77,42 +95,28 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
     [formatBarProfit, i18n.language]
   );
 
-  const findRecordByTime = (rawTime: Time): MonthlyReportRecord | undefined => {
-    const timeStr = normalizeChartDateStr(rawTime);
-    return recordedRecordsRef.current.find(
-      (r) => `${r.year}-${String(r.monthIndex + 1).padStart(2, '0')}-01` === timeStr
-    );
-  };
+  const handleChartCreated = useCallback((chart: IChartApi) => {
+    const series = chart.addSeries(HistogramSeries, { base: 0 });
+    seriesRef.current = series;
 
-  const handleChartCreated = useCallback(
-    (chart: Parameters<NonNullable<Parameters<typeof useLightweightChart>[0]['onChartCreated']>>[0]) => {
-      const series = chart.addSeries(HistogramSeries, {
-        base: 0,
-        priceFormat: {
-          type: 'custom',
-          formatter: formatBarProfit,
-        },
-      });
-      seriesRef.current = series;
+    chart.subscribeCrosshairMove((param) => {
+      setHoveredRecord(
+        param.time ? findRecordByTime(recordedRecordsRef.current, param.time) || null : null
+      );
+    });
 
-      chart.subscribeCrosshairMove((param) => {
-        setHoveredRecord(param.time ? findRecordByTime(param.time) || null : null);
-      });
+    chart.subscribeClick((param) => {
+      if (!param.time || !onSelectMonthRef.current) return;
+      const match = findRecordByTime(recordedRecordsRef.current, param.time);
+      if (match) {
+        onSelectMonthRef.current(match.monthIndex);
+      }
+    });
 
-      chart.subscribeClick((param) => {
-        if (!param.time || !onSelectMonthRef.current) return;
-        const match = findRecordByTime(param.time);
-        if (match) {
-          onSelectMonthRef.current(match.monthIndex);
-        }
-      });
-
-      return () => {
-        seriesRef.current = null;
-      };
-    },
-    [formatBarProfit]
-  );
+    return () => {
+      seriesRef.current = null;
+    };
+  }, []);
 
   const chartRef = useLightweightChart({
     containerRef,
@@ -126,27 +130,15 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
     if (!series || recordedRecords.length === 0) return;
 
     series.applyOptions({
-      priceFormat: {
-        type: 'custom',
-        formatter: formatBarProfit,
-      },
+      priceFormat: { type: 'custom', formatter: formatBarProfit },
     });
 
     const chartData = recordedRecords.map((r: MonthlyReportRecord) => {
-      const monthStr = String(r.monthIndex + 1).padStart(2, '0');
-      const timeStr = `${r.year}-${monthStr}-01`;
-      const isPositive = r.profitNetMom >= 0;
-      const isSelected = selectedMonthIndex !== undefined && r.monthIndex === selectedMonthIndex;
+      const colors = r.monthIndex === selectedMonthIndex ? BAR_COLORS.selected : BAR_COLORS.normal;
       return {
-        time: timeStr,
+        time: recordMonthKey(r),
         value: r.profitNetMom,
-        color: isSelected
-          ? isPositive
-            ? '#38bdf8'
-            : '#fb7185'
-          : isPositive
-          ? '#10b981'
-          : '#f43f5e',
+        color: r.profitNetMom >= 0 ? colors.up : colors.down,
       };
     });
     series.setData(chartData as HistogramData[]);
@@ -191,7 +183,7 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
                 hoveredRecord.profitNetMom >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
-              {formatCurrency(hoveredRecord.profitNetMom, true, hoveredRecord.baseCurrency, locale)}
+              {formatCurrency(hoveredRecord.profitNetMom, true, currency, locale)}
             </span>
             <span className="text-zinc-400">
               ({formatPercent(hoveredRecord.returnNetMomPct, true, 2, locale)})

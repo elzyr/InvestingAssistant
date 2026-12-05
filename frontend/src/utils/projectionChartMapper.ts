@@ -1,7 +1,7 @@
 import type { ChartPoint, ProjectionHorizonOption } from '../types/dashboard.ts';
 import type { ProjectionResponse } from '../types/valuation.types.ts';
 import { parseUtcNoonMs } from './domain/dates.ts';
-import { normalizeZero } from './reportsFormatters.ts';
+import { normalizeZero } from './format.ts';
 
 export function horizonToYears(horizon: ProjectionHorizonOption): number {
   switch (horizon) {
@@ -18,18 +18,22 @@ export function horizonToYears(horizon: ProjectionHorizonOption): number {
   }
 }
 
+function toReturnPct(value: number, invested: number, roundedCost: number): number {
+  return normalizeZero(
+    Number((roundedCost > 0 ? ((value - invested) / invested) * 100 : 0).toFixed(2))
+  );
+}
+
 export function mapProjectionResponseToChartPoints(
   response: ProjectionResponse | null | undefined,
   options: {
     locale: string;
-    weightedTer?: number;
-    diversifiedVolatility?: number;
   }
 ): ChartPoint[] {
   if (!response || !Array.isArray(response.points) || response.points.length === 0) {
     return [];
   }
-  const { locale, weightedTer, diversifiedVolatility } = options;
+  const { locale } = options;
   const lastIdx = response.points.length - 1;
   const goalProbability =
     response.summary?.goalProbability != null ? response.summary.goalProbability : undefined;
@@ -39,19 +43,11 @@ export function mapProjectionResponseToChartPoints(
     const dateLabel = new Date(timestamp).toLocaleDateString(locale, {
       month: 'short',
       year: 'numeric',
+      timeZone: 'UTC',
     });
     const valuation = normalizeZero(Math.round(pt.p50));
     const cost = normalizeZero(Math.round(pt.invested));
     const profit = normalizeZero(valuation - cost);
-    const returnPct = normalizeZero(
-      Number((cost > 0 ? ((pt.p50 - pt.invested) / pt.invested) * 100 : 0).toFixed(2))
-    );
-    const returnP90 = normalizeZero(
-      Number((cost > 0 ? ((pt.p90 - pt.invested) / pt.invested) * 100 : 0).toFixed(2))
-    );
-    const returnP10 = normalizeZero(
-      Number((cost > 0 ? ((pt.p10 - pt.invested) / pt.invested) * 100 : 0).toFixed(2))
-    );
 
     return {
       timestamp,
@@ -59,16 +55,13 @@ export function mapProjectionResponseToChartPoints(
       valuation,
       cost,
       profit,
-      returnPct,
-      returnP90,
-      returnP10,
+      returnPct: toReturnPct(pt.p50, pt.invested, cost),
+      returnP90: toReturnPct(pt.p90, pt.invested, cost),
+      returnP10: toReturnPct(pt.p10, pt.invested, cost),
       isFuture: true,
       netP90: normalizeZero(Math.round(pt.p90)),
       netP10: normalizeZero(Math.round(pt.p10)),
       goalProbability: idx === lastIdx ? goalProbability : undefined,
-      weightedTer: weightedTer != null ? Number(weightedTer.toFixed(2)) : null,
-      diversifiedVolatility:
-        diversifiedVolatility != null ? Number(diversifiedVolatility.toFixed(1)) : null,
     };
   });
 }

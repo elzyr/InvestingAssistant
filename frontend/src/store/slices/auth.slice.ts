@@ -1,5 +1,5 @@
 import type {AuthState} from "../../types/auth.ts";
-import {createSlice} from "@reduxjs/toolkit";
+import { createSlice, isAnyOf } from '@reduxjs/toolkit';
 import {checkAuthThunk, loginThunk, logoutThunk, registerThunk} from "../thunks/auth.thunk.ts";
 
 const initialState: AuthState = {
@@ -17,7 +17,7 @@ function clearAuthSession(state: AuthState): void {
     state.error = null;
 }
 
-export const authSlice = createSlice({
+const authSlice = createSlice({
     name: 'auth',
     initialState,
     reducers: {
@@ -39,7 +39,7 @@ export const authSlice = createSlice({
                     state.loading = false;
                     state.isInitialized = true;
                     state.isAuthenticated = true;
-                    state.user = action.payload.user;
+                    state.user = action.payload;
                     state.error = null;
                 })
                 .addCase(authThunk.rejected, (state, action) => {
@@ -52,7 +52,7 @@ export const authSlice = createSlice({
                 state.loading = false;
                 state.isInitialized = true;
                 state.isAuthenticated = true;
-                state.user = action.payload.user;
+                state.user = action.payload;
             })
             .addCase(checkAuthThunk.rejected, (state) => {
                 state.loading = false;
@@ -61,15 +61,10 @@ export const authSlice = createSlice({
                     state.user = null;
                 }
             })
-            .addCase(logoutThunk.pending, (state) => {
-                clearAuthSession(state);
-            })
-            .addCase(logoutThunk.fulfilled, (state) => {
-                clearAuthSession(state);
-            })
-            .addCase(logoutThunk.rejected, (state) => {
-                clearAuthSession(state);
-            });
+            .addMatcher(
+                isAnyOf(logoutThunk.pending, logoutThunk.fulfilled, logoutThunk.rejected),
+                clearAuthSession
+            );
     }
 });
 

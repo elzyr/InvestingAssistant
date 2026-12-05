@@ -111,14 +111,16 @@
     "variableRate": "Stopa ref. NBP",
     "fixedRateLabel": "Stałe {{rate}}%",
     "fixedRateRange": "Stałe {{min}}–{{max}}%",
-    "twelveYear": "ROD (12-letnie)",
-    "tenYear": "EDO (10-letnie)",
-    "sixYear": "ROS (6-letnie)",
-    "fourYear": "COI (4-letnie)",
-    "threeYear": "TOS (3-letnie)",
-    "twoYear": "DOR (2-letnie)",
-    "oneYear": "ROR (1-letnie)",
-    "threeMonth": "OTS (3-mies.)",
+    "bondName": {
+      "OTS": "OTS (3-mies.)",
+      "ROR": "ROR (1-letnie)",
+      "DOR": "DOR (2-letnie)",
+      "TOS": "TOS (3-letnie)",
+      "COI": "COI (4-letnie)",
+      "ROS": "ROS (6-letnie)",
+      "EDO": "EDO (10-letnie)",
+      "ROD": "ROD (12-letnie)"
+    },
     "bondsFamily": "{{family}} Obligacje",
     "belkaTaxNote": "Belka: -{{amount}}",
     "net": "Netto",
@@ -210,11 +212,8 @@
     "colExchangeRate": "Kurs FX",
     "colActions": "Akcje",
     "edit": "Edytuj",
-    "delete": "Usuń",
     "confirmDelete": "Czy na pewno chcesz usunąć tę transakcję? Spowoduje to przeliczenie pozycji portfela.",
-    "empty": "Brak transakcji w historii portfela",
-    "close": "Zamknij",
-    "deleteError": "Nie udało się usunąć transakcji"
+    "empty": "Brak transakcji w historii portfela"
   },
   "transactionModal": {
     "addTitle": "Nowa transakcja",
@@ -268,16 +267,12 @@
     "nominalPriceNote": "Cena nom: 100 zł/szt.",
     "amountToPay": "Kwota do zapłaty",
     "totalPayout": "Łączna kwota wypłaty",
-    "save": "Zapisz",
     "confirmDelete": "Czy na pewno chcesz usunąć tę transakcję?",
     "errorSelectInstrument": "Wybierz instrument",
     "errorQuantityPositive": "Ilość musi być większa od zera",
     "errorPricePositive": "Cena musi być większa od zera",
     "errorBondRatePositive": "Podaj prawidłowe oprocentowanie w %",
     "errorBondMarginPositive": "Podaj prawidłową marżę w %",
-    "errorUpdateFailed": "Nie udało się zaktualizować transakcji",
-    "errorCreateFailed": "Nie udało się zapisać transakcji",
-    "errorDeleteFailed": "Nie udało się usunąć transakcji",
     "errorLoadingInstruments": "Błąd ładowania instrumentów",
     "optional": "opcjonalnie",
     "typeDividend": "Dywidenda"
@@ -293,7 +288,6 @@
     "currentValuation": "BIEŻĄCA WYCENA:",
     "currentReturn": "BIEŻĄCA STOPA ZWROTU:",
     "projection": "Prognoza:",
-    "costBasisLabel": "wkład",
     "equityParams": "Parametry części akcyjnej (ETF)",
     "weightedTer": "Ważony TER:",
     "volatility": "Zdywersyfikowana zmienność (σ):",
@@ -359,8 +353,7 @@
     "descPlaceholder": "np. Konto inwestycyjne w XTB",
     "currencyLabel": "Waluta bazowa",
     "submit": "Utwórz portfel",
-    "nameRequired": "Nazwa portfela jest wymagana",
-    "createError": "Błąd tworzenia portfela"
+    "nameRequired": "Nazwa portfela jest wymagana"
   },
   "errors": {
     "fetchPortfolios": "Nie udało się pobrać portfeli",

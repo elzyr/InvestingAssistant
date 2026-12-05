@@ -1,9 +1,30 @@
-export function normalizeZero(val: number): number {
-  return Object.is(val, -0) || Math.abs(val) < 1e-9 ? 0 : val;
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function numberFormat(locale: string | undefined, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${locale ?? ''}|${JSON.stringify(options)}`;
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, options);
+    numberFormats.set(key, fmt);
+  }
+  return fmt;
 }
 
-export function roundOneDecimal(val: number): number {
-  return Math.round(val * 10) / 10;
+export function formatNumber(
+  value: number,
+  locale?: string,
+  options: Intl.NumberFormatOptions = {}
+): string {
+  return numberFormat(locale, options).format(value);
+}
+
+// Integer grouped with plain spaces, independent of UI locale
+function groupWithSpaces(absInt: number): string {
+  return formatNumber(absInt, 'en-US', { maximumFractionDigits: 0 }).replace(/,/g, ' ');
+}
+
+export function normalizeZero(val: number): number {
+  return Object.is(val, -0) || Math.abs(val) < 1e-9 ? 0 : val;
 }
 
 export function sanitizeNearZero(val: number, threshold = 0.005): number {
@@ -12,14 +33,12 @@ export function sanitizeNearZero(val: number, threshold = 0.005): number {
 
 export function formatNumberWithSpaces(val: number): string {
   const rounded = normalizeZero(Math.round(val));
-  return rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${rounded < 0 ? '-' : ''}${groupWithSpaces(Math.abs(rounded))}`;
 }
 
 export function formatSignedNumberWithSpaces(val: number): string {
-  const rounded = normalizeZero(Math.round(val));
-  const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : '';
-  const abs = Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `${sign}${abs}`;
+  const formatted = formatNumberWithSpaces(val);
+  return formatted.startsWith('-') || formatted === '0' ? formatted : `+${formatted}`;
 }
 
 export function formatSignedFixedPercent(
@@ -44,13 +63,12 @@ export function formatCurrency(
   locale = 'pl-PL'
 ): string {
   const clean = sanitizeNearZero(amount);
-  const fmt = new Intl.NumberFormat(locale, {
+  const formatted = formatNumber(Math.abs(clean), locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const formatted = fmt.format(Math.abs(clean));
   if (clean < 0) return `-${formatted}`;
   if (forceSign && clean > 0) return `+${formatted}`;
   return formatted;
@@ -63,11 +81,10 @@ export function formatPercent(
   locale = 'pl-PL'
 ): string {
   const clean = sanitizeNearZero(pct, 0.5 / Math.pow(10, decimals));
-  const fmt = new Intl.NumberFormat(locale, {
+  const formatted = `${formatNumber(Math.abs(clean), locale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  });
-  const formatted = `${fmt.format(Math.abs(clean))}%`;
+  })}%`;
   if (clean < 0) return `-${formatted}`;
   if (forceSign && clean > 0) return `+${formatted}`;
   return formatted;
@@ -82,4 +99,8 @@ export function getValueColorClass(val: number, threshold = 0.005): string {
   if (clean > 0) return 'text-emerald-400';
   if (clean < 0) return 'text-rose-400';
   return 'text-zinc-400';
+}
+
+export function toLocale(language: string): string {
+  return language.startsWith('en') ? 'en-US' : 'pl-PL';
 }

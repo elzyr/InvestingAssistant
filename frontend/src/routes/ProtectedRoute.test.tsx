@@ -62,7 +62,7 @@ describe('ProtectedRoute', () => {
     const { store } = renderRoute(authState({}))
 
     act(() => {
-      store.dispatch(loginThunk.fulfilled({ accessToken: 't', user }, 'req', { email: 'a@b.pl', password: 'x' }))
+      store.dispatch(loginThunk.fulfilled(user, 'req', { email: 'a@b.pl', password: 'x' }))
     })
 
     expect(screen.getByText('secret')).toBeInTheDocument()

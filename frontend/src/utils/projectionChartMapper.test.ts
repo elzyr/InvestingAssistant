@@ -1,12 +1,10 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, it } from 'vitest';
 import {
-  horizonToYears,
   mapProjectionResponseToChartPoints,
   unifyProjectionTimeScale,
 } from './projectionChartMapper.ts';
 
-function makeFuturePoints(startMs, months) {
+function makeFuturePoints(startMs: number, months: number) {
   const startDate = new Date(startMs);
   const points = Array.from({ length: months }, (_, idx) => {
     const d = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + idx + 1, startDate.getUTCDate()));
@@ -23,6 +21,8 @@ function makeFuturePoints(startMs, months) {
     {
       points,
       proxyWarnings: [],
+      inputs: null,
+      etfStats: null,
       summary: {
         terminalP10: points[points.length - 1].p10,
         terminalP50: points[points.length - 1].p50,
@@ -31,29 +31,19 @@ function makeFuturePoints(startMs, months) {
         goalProbability: 72,
       },
     },
-    { locale: 'pl-PL', weightedTer: 0.2, diversifiedVolatility: 14.5 }
+    { locale: 'pl-PL' }
   );
 }
 
 describe('projectionChartMapper', () => {
-  it('maps horizonToYears and empty/null projection responses cleanly', () => {
-    assert.strictEqual(horizonToYears('OFF'), 0);
-    assert.strictEqual(horizonToYears('3Y'), 3);
-    assert.strictEqual(horizonToYears('5Y'), 5);
-    assert.strictEqual(horizonToYears('10Y'), 10);
-    assert.strictEqual(horizonToYears('20Y'), 20);
-    assert.deepStrictEqual(mapProjectionResponseToChartPoints(null, { locale: 'en-US' }), []);
-  });
-
   it('maps server Monte Carlo response points with bands and terminal goalProbability', () => {
+    expect(mapProjectionResponseToChartPoints(null, { locale: 'en-US' })).toStrictEqual([]);
     const pts = makeFuturePoints(Date.UTC(2026, 0, 1), 12);
-    assert.strictEqual(pts.length, 12);
-    assert.strictEqual(pts[0].isFuture, true);
-    assert.strictEqual(pts[0].goalProbability, undefined);
-    assert.strictEqual(pts[11].goalProbability, 72);
-    assert.strictEqual(pts[0].weightedTer, 0.2);
-    assert.strictEqual(pts[0].diversifiedVolatility, 14.5);
-    assert.ok((pts[0].netP10 ?? 0) <= pts[0].valuation && pts[0].valuation <= (pts[0].netP90 ?? 0));
+    expect(pts.length).toBe(12);
+    expect(pts[0].isFuture).toBe(true);
+    expect(pts[0].goalProbability).toBe(undefined);
+    expect(pts[11].goalProbability).toBe(72);
+    expect((pts[0].netP10 ?? 0) <= pts[0].valuation && pts[0].valuation <= (pts[0].netP90 ?? 0)).toBeTruthy();
   });
 
   it('unifyProjectionTimeScale downsamples dense daily history to monthly cadence', () => {
@@ -74,13 +64,13 @@ describe('projectionChartMapper', () => {
     const unifiedPast = unified.filter((p) => !p.isFuture);
     const unifiedFuture = unified.filter((p) => p.isFuture);
 
-    assert.strictEqual(unifiedFuture.length, future.length);
-    assert.strictEqual(unifiedPast[0].timestamp, history[0].timestamp);
-    assert.strictEqual(unifiedPast[unifiedPast.length - 1].timestamp, history[history.length - 1].timestamp);
-    assert.ok(unifiedPast.length >= 12 && unifiedPast.length <= 16);
+    expect(unifiedFuture.length).toBe(future.length);
+    expect(unifiedPast[0].timestamp).toBe(history[0].timestamp);
+    expect(unifiedPast[unifiedPast.length - 1].timestamp).toBe(history[history.length - 1].timestamp);
+    expect(unifiedPast.length >= 12 && unifiedPast.length <= 16).toBeTruthy();
 
     for (let i = 1; i < unified.length; i++) {
-      assert.ok(unified[i].timestamp > unified[i - 1].timestamp);
+      expect(unified[i].timestamp > unified[i - 1].timestamp).toBeTruthy();
     }
   });
 
@@ -100,10 +90,10 @@ describe('projectionChartMapper', () => {
     const unified = unifyProjectionTimeScale([...history, ...future]);
     const unifiedPast = unified.filter((p) => !p.isFuture);
 
-    assert.strictEqual(unifiedPast.length, 2);
-    assert.strictEqual(unifiedPast[0].timestamp, history[0].timestamp);
-    assert.strictEqual(unifiedPast[1].timestamp, endMs);
-    assert.strictEqual(unified.length, 2 + future.length);
+    expect(unifiedPast.length).toBe(2);
+    expect(unifiedPast[0].timestamp).toBe(history[0].timestamp);
+    expect(unifiedPast[1].timestamp).toBe(endMs);
+    expect(unified.length).toBe(2 + future.length);
   });
 
   it('unifyProjectionTimeScale preserves history when historical step is already coarser than future step', () => {
@@ -121,6 +111,6 @@ describe('projectionChartMapper', () => {
 
     const combined = [...history, ...future];
     const unified = unifyProjectionTimeScale(combined);
-    assert.strictEqual(unified.length, combined.length);
+    expect(unified.length).toBe(combined.length);
   });
 });

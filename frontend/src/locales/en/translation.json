@@ -111,14 +111,16 @@
     "variableRate": "NBP ref. rate",
     "fixedRateLabel": "Fixed {{rate}}%",
     "fixedRateRange": "Fixed {{min}}–{{max}}%",
-    "twelveYear": "ROD (12-year)",
-    "tenYear": "EDO (10-year)",
-    "sixYear": "ROS (6-year)",
-    "fourYear": "COI (4-year)",
-    "threeYear": "TOS (3-year)",
-    "twoYear": "DOR (2-year)",
-    "oneYear": "ROR (1-year)",
-    "threeMonth": "OTS (3-month)",
+    "bondName": {
+      "OTS": "OTS (3-month)",
+      "ROR": "ROR (1-year)",
+      "DOR": "DOR (2-year)",
+      "TOS": "TOS (3-year)",
+      "COI": "COI (4-year)",
+      "ROS": "ROS (6-year)",
+      "EDO": "EDO (10-year)",
+      "ROD": "ROD (12-year)"
+    },
     "bondsFamily": "{{family}} Bonds",
     "belkaTaxNote": "Tax: -{{amount}}",
     "net": "Net",
@@ -210,11 +212,8 @@
     "colExchangeRate": "FX Rate",
     "colActions": "Actions",
     "edit": "Edit",
-    "delete": "Delete",
     "confirmDelete": "Are you sure you want to delete this transaction? This will recalculate portfolio positions.",
-    "empty": "No transactions in portfolio history",
-    "close": "Close",
-    "deleteError": "Failed to delete transaction"
+    "empty": "No transactions in portfolio history"
   },
   "transactionModal": {
     "addTitle": "New transaction",
@@ -268,16 +267,12 @@
     "nominalPriceNote": "Nominal price: 100 PLN/unit",
     "amountToPay": "Amount to pay",
     "totalPayout": "Total payout",
-    "save": "Save",
     "confirmDelete": "Are you sure you want to delete this transaction?",
     "errorSelectInstrument": "Select an instrument",
     "errorQuantityPositive": "Quantity must be greater than zero",
     "errorPricePositive": "Price must be greater than zero",
     "errorBondRatePositive": "Enter a valid interest rate in %",
     "errorBondMarginPositive": "Enter a valid margin in %",
-    "errorUpdateFailed": "Failed to update transaction",
-    "errorCreateFailed": "Failed to save transaction",
-    "errorDeleteFailed": "Failed to delete transaction",
     "errorLoadingInstruments": "Error loading instruments",
     "optional": "optional",
     "typeDividend": "Dividend"
@@ -293,7 +288,6 @@
     "currentValuation": "CURRENT VALUATION:",
     "currentReturn": "CURRENT RETURN:",
     "projection": "Forecast:",
-    "costBasisLabel": "cost",
     "equityParams": "Equity parameters (ETF)",
     "weightedTer": "Weighted TER:",
     "volatility": "Diversified volatility (σ):",
@@ -359,8 +353,7 @@
     "descPlaceholder": "e.g. Brokerage account at XTB",
     "currencyLabel": "Base currency",
     "submit": "Create portfolio",
-    "nameRequired": "Portfolio name is required",
-    "createError": "Failed to create portfolio"
+    "nameRequired": "Portfolio name is required"
   },
   "errors": {
     "fetchPortfolios": "Failed to fetch portfolios",
