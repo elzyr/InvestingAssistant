@@ -1,6 +1,6 @@
 import type { Currency } from './auth.ts';
 
-type InstrumentType = 'STOCK' | 'ETF' | 'BOND';
+export type InstrumentType = 'STOCK' | 'ETF' | 'BOND';
 
 export interface InstrumentResponse {
   id: string;

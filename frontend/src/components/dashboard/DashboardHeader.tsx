@@ -1,4 +1,5 @@
-import { Plus, RefreshCw, FolderPlus, History } from 'lucide-react';
+import { useRef } from 'react';
+import { Plus, RefreshCw, FolderPlus, History, Download, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PortfolioSelector } from '../common/PortfolioSelector.tsx';
 import { Button } from '../common/Button.tsx';
@@ -15,10 +16,13 @@ interface DashboardHeaderProps {
   portfolios: PortfolioResponse[];
   activePortfolioId: string | null;
   loading: boolean;
+  transferring: boolean;
   taxMode: TaxMode;
   onTaxModeChange: (mode: TaxMode) => void;
   onSelectPortfolio: (id: string) => void;
   onCreatePortfolio: () => void;
+  onExportPortfolio: () => void;
+  onImportPortfolio: (file: File) => void;
   onRefresh: () => void;
   onAddTransaction: () => void;
   onOpenTransactionHistory: () => void;
@@ -29,40 +33,82 @@ export const DashboardHeader = ({
   portfolios,
   activePortfolioId,
   loading,
+  transferring,
   taxMode,
   onTaxModeChange,
   onSelectPortfolio,
   onCreatePortfolio,
+  onExportPortfolio,
+  onImportPortfolio,
   onRefresh,
   onAddTransaction,
   onOpenTransactionHistory,
 }: DashboardHeaderProps) => {
   const { t } = useTranslation();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="text-base font-bold text-white tracking-tight">{t('dashboard.title')}</h1>
 
-        {portfolios.length > 0 && (
-          <div className="flex items-center gap-1.5">
-            <PortfolioSelector
-              portfolios={portfolios}
-              activePortfolioId={activePortfolioId}
-              onSelectPortfolio={onSelectPortfolio}
-              showCurrency
-            />
+        <div className="flex items-center gap-1.5">
+          {portfolios.length > 0 && (
+            <>
+              <PortfolioSelector
+                portfolios={portfolios}
+                activePortfolioId={activePortfolioId}
+                onSelectPortfolio={onSelectPortfolio}
+                showCurrency
+              />
 
-            <Button
-              variant="icon"
-              onClick={onCreatePortfolio}
-              title={t('dashboard.createPortfolio')}
-              className="rounded-lg bg-zinc-900 border border-zinc-700/80 hover:text-zinc-200"
-            >
-              <FolderPlus className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        )}
+              <Button
+                variant="icon"
+                onClick={onCreatePortfolio}
+                title={t('dashboard.createPortfolio')}
+                aria-label={t('dashboard.createPortfolio')}
+                className="rounded-lg bg-zinc-900 border border-zinc-700/80 hover:text-zinc-200"
+              >
+                <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              </Button>
+
+              <Button
+                variant="icon"
+                onClick={onExportPortfolio}
+                disabled={!activePortfolioId || transferring}
+                title={t('dashboard.exportPortfolio')}
+                aria-label={t('dashboard.exportPortfolio')}
+                className="rounded-lg bg-zinc-900 border border-zinc-700/80 hover:text-zinc-200"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              </Button>
+            </>
+          )}
+
+          <Button
+            variant="icon"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={transferring}
+            title={t('dashboard.importPortfolio')}
+            aria-label={t('dashboard.importPortfolio')}
+            className="rounded-lg bg-zinc-900 border border-zinc-700/80 hover:text-zinc-200"
+          >
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            tabIndex={-1}
+            aria-label={t('dashboard.importPortfolio')}
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) onImportPortfolio(file);
+            }}
+          />
+        </div>
 
         <span className="text-xs font-mono font-medium text-zinc-300 bg-zinc-800/90 border border-zinc-700/60 px-2 py-0.5 rounded-md">
           {t('dashboard.positionCount', { count: positionCount })}

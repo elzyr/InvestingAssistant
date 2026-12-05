@@ -3,6 +3,7 @@ import type {
   CreatePortfolioRequest,
   CreateTransactionRequest,
   PortfolioResponse,
+  PortfolioTransferPayload,
   TransactionResponse,
 } from '../types/portfolio.ts';
 import type {
@@ -113,6 +114,21 @@ export const portfolioApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Portfolios'],
     }),
+    exportPortfolio: build.query<PortfolioTransferPayload, string>({
+      query: (portfolioId) => ({
+        url: `/api/portfolios/${portfolioId}/export`,
+        errorKey: 'errors.exportPortfolio',
+      }),
+    }),
+    importPortfolio: build.mutation<PortfolioResponse, PortfolioTransferPayload>({
+      query: (data) => ({
+        url: '/api/portfolios/import',
+        method: 'POST',
+        data,
+        errorKey: 'errors.importPortfolio',
+      }),
+      invalidatesTags: ['Portfolios', 'Instruments'],
+    }),
     createTransaction: build.mutation<
       TransactionResponse,
       { portfolioId: string; request: CreateTransactionRequest }
@@ -158,6 +174,8 @@ export const {
   useGetAnnualReportQuery,
   useGetProjectionQuery,
   useCreatePortfolioMutation,
+  useLazyExportPortfolioQuery,
+  useImportPortfolioMutation,
   useCreateTransactionMutation,
   useUpdateTransactionMutation,
   useDeleteTransactionMutation,
