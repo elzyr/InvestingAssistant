@@ -633,6 +633,21 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         # One maturity within the horizon in both cases, so the results stay close
         self.assertLess(abs(soon - late), 300.0)
 
+        default_req = {
+            "horizonYears": 4,
+            "startDate": "2026-01-01",
+            "bondSeed": {"startFixedValue": 100000.0, "fixedRatePct": 6.0},
+            "startInvestedCapital": 100000.0,
+            "taxMode": "NETTO",
+            "belkaTaxRate": 0.19,
+            "bondRollover": False,
+        }
+        explicit_36_req = {
+            **default_req,
+            "bondSeed": {**default_req["bondSeed"], "avgTermMonths": 36, "avgRemainingMonths": 36},
+        }
+        self.assertEqual(run_monte_carlo(default_req), run_monte_carlo(explicit_36_req))
+
     def test_monte_carlo_seed_validation_volatility_drag_zero_equity_dca_and_streaming_memory(self):
         import tracemalloc
         from pydantic import ValidationError
