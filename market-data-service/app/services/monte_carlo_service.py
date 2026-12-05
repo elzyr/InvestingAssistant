@@ -1,9 +1,16 @@
+import calendar
 import datetime
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 import numpy as np
 from app.services.analytics_service import AnalyticsService
 from app.services.market_utils import nearest_psd, warsaw_today
+
+DEFAULT_BOND_TERM_MONTHS = 36
+
+def _opt(mapping: Dict[str, Any], key: str, default: Any) -> Any:
+    val = mapping.get(key)
+    return default if val is None else val
 
 _CATEGORY_PROXY_VOL: Dict[str, float] = {
     "SP500": 0.16,
@@ -25,11 +32,11 @@ _CATEGORY_PROXY_RET: Dict[str, float] = {
 
 
 def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
-    horizon_years = int(req.get("horizonYears") or 10)
+    horizon_years = int(req["horizonYears"])
     n_months = max(1, horizon_years * 12)
     n_paths = 10_000
     half_paths = n_paths // 2
-    seed = int(req.get("seed") if req.get("seed") is not None else 42)
+    seed = int(_opt(req, "seed", 42))
     rng = np.random.Generator(np.random.PCG64(seed))
 
     start_date_str = req.get("startDate")
@@ -42,14 +49,13 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
     bond_seed: Dict[str, Any] = req.get("bondSeed") or {}
     start_invested = float(req.get("startInvestedCapital") or 0.0)
     monthly_dca = max(0.0, float(req.get("monthlyDca") or 0.0))
-    dca_equity_share = float(np.clip(float(req.get("dcaEquityShare") if req.get("dcaEquityShare") is not None else 0.5), 0.0, 1.0))
+    dca_equity_share = float(np.clip(float(_opt(req, "dcaEquityShare", 0.5)), 0.0, 1.0))
     tax_mode = str(req.get("taxMode") or "NETTO").upper()
     apply_belka = tax_mode != "BRUTTO"
-    raw_belka = req.get("belkaTaxRate")
-    belka_rate = float(raw_belka) if (apply_belka and raw_belka is not None) else (0.19 if apply_belka else 0.0)
+    belka_rate = float(_opt(req, "belkaTaxRate", 0.19)) if apply_belka else 0.0
     real_mode = bool(req.get("realMode"))
-    bond_rollover = bool(req.get("bondRollover") if req.get("bondRollover") is not None else True)
-    cpi_pct = float(req.get("cpiPct") if req.get("cpiPct") is not None else 3.0)
+    bond_rollover = bool(_opt(req, "bondRollover", True))
+    cpi_pct = float(_opt(req, "cpiPct", 3.0))
     target_goal = req.get("targetGoal")
     etf_override_pct = req.get("etfReturnOverridePct")
     base_currency = str(req.get("baseCurrency") or "PLN").strip().upper()
@@ -120,10 +126,10 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
 
     fixed_bond_val = max(0.0, float(bond_seed.get("startFixedValue") or 0.0))
     indexed_bond_val = max(0.0, float(bond_seed.get("startIndexedValue") or 0.0))
-    fixed_rate_pct = max(0.0, float(bond_seed.get("fixedRatePct") if bond_seed.get("fixedRatePct") is not None else 5.5))
-    indexed_rate_pct = max(0.0, float(bond_seed.get("indexedRatePct") if bond_seed.get("indexedRatePct") is not None else (max(0.0, cpi_pct) + 1.5)))
-    avg_rem_months = int(bond_seed.get("avgRemainingMonths") or 60)
-    term_months = int(bond_seed.get("avgTermMonths") or 48)
+    fixed_rate_pct = max(0.0, float(_opt(bond_seed, "fixedRatePct", 5.5)))
+    indexed_rate_pct = max(0.0, float(_opt(bond_seed, "indexedRatePct", max(0.0, cpi_pct) + 1.5)))
+    term_months = int(bond_seed.get("avgTermMonths") or DEFAULT_BOND_TERM_MONTHS)
+    avg_rem_months = int(bond_seed.get("avgRemainingMonths") or term_months)
     next_maturity = avg_rem_months
 
     total_init_cap = total_eq_init + fixed_bond_val + indexed_bond_val
@@ -235,6 +241,5 @@ def run_monte_carlo(req: Dict[str, Any]) -> Dict[str, Any]:
 def _add_months(d: datetime.date, months: int) -> datetime.date:
     y = d.year + (d.month - 1 + months) // 12
     m = (d.month - 1 + months) % 12 + 1
-    import calendar
     day = min(d.day, calendar.monthrange(y, m)[1])
     return datetime.date(y, m, day)
