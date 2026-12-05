@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isCancel } from 'axios';
-import { extractApiErrorMessage } from '../../api/client.ts';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
-import { instrumentService } from '../../services/instrument.service.ts';
+import { getApiErrorMessage } from '../../api/baseApi.ts';
+import { useFindInstrumentsQuery } from '../../api/marketApi.ts';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
+import { useDismissOnOutside } from '../../hooks/useDismissOnOutside.ts';
 import { partitionInstruments } from '../../utils/instrumentSearch.ts';
+import { isTradeableInstrument } from '../../utils/domain/assets.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
+import { FieldLabel } from '../common/FormFields.tsx';
 
 interface InstrumentPickerProps {
-  isOpen: boolean;
   effectiveInstrumentId: string;
   selectedInstrument?: InstrumentResponse | null;
   cachedInstruments: InstrumentResponse[];
@@ -19,7 +21,6 @@ interface InstrumentPickerProps {
 }
 
 export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
-  isOpen,
   effectiveInstrumentId,
   selectedInstrument,
   cachedInstruments,
@@ -32,15 +33,16 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [catalogInstruments, setCatalogInstruments] = useState<InstrumentResponse[]>([]);
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  const onErrorRef = useRef(onError);
-
-  useEffect(() => {
-    onErrorRef.current = onError;
-  });
+  const trimmedQuery = searchQuery.trim();
+  const debouncedQuery = useDebouncedValue(trimmedQuery, 250);
+  const { data: catalogData, isFetching, error: catalogError } = useFindInstrumentsQuery(debouncedQuery);
+  const catalogInstruments = useMemo(
+    () => (catalogData ?? []).filter(isTradeableInstrument),
+    [catalogData]
+  );
+  const loadingCatalog = trimmedQuery !== '' && (debouncedQuery !== trimmedQuery || isFetching);
 
   const { yourInstruments, allInstruments } = useMemo(
     () =>
@@ -54,60 +56,26 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
     [catalogInstruments, cachedInstruments, ownedInstrumentIds, ownedSymbols, searchQuery]
   );
 
-  const combinedList = useMemo(
-    () => [...yourInstruments, ...allInstruments],
-    [yourInstruments, allInstruments]
-  );
+  const combinedList = [...yourInstruments, ...allInstruments];
+
+  const closePicker = useCallback(() => setIsPickerOpen(false), []);
+  useDismissOnOutside(pickerRef, isPickerOpen, closePicker);
 
   useEffect(() => {
-    if (!isPickerOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setIsPickerOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isPickerOpen]);
+    if (catalogError) {
+      const message = getApiErrorMessage(catalogError, '');
+      onError(t(message, { defaultValue: message }));
+    }
+  }, [catalogError, t, onError]);
 
-  useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (!isOpen) return;
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const data = trimmed.length >= 2
-          ? await instrumentService.discoverInstruments(trimmed, undefined, controller.signal)
-          : await instrumentService.getInstruments(trimmed, undefined, controller.signal);
-        if (controller.signal.aborted) return;
-        const filtered = data.filter((i) => i.type === 'ETF' || i.type === 'BOND' || i.type === 'STOCK');
-        setCatalogInstruments(filtered);
-      } catch (err: unknown) {
-        if (controller.signal.aborted || isCancel(err)) return;
-        onErrorRef.current(
-          extractApiErrorMessage(err, t('transactionModal.errorLoadingInstruments'), true)
-        );
-      } finally {
-        if (!controller.signal.aborted) setLoadingCatalog(false);
-      }
-    }, 250);
-
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [isOpen, searchQuery, t]);
+  const selectAndClose = (inst: InstrumentResponse) => {
+    onSelectInstrument(inst);
+    setIsPickerOpen(false);
+  };
 
   const handleSearchQueryChange = (val: string) => {
     setSearchQuery(val);
     setHighlightedIndex(0);
-    if (!val.trim()) {
-      setCatalogInstruments([]);
-      setLoadingCatalog(false);
-    } else if (isOpen) {
-      setLoadingCatalog(true);
-    }
   };
 
   const handlePickerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -127,10 +95,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const targetInst = combinedList[highlightedIndex];
-      if (targetInst) {
-        onSelectInstrument(targetInst);
-        setIsPickerOpen(false);
-      }
+      if (targetInst) selectAndClose(targetInst);
     }
   };
 
@@ -149,10 +114,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
             <button
               key={inst.id}
               type="button"
-              onClick={() => {
-                onSelectInstrument(inst);
-                setIsPickerOpen(false);
-              }}
+              onClick={() => selectAndClose(inst)}
               onMouseEnter={() => setHighlightedIndex(itemIndex)}
               className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition ${
                 isSelected ? 'text-emerald-400 font-medium' : 'text-zinc-200'
@@ -177,9 +139,9 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
 
   return (
     <div className="relative" ref={pickerRef}>
-      <label className="block text-xs text-zinc-400 mb-1.5">
+      <FieldLabel>
         {t('transactionModal.instrument')}
-      </label>
+      </FieldLabel>
       <button
         type="button"
         onClick={() => {
@@ -201,8 +163,8 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
       </button>
 
       {isPickerOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[#16181f] border border-zinc-700/80 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-60">
-          <div className="p-2 border-b border-zinc-800 flex items-center gap-2 bg-[#121318] shrink-0">
+        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-card border border-zinc-700/80 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-60">
+          <div className="p-2 border-b border-zinc-800 flex items-center gap-2 bg-panel shrink-0">
             {loadingCatalog ? (
               <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin shrink-0" />
             ) : (

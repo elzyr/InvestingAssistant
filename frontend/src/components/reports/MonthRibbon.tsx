@@ -1,6 +1,6 @@
 import React from 'react';
 
-export interface MonthRibbonItem {
+interface MonthRibbonItem {
   id: number | string;
   shortName: string;
   hasData: boolean;

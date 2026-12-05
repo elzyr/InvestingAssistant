@@ -1,11 +1,16 @@
 import { Plus, RefreshCw, FolderPlus, History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PortfolioSelector } from '../common/PortfolioSelector.tsx';
+import { Button } from '../common/Button.tsx';
 import type { PortfolioResponse } from '../../types/portfolio.ts';
 import type { TaxMode } from '../../types/dashboard.ts';
 
+const TAX_MODES: { mode: TaxMode; titleKey: string; labelKey: string }[] = [
+  { mode: 'NETTO', titleKey: 'dashboard.taxNettoTitle', labelKey: 'dashboard.net' },
+  { mode: 'BRUTTO', titleKey: 'dashboard.taxBruttoTitle', labelKey: 'dashboard.gross' },
+];
+
 interface DashboardHeaderProps {
-  title?: string;
   positionCount: number;
   portfolios: PortfolioResponse[];
   activePortfolioId: string | null;
@@ -16,11 +21,10 @@ interface DashboardHeaderProps {
   onCreatePortfolio: () => void;
   onRefresh: () => void;
   onAddTransaction: () => void;
-  onOpenTransactionHistory?: () => void;
+  onOpenTransactionHistory: () => void;
 }
 
 export const DashboardHeader = ({
-  title,
   positionCount,
   portfolios,
   activePortfolioId,
@@ -34,12 +38,11 @@ export const DashboardHeader = ({
   onOpenTransactionHistory,
 }: DashboardHeaderProps) => {
   const { t } = useTranslation();
-  const displayTitle = title || t('dashboard.title');
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="text-base font-bold text-white tracking-tight">{displayTitle}</h1>
+        <h1 className="text-base font-bold text-white tracking-tight">{t('dashboard.title')}</h1>
 
         {portfolios.length > 0 && (
           <div className="flex items-center gap-1.5">
@@ -50,13 +53,14 @@ export const DashboardHeader = ({
               showCurrency
             />
 
-            <button
+            <Button
+              variant="icon"
               onClick={onCreatePortfolio}
               title={t('dashboard.createPortfolio')}
-              className="p-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+              className="rounded-lg bg-zinc-900 border border-zinc-700/80 hover:text-zinc-200"
             >
               <FolderPlus className="w-3.5 h-3.5" />
-            </button>
+            </Button>
           </div>
         )}
 
@@ -65,63 +69,55 @@ export const DashboardHeader = ({
         </span>
 
         <div className="flex items-center bg-zinc-900 border border-zinc-700/80 rounded-lg p-0.5 ml-1 font-mono">
-          <button
-            type="button"
-            onClick={() => onTaxModeChange('NETTO')}
-            title={t('dashboard.taxNettoTitle')}
-            className={`px-2 py-0.5 rounded-md text-[11px] transition cursor-pointer ${
-              taxMode === 'NETTO'
-                ? 'bg-emerald-400 text-zinc-950 font-bold shadow-xs'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {t('dashboard.net')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onTaxModeChange('BRUTTO')}
-            title={t('dashboard.taxBruttoTitle')}
-            className={`px-2 py-0.5 rounded-md text-[11px] transition cursor-pointer ${
-              taxMode === 'BRUTTO'
-                ? 'bg-emerald-400 text-zinc-950 font-bold shadow-xs'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {t('dashboard.gross')}
-          </button>
+          {TAX_MODES.map(({ mode, titleKey, labelKey }) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onTaxModeChange(mode)}
+              title={t(titleKey)}
+              className={`px-2 py-0.5 rounded-md text-[11px] transition cursor-pointer ${
+                taxMode === mode
+                  ? 'bg-emerald-400 text-zinc-950 font-bold shadow-xs'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="flex items-center gap-2">
-        <button
+        <Button
+          variant="icon"
           onClick={onRefresh}
           disabled={loading}
           title={t('dashboard.refreshTitle')}
-          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-300 transition cursor-pointer disabled:opacity-50"
+          className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-700/80 text-zinc-300 hover:text-zinc-300"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-400' : ''}`} />
-        </button>
+        </Button>
 
-        {onOpenTransactionHistory && (
-          <button
-            onClick={onOpenTransactionHistory}
-            disabled={!activePortfolioId}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-200 font-semibold text-xs tracking-tight transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            title={t('dashboard.transactionHistory')}
-          >
-            <History className="w-3.5 h-3.5 text-zinc-400" />
-            <span>{t('dashboard.transactionHistory')}</span>
-          </button>
-        )}
+        <Button
+          variant="secondary"
+          onClick={onOpenTransactionHistory}
+          disabled={!activePortfolioId}
+          className="flex items-center gap-1.5 px-3 rounded-lg border-zinc-700/80 text-zinc-200 font-semibold tracking-tight disabled:cursor-not-allowed"
+          title={t('dashboard.transactionHistory')}
+        >
+          <History className="w-3.5 h-3.5 text-zinc-400" />
+          <span>{t('dashboard.transactionHistory')}</span>
+        </Button>
 
-        <button
+        <Button
+          variant="primary"
           onClick={onAddTransaction}
           disabled={!activePortfolioId}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-xs tracking-tight shadow-md hover:shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-400"
+          className="font-bold tracking-tight shadow-md hover:shadow-emerald-500/20 disabled:hover:bg-emerald-400"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>{t('dashboard.transactionButton')}</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

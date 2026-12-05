@@ -13,7 +13,7 @@ import type {
   ProjectionResponse,
 } from '../types/valuation.types.ts';
 import type { TaxMode, TimeframeOption } from '../types/dashboard.ts';
-import type { InstrumentResponse } from '../types/instrument.ts';
+import type { BondFamilyResponse, InstrumentResponse } from '../types/instrument.ts';
 
 const INSTRUMENT_ID_BATCH = 100;
 
@@ -76,6 +76,10 @@ export const portfolioApi = baseApi.injectEndpoints({
         return { data: results.flatMap((r) => r.data as InstrumentResponse[]) };
       },
       providesTags: ['Instruments'],
+    }),
+    getBondFamilies: build.query<BondFamilyResponse[], void>({
+      query: () => ({ url: '/api/bonds/families', errorKey: 'errors.generalError' }),
+      keepUnusedDataFor: 3600,
     }),
     getAnnualReport: build.query<
       AnnualReportResponse,
@@ -150,6 +154,7 @@ export const {
   useGetTimelineQuery,
   useGetTransactionsQuery,
   useGetInstrumentsByIdsQuery,
+  useGetBondFamiliesQuery,
   useGetAnnualReportQuery,
   useGetProjectionQuery,
   useCreatePortfolioMutation,

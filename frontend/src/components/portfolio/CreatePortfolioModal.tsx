@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, FolderPlus } from 'lucide-react';
 import { Modal } from '../common/Modal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
+import { FieldLabel, Input, Select } from '../common/FormFields.tsx';
+import { Button } from '../common/Button.tsx';
 import { useAppDispatch } from '../../store/store.ts';
 import { setActivePortfolioId } from '../../store/slices/portfolio.slice.ts';
 import { getApiErrorMessage } from '../../api/baseApi.ts';
@@ -27,11 +29,10 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
   const { t } = useTranslation();
   const formId = useId();
   const dispatch = useAppDispatch();
-  const [createPortfolio] = useCreatePortfolioMutation();
+  const [createPortfolio, { isLoading: submitting }] = useCreatePortfolioMutation();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [baseCurrency, setBaseCurrency] = useState<Currency>(defaultCurrency);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,7 +42,6 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
       return;
     }
 
-    setSubmitting(true);
     setError(null);
 
     try {
@@ -54,9 +54,7 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
 
       onClose();
     } catch (err: unknown) {
-      setError(getApiErrorMessage(err, t('portfolioModal.createError')));
-    } finally {
-      setSubmitting(false);
+      setError(getApiErrorMessage(err, t('errors.createPortfolio')));
     }
   };
 
@@ -64,73 +62,72 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
     <form onSubmit={handleSubmit} className="p-5 space-y-4">
       <ErrorBanner
         error={error}
-        className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-mono"
+        className="rounded-lg bg-rose-500/10 border-rose-500/20 text-rose-400 font-mono"
       />
 
       <div>
-        <label htmlFor={`${formId}-1`} className="block text-xs font-medium text-zinc-300 mb-1">
+        <FieldLabel htmlFor={`${formId}-1`} tone="strong">
           {t('portfolioModal.nameLabel')} <span className="text-rose-400">*</span>
-        </label>
-        <input
+        </FieldLabel>
+        <Input
           id={`${formId}-1`}
           type="text"
+          variant="compact"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('portfolioModal.namePlaceholder')}
-          className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+          className="rounded-lg text-zinc-200 placeholder-zinc-500"
           autoFocus
         />
       </div>
 
       <div>
-        <label htmlFor={`${formId}-2`} className="block text-xs font-medium text-zinc-300 mb-1">
+        <FieldLabel htmlFor={`${formId}-2`} tone="strong">
           {t('portfolioModal.descLabel')}
-        </label>
-        <input
+        </FieldLabel>
+        <Input
           id={`${formId}-2`}
           type="text"
+          variant="compact"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder={t('portfolioModal.descPlaceholder')}
-          className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+          className="rounded-lg text-zinc-200 placeholder-zinc-500"
         />
       </div>
 
       <div>
-        <label htmlFor={`${formId}-3`} className="block text-xs font-medium text-zinc-300 mb-1">
+        <FieldLabel htmlFor={`${formId}-3`} tone="strong">
           {t('portfolioModal.currencyLabel')}
-        </label>
-        <select
+        </FieldLabel>
+        <Select
           id={`${formId}-3`}
+          variant="compact"
           value={baseCurrency}
           onChange={(e) => setBaseCurrency(e.target.value as Currency)}
-          className="w-full px-3 py-2 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-200 focus:outline-none focus:border-indigo-500 transition"
+          className="font-mono rounded-lg text-zinc-200"
         >
           {SUPPORTED_CURRENCIES.map((cur) => (
             <option key={cur} value={cur}>
               {t(`common.currencies.${cur.toLowerCase()}`)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800/60">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={submitting}
-          className="px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 rounded-lg transition"
-        >
+        <Button variant="secondary" onClick={onClose} disabled={submitting}>
           {t('common.cancel')}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="success"
           type="submit"
           disabled={submitting || !name.trim()}
-          className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:hover:bg-indigo-600 rounded-lg shadow-sm transition"
+          className="flex items-center gap-1.5 px-4 disabled:opacity-50"
         >
           {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{t('portfolioModal.submit')}</span>
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -152,7 +149,7 @@ export const CreatePortfolioModal: React.FC<CreatePortfolioModalProps> = ({
       panelClassName="relative bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden"
       headerClassName="flex items-center justify-between px-5 py-4 border-b border-zinc-800/80 bg-zinc-900/40"
       headerIcon={
-        <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+        <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           <FolderPlus className="w-4 h-4" />
         </div>
       }

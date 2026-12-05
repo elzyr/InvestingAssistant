@@ -1,7 +1,6 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
-import axios from 'axios';
-import { configureStore } from '@reduxjs/toolkit';
+import { describe, expect, it } from 'vitest';
+import axios, { type AxiosAdapter } from 'axios';
+import type { AuthState } from '../../types/auth.ts';
 import portfolioReducer, { resetPortfolio, setActivePortfolioId } from './portfolio.slice.ts';
 import authReducer from './auth.slice.ts';
 import apiClient, {
@@ -9,23 +8,22 @@ import apiClient, {
   refreshAuthResponse,
   setAccessToken,
 } from '../../api/client.ts';
-import { baseApi } from '../../api/baseApi.ts';
+import { makeStore } from '../../test/renderWithProviders.tsx';
 import { checkAuthThunk, loginThunk, logoutThunk } from '../thunks/auth.thunk.ts';
 
 describe('portfolioSlice & authSlice', () => {
-  it('stores and resets the active portfolio id', () => {
+  it('resetPortfolio clears the active portfolio', () => {
     const selected = portfolioReducer(undefined, setActivePortfolioId('p1'));
-    assert.strictEqual(selected.activePortfolioId, 'p1');
-    assert.strictEqual(portfolioReducer(selected, resetPortfolio()).activePortfolioId, null);
+    expect(portfolioReducer(selected, resetPortfolio()).activePortfolioId).toBe(null);
   });
 
   it('clears auth and portfolio state on logoutThunk.rejected as well as fulfilled', () => {
     const selected = portfolioReducer(undefined, setActivePortfolioId('p1'));
     for (const type of [logoutThunk.rejected.type, logoutThunk.fulfilled.type]) {
-      assert.strictEqual(portfolioReducer(selected, { type }).activePortfolioId, null);
+      expect(portfolioReducer(selected, { type }).activePortfolioId).toBe(null);
     }
 
-    const loggedInAuth = {
+    const loggedInAuth: AuthState = {
       user: { id: 'u1', email: 'a@b.pl', firstName: 'A', lastName: 'B', role: 'USER', baseCurrency: 'PLN', createdAt: '' },
       isAuthenticated: true,
       isInitialized: true,
@@ -33,27 +31,17 @@ describe('portfolioSlice & authSlice', () => {
       error: 'err',
     };
     const resetAuthState = authReducer(loggedInAuth, { type: logoutThunk.rejected.type });
-    assert.strictEqual(resetAuthState.user, null);
-    assert.strictEqual(resetAuthState.isAuthenticated, false);
-    assert.strictEqual(resetAuthState.error, null);
+    expect(resetAuthState.user).toBe(null);
+    expect(resetAuthState.isAuthenticated).toBe(false);
+    expect(resetAuthState.error).toBe(null);
   });
 
   it('ignores stale checkAuthThunk rejection after login and prevents logout refresh race from restoring access token', async () => {
-    const store = configureStore({
-      reducer: {
-        auth: authReducer,
-        portfolio: portfolioReducer,
-        [baseApi.reducerPath]: baseApi.reducer,
-      },
-      middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware),
-    });
+    const store = makeStore();
 
     store.dispatch({
       type: loginThunk.fulfilled.type,
-      payload: {
-        accessToken: 'fresh-login-token',
-        user: { id: 'u1', email: 'user@example.com', defaultCurrency: 'PLN' },
-      },
+      payload: { id: 'u1', email: 'user@example.com', defaultCurrency: 'PLN' },
     });
     store.dispatch(setActivePortfolioId('p1'));
 
@@ -62,18 +50,18 @@ describe('portfolioSlice & authSlice', () => {
       payload: null,
     });
 
-    assert.strictEqual(store.getState().auth.isAuthenticated, true);
-    assert.strictEqual(store.getState().auth.user?.id, 'u1');
-    assert.strictEqual(store.getState().portfolio.activePortfolioId, 'p1');
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+    expect(store.getState().auth.user?.id).toBe('u1');
+    expect(store.getState().portfolio.activePortfolioId).toBe('p1');
 
     const origGlobalAdapter = axios.defaults.adapter;
     const origClientAdapter = apiClient.defaults.adapter;
-    let resolveRefresh;
-    const refreshPending = new Promise((resolve) => {
+    let resolveRefresh: () => void = () => {};
+    const refreshPending = new Promise<void>((resolve) => {
       resolveRefresh = resolve;
     });
 
-    const mockAdapter = async (config) => {
+    const mockAdapter: AxiosAdapter = async (config) => {
       if (config.url?.includes('/api/auth/refresh')) {
         await refreshPending;
         return {
@@ -105,11 +93,11 @@ describe('portfolioSlice & authSlice', () => {
     try {
       const inflightRefresh = refreshAuthResponse().catch(() => null);
       await store.dispatch(logoutThunk());
-      assert.strictEqual(getAccessToken(), null);
+      expect(getAccessToken()).toBe(null);
 
       resolveRefresh();
       await inflightRefresh;
-      assert.strictEqual(getAccessToken(), null);
+      expect(getAccessToken()).toBe(null);
     } finally {
       setAccessToken(null);
       axios.defaults.adapter = origGlobalAdapter;

@@ -1,8 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ChartMetricMode } from '../../types/dashboard.ts';
-import { formatNumberWithSpaces } from '../../utils/reportsFormatters.ts';
-import { CONTRIBUTOR_COLORS, type ProcessedChartPoint } from './portfolioChartSeriesSync.ts';
+import type { ChartMetricMode, ProfitContributor } from '../../types/dashboard.ts';
+import { formatNumberWithSpaces } from '../../utils/format.ts';
+import { CONTRIBUTOR_COLORS } from './portfolioChartSeriesSync.ts';
 
 interface PortfolioChartLegendProps {
   baseCurrency: string;
@@ -10,7 +10,7 @@ interface PortfolioChartLegendProps {
   showAttribution: boolean;
   isProjectionActive: boolean;
   targetGoal: number | null;
-  latestHistoricalPoint: ProcessedChartPoint | null;
+  contributors?: ProfitContributor[];
 }
 
 export const PortfolioChartLegend: React.FC<PortfolioChartLegendProps> = ({
@@ -19,20 +19,19 @@ export const PortfolioChartLegend: React.FC<PortfolioChartLegendProps> = ({
   showAttribution,
   isProjectionActive,
   targetGoal,
-  latestHistoricalPoint,
+  contributors,
 }) => {
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-wrap items-center justify-between text-[11px] text-zinc-400 mt-4 pt-3 px-1 border-t border-zinc-800/80 font-mono gap-4">
-      <div className="flex flex-wrap items-center gap-5">
+    <div className="flex flex-wrap items-center gap-5 text-[11px] text-zinc-400 mt-4 pt-3 px-1 border-t border-zinc-800/80 font-mono">
         {showAttribution ? (
           <>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-0.5 bg-emerald-400 inline-block rounded-full"></span>
               <span>{t('chart.totalProfitSeries')}</span>
             </div>
-            {latestHistoricalPoint?.contributors?.map((c, idx) => (
+            {contributors?.map((c, idx) => (
               <div key={c.key} className="flex items-center gap-1.5">
                 <span
                   className="w-2 h-2 rounded-full inline-block"
@@ -80,7 +79,6 @@ export const PortfolioChartLegend: React.FC<PortfolioChartLegendProps> = ({
             </span>
           </div>
         )}
-      </div>
     </div>
   );
 };

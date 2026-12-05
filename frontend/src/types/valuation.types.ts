@@ -1,6 +1,6 @@
 import type { TaxMode, TimeframeOption } from './dashboard.ts';
 
-export type AssetCategoryCode =
+type AssetCategoryCode =
   | 'TREASURY_BONDS'
   | 'SP500'
   | 'ETF_ALL_WORLD'
@@ -26,7 +26,7 @@ export interface ValuationSummaryDto {
   positionsCount: number;
 }
 
-export interface FxDecompositionDto {
+interface FxDecompositionDto {
   quoteCurrency: string;
   baseCurrency: string;
   marketReturnPct: number;
@@ -91,7 +91,7 @@ export interface PortfolioValuationResponse {
   positions: ValuationPositionDto[];
 }
 
-export interface TimelineContributorDto {
+interface TimelineContributorDto {
   id: string;
   name: string;
   symbol: string;
@@ -104,7 +104,7 @@ export interface TimelineContributorDto {
   isOther: boolean;
 }
 
-export interface TimelinePointDto {
+interface TimelinePointDto {
   date: string;
   value: number;
   invested: number;
@@ -122,7 +122,7 @@ export interface PortfolioTimelineResponse {
   contributors: TimelineContributorDto[];
 }
 
-export interface MonthlyCategoryDto {
+interface MonthlyCategoryDto {
   categoryCode: AssetCategoryCode | string;
   invested: number;
   currentValue: number;
@@ -133,7 +133,7 @@ export interface MonthlyCategoryDto {
   sharePct: number;
 }
 
-export interface MonthlyPositionDto {
+interface MonthlyPositionDto {
   key: string;
   symbol: string;
   name: string;
@@ -148,7 +148,7 @@ export interface MonthlyPositionDto {
   sharePct: number;
 }
 
-export interface MonthlyReportDto {
+interface MonthlyReportDto {
   monthIndex: number;
   status: 'RECORDED' | 'BEFORE_PORTFOLIO' | 'FUTURE';
   portfolioValue: number;
@@ -194,7 +194,7 @@ export interface ProjectionRequestPayload {
   etfReturnOverridePct: number | null;
 }
 
-export interface ProjectionPointResponse {
+interface ProjectionPointResponse {
   monthOffset: number;
   date: string;
   p10: number;
@@ -203,7 +203,7 @@ export interface ProjectionPointResponse {
   invested: number;
 }
 
-export interface ProjectionSummaryResponse {
+interface ProjectionSummaryResponse {
   terminalP10: number;
   terminalP50: number;
   terminalP90: number;
@@ -211,7 +211,7 @@ export interface ProjectionSummaryResponse {
   goalProbability: number | null;
 }
 
-export interface ProjectionInputsDto {
+interface ProjectionInputsDto {
   monthlyDca: number;
   dcaEquityShare: number;
   etfReturnPct: number | null;

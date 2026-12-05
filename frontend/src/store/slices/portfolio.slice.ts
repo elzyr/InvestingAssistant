@@ -1,13 +1,13 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { logoutThunk } from '../thunks/auth.thunk.ts';
 
-export interface PortfolioState {
+interface PortfolioState {
   activePortfolioId: string | null;
 }
 
 const initialState: PortfolioState = { activePortfolioId: null };
 
-export const portfolioSlice = createSlice({
+const portfolioSlice = createSlice({
   name: 'portfolio',
   initialState,
   reducers: {

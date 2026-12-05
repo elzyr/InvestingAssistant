@@ -33,24 +33,31 @@ import {
   type TargetPriceLine,
 } from './portfolioChartSeriesSync.ts';
 
+interface ChartSeries {
+  area: ISeriesApi<'Area'>;
+  cost: ISeriesApi<'Line'>;
+  median: ISeriesApi<'Line'>;
+  p90: ISeriesApi<'Line'>;
+  p10: ISeriesApi<'Line'>;
+}
+
 interface UsePortfolioChartParams {
   data: ChartPoint[];
   baseCurrency: string;
   metricMode: ChartMetricMode;
   projectionHorizon: ProjectionHorizonOption;
   targetGoal: number | null;
+  showAttribution: boolean;
+  isCollapsed: boolean;
   t: TFunction;
   locale: string;
 }
 
 function findNearestChartPoint(
   processedData: ProcessedChartPoint[],
-  pointByTime: Map<number, ProcessedChartPoint>,
   rawTime: Time | unknown
 ): ProcessedChartPoint | null {
   const targetT = normalizeChartTime(rawTime);
-  const direct = pointByTime.get(targetT) ?? pointByTime.get(Number(rawTime));
-  if (direct) return direct;
   if (targetT <= 0 || processedData.length === 0) return null;
 
   let low = 0;
@@ -85,15 +92,14 @@ export function usePortfolioChart({
   metricMode,
   projectionHorizon,
   targetGoal,
+  showAttribution,
+  isCollapsed,
   t,
   locale,
 }: UsePortfolioChartParams) {
-  const [showAttribution, setShowAttribution] = useState(false);
-
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredPoint, setHoveredPoint] = useState<ProcessedChartPoint | null>(null);
   const [todayXCoord, setTodayXCoord] = useState<number | null>(null);
-  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isProjectionActive = projectionHorizon !== 'OFF';
 
@@ -111,36 +117,14 @@ export function usePortfolioChart({
     });
   }, [data, isProjectionActive]);
 
-  const pointByTime = useMemo(() => {
-    const map = new Map<number, ProcessedChartPoint>();
-    for (const p of processedData) {
-      map.set(Number(p.utcTime), p);
-    }
-    return map;
-  }, [processedData]);
-
-  const latestHistoricalPoint = useMemo(() => {
-    if (processedData.length === 0) return null;
-    const historyPoints = processedData.filter((d) => !d.isFuture);
-    const lastP = historyPoints.length > 0 ? historyPoints[historyPoints.length - 1] : null;
-    return lastP
-      ? {
-          ...lastP,
-          returnP90: lastP.returnPct,
-          returnP10: lastP.returnPct,
-          netP90: lastP.valuation,
-          netP10: lastP.valuation,
-        }
-      : null;
-  }, [processedData]);
+  const latestHistoricalPoint = useMemo(
+    () => processedData.findLast((d) => !d.isFuture) ?? null,
+    [processedData]
+  );
 
   const todayUtcTime = latestHistoricalPoint?.utcTime;
 
-  const finalFuturePoint = useMemo(
-    () => data.slice().reverse().find((d) => d.isFuture),
-    [data]
-  );
-  const firstFuturePoint = useMemo(() => data.find((d) => d.isFuture), [data]);
+  const finalFuturePoint = data.findLast((d) => d.isFuture);
 
   const clearTodayRadiusSec = useMemo(() => {
     if (!isProjectionActive || !todayUtcTime || !finalFuturePoint) return 0;
@@ -155,28 +139,17 @@ export function usePortfolioChart({
   }, [isProjectionActive, todayUtcTime, finalFuturePoint, processedData]);
 
   const goalProb = finalFuturePoint?.goalProbability;
-  const weightedTer = firstFuturePoint?.weightedTer;
-  const diversifiedVol = firstFuturePoint?.diversifiedVolatility;
 
-  const processedDataRef = useRef(processedData);
-  const pointByTimeRef = useRef(pointByTime);
-  const todayUtcTimeRef = useRef(todayUtcTime);
-
-  const areaSeriesRef = useRef<ISeriesApi<'Area'> | null>(null);
-  const costSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
-  const medianSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
-  const p90SeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
-  const p10SeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const latestRef = useRef({ processedData, todayUtcTime });
+  const seriesRef = useRef<ChartSeries | null>(null);
   const contributorSeriesRef = useRef<ISeriesApi<'Line'>[]>([]);
   const targetPriceLineRef = useRef<TargetPriceLine | null>(null);
   const lastFittedChartRef = useRef<IChartApi | null>(null);
   const lastFittedDataRef = useRef<ProcessedChartPoint[] | null>(null);
 
   useEffect(() => {
-    processedDataRef.current = processedData;
-    pointByTimeRef.current = pointByTime;
-    todayUtcTimeRef.current = todayUtcTime;
-  }, [processedData, pointByTime, todayUtcTime]);
+    latestRef.current = { processedData, todayUtcTime };
+  }, [processedData, todayUtcTime]);
 
   const chartOptions = useMemo<DeepPartial<ChartOptions>>(
     () =>
@@ -224,7 +197,7 @@ export function usePortfolioChart({
   );
 
   const syncTodayCoord = useCallback((chart: IChartApi | null) => {
-    const tSec = todayUtcTimeRef.current;
+    const tSec = latestRef.current.todayUtcTime;
     if (!tSec || !chart) {
       setTodayXCoord(null);
       return;
@@ -235,44 +208,25 @@ export function usePortfolioChart({
 
   const onChartCreated = useCallback(
     (chart: IChartApi) => {
-      areaSeriesRef.current = chart.addSeries(AreaSeries, {
-        lineWidth: 2,
-        lastValueVisible: false,
-        priceLineVisible: false,
-      });
-      costSeriesRef.current = chart.addSeries(LineSeries, {
-        color: '#71717a',
-        lineStyle: LineStyle.Dashed,
-        lineWidth: 1,
-        lastValueVisible: false,
-        priceLineVisible: false,
-        title: '',
-      });
-      medianSeriesRef.current = chart.addSeries(LineSeries, {
-        color: '#38bdf8',
-        lineWidth: 2,
-        priceLineColor: '#38bdf8',
-        priceLineStyle: LineStyle.Dashed,
-      });
-      p90SeriesRef.current = chart.addSeries(LineSeries, {
-        color: '#38bdf8',
-        lineStyle: LineStyle.Dotted,
-        lineWidth: 1,
-        lastValueVisible: false,
-        priceLineVisible: false,
-        title: '',
-      });
-      p10SeriesRef.current = chart.addSeries(LineSeries, {
-        color: '#38bdf8',
-        lineStyle: LineStyle.Dotted,
-        lineWidth: 1,
-        lastValueVisible: false,
-        priceLineVisible: false,
-        title: '',
-      });
-      contributorSeriesRef.current = [];
-      targetPriceLineRef.current = null;
-      lastFittedChartRef.current = null;
+      const hidden = { lastValueVisible: false, priceLineVisible: false, title: '' };
+      const band = { color: '#38bdf8', lineStyle: LineStyle.Dotted, lineWidth: 1, ...hidden } as const;
+      seriesRef.current = {
+        area: chart.addSeries(AreaSeries, { lineWidth: 2, ...hidden }),
+        cost: chart.addSeries(LineSeries, {
+          color: '#71717a',
+          lineStyle: LineStyle.Dashed,
+          lineWidth: 1,
+          ...hidden,
+        }),
+        median: chart.addSeries(LineSeries, {
+          color: '#38bdf8',
+          lineWidth: 2,
+          priceLineColor: '#38bdf8',
+          priceLineStyle: LineStyle.Dashed,
+        }),
+        p90: chart.addSeries(LineSeries, band),
+        p10: chart.addSeries(LineSeries, band),
+      };
 
       const handleTimeScaleChange = () => syncTodayCoord(chart);
       const handleCrosshairMove = (param: MouseEventParams<Time>) => {
@@ -280,9 +234,7 @@ export function usePortfolioChart({
           setHoveredPoint(null);
           return;
         }
-        setHoveredPoint(
-          findNearestChartPoint(processedDataRef.current, pointByTimeRef.current, param.time)
-        );
+        setHoveredPoint(findNearestChartPoint(latestRef.current.processedData, param.time));
       };
 
       chart.timeScale().subscribeVisibleTimeRangeChange(handleTimeScaleChange);
@@ -293,11 +245,7 @@ export function usePortfolioChart({
         chart.timeScale().unsubscribeVisibleTimeRangeChange(handleTimeScaleChange);
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleTimeScaleChange);
         chart.unsubscribeCrosshairMove(handleCrosshairMove);
-        areaSeriesRef.current = null;
-        costSeriesRef.current = null;
-        medianSeriesRef.current = null;
-        p90SeriesRef.current = null;
-        p10SeriesRef.current = null;
+        seriesRef.current = null;
         contributorSeriesRef.current = [];
         targetPriceLineRef.current = null;
         lastFittedChartRef.current = null;
@@ -317,23 +265,9 @@ export function usePortfolioChart({
 
   useEffect(() => {
     const chart = chartRef.current;
-    const areaSeries = areaSeriesRef.current;
-    const costSeries = costSeriesRef.current;
-    const medianSeries = medianSeriesRef.current;
-    const p90Series = p90SeriesRef.current;
-    const p10Series = p10SeriesRef.current;
-    if (
-      !chart ||
-      !areaSeries ||
-      !costSeries ||
-      !medianSeries ||
-      !p90Series ||
-      !p10Series ||
-      processedData.length === 0 ||
-      isCollapsed
-    ) {
-      return;
-    }
+    const series = seriesRef.current;
+    if (!chart || !series || processedData.length === 0 || isCollapsed) return;
+    const { area: areaSeries, cost: costSeries, median: medianSeries, p90: p90Series, p10: p10Series } = series;
 
     const { pastData, futureData } = splitHistoryAndProjection(processedData, latestHistoricalPoint);
 
@@ -342,10 +276,6 @@ export function usePortfolioChart({
       topColor: showAttribution ? 'rgba(16, 185, 129, 0.25)' : 'rgba(52, 211, 153, 0.35)',
       bottomColor: 'rgba(52, 211, 153, 0.0)',
       title: showAttribution ? t('chart.totalProfitSeries') : '',
-      priceFormat: {
-        type: 'custom',
-        formatter: (val: number) => formatChartPrice(val, metricMode, showAttribution, baseCurrency),
-      },
     });
     areaSeries.setData(buildAreaSeriesData(pastData, metricMode, showAttribution));
 
@@ -408,31 +338,21 @@ export function usePortfolioChart({
 
   const activeHoveredPoint =
     hoveredPoint && processedData.includes(hoveredPoint) ? hoveredPoint : null;
-  const activeTodayXCoord =
-    todayUtcTime && !isCollapsed && processedData.length > 0 ? todayXCoord : null;
   const activeAttributionPoint =
     activeHoveredPoint && !activeHoveredPoint.isFuture
       ? activeHoveredPoint
       : latestHistoricalPoint;
 
-  const fitContent = () => {
-    chartRef.current?.timeScale().fitContent();
-  };
-
   return {
-    showAttribution,
-    setShowAttribution,
+    chartRef,
     chartContainerRef,
-    fitContent,
     hoveredPoint: activeHoveredPoint,
-    todayXCoord: activeTodayXCoord,
-    isCollapsed,
-    setIsCollapsed,
+    todayXCoord: todayUtcTime && processedData.length > 0 ? todayXCoord : null,
     isProjectionActive,
     latestHistoricalPoint,
     goalProb,
-    weightedTer,
-    diversifiedVol,
     activeAttributionPoint,
   };
 }
+
+export type PortfolioChartState = ReturnType<typeof usePortfolioChart>;

@@ -10,7 +10,7 @@ export interface MonthlyCategoryBreakdown {
   sharePct: number;
 }
 
-export interface MonthlyPositionBreakdown {
+interface MonthlyPositionBreakdown {
   key: string;
   symbol: string;
   name: string;
@@ -26,7 +26,7 @@ export interface MonthlyPositionBreakdown {
   sharePct: number;
 }
 
-export type ReportMonthStatus = 'RECORDED' | 'BEFORE_PORTFOLIO' | 'FUTURE';
+type ReportMonthStatus = 'RECORDED' | 'BEFORE_PORTFOLIO' | 'FUTURE';
 
 export interface MonthlyReportRecord {
   monthIndex: number;

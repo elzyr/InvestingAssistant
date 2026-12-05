@@ -43,14 +43,6 @@ describe('PortfolioChartControls', () => {
     expect(props.onExpectedEtfReturnChange).toHaveBeenCalledWith(12)
   })
 
-  it('clears the target goal', async () => {
-    const props = renderControls({ targetGoal: 1_000_000 })
-
-    await userEvent.click(screen.getByTitle('Remove target'))
-
-    expect(props.onTargetGoalChange).toHaveBeenCalledWith(null)
-  })
-
   it('closes the advanced panel on Escape', async () => {
     renderControls()
 
@@ -59,5 +51,13 @@ describe('PortfolioChartControls', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
+  it('clears the target goal', async () => {
+    const props = renderControls({ targetGoal: 100000 })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove target' }))
+
+    expect(props.onTargetGoalChange).toHaveBeenCalledWith(null)
   })
 })

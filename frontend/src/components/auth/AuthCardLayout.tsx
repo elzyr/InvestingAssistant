@@ -1,8 +1,10 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Globe } from 'lucide-react';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
+import { useAppDispatch, useAppSelector } from '../../store/store.ts';
+import { clearAuthError } from '../../store/slices/auth.slice.ts';
 
 interface AuthCardLayoutProps {
   title: string;
@@ -11,6 +13,7 @@ interface AuthCardLayoutProps {
   footerPrompt: string;
   footerLinkText: string;
   footerLinkTo: string;
+  redirectTo?: string;
   children: React.ReactNode;
 }
 
@@ -21,12 +24,25 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   footerPrompt,
   footerLinkText,
   footerLinkTo,
+  redirectTo = '/',
   children,
 }) => {
   const { t, i18n } = useTranslation();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate(redirectTo, { replace: true });
+    }
+    return () => {
+      dispatch(clearAuthError());
+    };
+  }, [isAuthenticated, navigate, redirectTo, dispatch]);
 
   return (
-    <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center p-4 antialiased">
+    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4 antialiased">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-zinc-100 text-zinc-950 font-bold text-xs mb-3">
@@ -36,10 +52,10 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
           <p className="text-xs text-zinc-400 mt-1">{subtitle}</p>
         </div>
 
-        <div className="bg-[#101115] border border-zinc-800 rounded-lg p-6 shadow-xl">
+        <div className="bg-panel border border-zinc-800 rounded-lg p-6 shadow-xl">
           <ErrorBanner
             error={error ? t(error, { defaultValue: error }) : null}
-            className="mb-4 p-2.5 rounded bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs"
+            className="mb-4 bg-rose-500/10 border-rose-500/20 text-rose-400"
           />
 
           {children}
