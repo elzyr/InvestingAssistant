@@ -13,6 +13,7 @@ export interface RegisterRequest {
   firstName: string;
   lastName: string;
   baseCurrency: Currency;
+  inviteCode: string;
 }
 
 export interface AuthResponse {
