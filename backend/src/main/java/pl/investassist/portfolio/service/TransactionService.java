@@ -34,9 +34,9 @@ import pl.investassist.portfolio.valuation.TransactionAmounts;
 @Service
 public class TransactionService {
 
-  private record HoldingScope(UUID instrumentId, boolean bond, String series) {}
+  record HoldingScope(UUID instrumentId, boolean bond, String series) {}
 
-  private record Financials(
+  record Financials(
       BigDecimal exchangeRate, BigDecimal baseAmount, BigDecimal exchangeRateToBase) {}
 
   private final TransactionRepository transactionRepository;
@@ -166,7 +166,7 @@ public class TransactionService {
     }
   }
 
-  private static Transaction copyRequestInto(
+  static Transaction copyRequestInto(
       Transaction target,
       Portfolio portfolio,
       CreateTransactionRequest request,
@@ -191,7 +191,7 @@ public class TransactionService {
     return target;
   }
 
-  private static void validateCommissionNotExceedingGross(CreateTransactionRequest request) {
+  static void validateCommissionNotExceedingGross(CreateTransactionRequest request) {
     if (request.transactionType() == TransactionType.SELL
         || request.transactionType() == TransactionType.DIVIDEND) {
       BigDecimal gross = request.price().multiply(request.quantity());
@@ -248,7 +248,7 @@ public class TransactionService {
         candidateScope.bond() ? candidateScope.series() : null);
   }
 
-  private static HoldingScope scope(InstrumentResponse instrument, Transaction transaction) {
+  static HoldingScope scope(InstrumentResponse instrument, Transaction transaction) {
     String series = BondFamily.normalizeSeries(transaction.getSeriesName());
     boolean bond = BondFamily.isBond(
         instrument.type(), instrument.symbol(), series, BondFamily.hasBondMetadata(transaction));
@@ -273,7 +273,7 @@ public class TransactionService {
     Position.replayValidated(simulated);
   }
 
-  private Financials resolveFinancials(
+  Financials resolveFinancials(
       InstrumentResponse instrument,
       Portfolio portfolio,
       CreateTransactionRequest request,

@@ -91,6 +91,8 @@
     "bondsYearlySplit": "Bond vintage breakdown",
     "equityLotsSplit": "Purchase lots",
     "createPortfolio": "Create new portfolio",
+    "exportPortfolio": "Export portfolio (JSON)",
+    "importPortfolio": "Import portfolio (JSON)",
     "positionCount": "{{count}} positions",
     "taxNettoTitle": "Net profit after capital gains tax (19%)",
     "taxBruttoTitle": "Gross profit (before tax)",
@@ -365,6 +367,10 @@
     "updateTransaction": "Failed to update transaction",
     "deleteTransaction": "Failed to delete transaction",
     "createPortfolio": "Failed to create portfolio",
+    "exportPortfolio": "Failed to export portfolio",
+    "importPortfolio": "Failed to import portfolio",
+    "importInvalidFile": "Invalid portfolio JSON file format",
+    "importFileTooLarge": "Import file exceeds the 1 MB size limit",
     "generalError": "An error occurred during processing"
   }
 }
