@@ -1,6 +1,6 @@
 import type { InstrumentResponse } from '../types/instrument.ts';
 
-export interface PartitionInstrumentsParams {
+interface PartitionInstrumentsParams {
   catalogInstruments?: InstrumentResponse[];
   ownedInstruments?: InstrumentResponse[];
   ownedInstrumentIds?: Set<string>;
@@ -8,7 +8,7 @@ export interface PartitionInstrumentsParams {
   query?: string;
 }
 
-export interface PartitionedInstruments {
+interface PartitionedInstruments {
   yourInstruments: InstrumentResponse[];
   allInstruments: InstrumentResponse[];
 }

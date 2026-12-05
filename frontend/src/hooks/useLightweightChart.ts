@@ -110,12 +110,18 @@ export function useLightweightChart({
 
     const observer =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
-    observer?.observe(container);
-    window.addEventListener('resize', handleResize);
+    if (observer) {
+      observer.observe(container);
+    } else {
+      window.addEventListener('resize', handleResize);
+    }
 
     return () => {
-      window.removeEventListener('resize', handleResize);
-      observer?.disconnect();
+      if (observer) {
+        observer.disconnect();
+      } else {
+        window.removeEventListener('resize', handleResize);
+      }
       if (typeof extraCleanup === 'function') {
         extraCleanup();
       }

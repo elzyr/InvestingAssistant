@@ -1,34 +1,9 @@
 import unittest
 from unittest.mock import patch, MagicMock
-
-class _InMemoryRedis:
-    def __init__(self):
-        self.store = {}
-
-    def get(self, key):
-        return self.store.get(key)
-
-    def set(self, key, value, ex=None):
-        self.store[key] = value
-
-    def delete(self, key):
-        self.store.pop(key, None)
+from tests.fakes import CacheTestCase
 
 
-class TestInstrumentSearch(unittest.TestCase):
-    def setUp(self):
-        from app.services.cache_service import cache_service
-        self._cache_service = cache_service
-        self._orig_redis = cache_service.redis_client
-        cache_service.redis_client = _InMemoryRedis()
-        with cache_service._mem_lock:
-            cache_service._memory_cache.clear()
-
-    def tearDown(self):
-        self._cache_service.redis_client = self._orig_redis
-        with self._cache_service._mem_lock:
-            self._cache_service._memory_cache.clear()
-
+class TestInstrumentSearch(CacheTestCase):
     def test_search_instruments_returns_stocks_and_etfs_with_mapped_types(self):
         from app.services.yahoo_service import YahooService
 
@@ -138,6 +113,7 @@ class TestInstrumentSearch(unittest.TestCase):
             self.assertEqual(len(results), 2)
             self.assertEqual(results[0]["currency"], "GBP")
             self.assertEqual(results[1]["currency"], "GBP")
+
 
 if __name__ == "__main__":
     unittest.main()

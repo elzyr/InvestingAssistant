@@ -1,11 +1,16 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
+import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
 import type { ReportViewMode } from '../types/reports.types.ts';
 import { formatAnnualReportSummary } from '../utils/valuationFormatters.ts';
-import { formatPercent, sanitizeNearZero } from '../utils/reportsFormatters.ts';
-import { useActivePortfolioData } from '../hooks/useActivePortfolioData.ts';
+import { formatPercent, sanitizeNearZero } from '../utils/format.ts';
+import { useActivePortfolio } from '../hooks/useActivePortfolio.ts';
+import { useDismissibleError } from '../hooks/useDismissibleError.ts';
+import { getApiErrorMessage } from '../api/baseApi.ts';
+import { useGetAnnualReportQuery } from '../api/portfolioApi.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
-import { MonthRibbon } from '../components/common/MonthRibbon.tsx';
+import { Button } from '../components/common/Button.tsx';
+import { MonthRibbon } from '../components/reports/MonthRibbon.tsx';
 import { PortfolioSelector } from '../components/common/PortfolioSelector.tsx';
 import { AnnualSummaryTable } from '../components/reports/AnnualSummaryTable.tsx';
 import { MonthDetailView } from '../components/reports/MonthDetailView.tsx';
@@ -19,64 +24,55 @@ import {
   Loader2,
 } from 'lucide-react';
 
+const VIEW_MODES = [
+  { mode: 'ANNUAL', icon: TableProperties, labelKey: 'reports.annualSummaryTab' },
+  { mode: 'MONTH_DETAIL', icon: PieChart, labelKey: 'reports.monthCardTab' },
+] as const;
+
 export const MonthlyReportsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const [fallbackCurrentYear] = useState(() => new Date().getFullYear());
-  const [yearSelection, setYearSelection] = useState<{
-    portfolioId: string | null;
-    year: number;
-  } | null>(null);
+  const [currentYear] = useState(() => new Date().getFullYear());
+  const [selection, setSelection] = useState<{ portfolioId: string; year: number } | null>(null);
   const [viewMode, setViewMode] = useState<ReportViewMode>('ANNUAL');
   const [userSelectedMonthIndex, setUserSelectedMonthIndex] = useState<number | null>(null);
 
-  const selectedYear = yearSelection ? yearSelection.year : fallbackCurrentYear;
-
   const {
+    portfolios,
     activePortfolio,
     activePortfolioId,
-    portfolios,
-    report,
     baseCurrency,
-    loading,
-    error,
-    dismissError,
     selectPortfolio,
-    refreshData,
-  } = useActivePortfolioData({
-    reportYear: selectedYear,
-    skipValuation: true,
-    skipTimeline: true,
-    skipTransactions: true,
-  });
+    refetchPortfolios,
+    portfoliosFetching,
+    portfolioError,
+  } = useActivePortfolio();
 
-  const activeSelectedYear =
-    yearSelection && yearSelection.portfolioId === activePortfolioId
-      ? yearSelection.year
-      : fallbackCurrentYear;
-
-  const availableYears = useMemo(
-    () => (report?.availableYears?.length ? report.availableYears : [activeSelectedYear]),
-    [report, activeSelectedYear]
+  const wantedYear = selection?.portfolioId === activePortfolioId ? selection.year : currentYear;
+  const reportQuery = useGetAnnualReportQuery(
+    activePortfolioId ? { portfolioId: activePortfolioId, year: wantedYear, taxMode: 'NETTO' } : skipToken
   );
-
-  const activeYear = availableYears.includes(activeSelectedYear)
-    ? activeSelectedYear
-    : Math.max(...availableYears);
-
-  useEffect(() => {
-    if (!activePortfolioId || activeYear === selectedYear) {
+  const report = reportQuery.currentData ?? null;
+  const loading = portfoliosFetching || reportQuery.isFetching;
+  const rawError = portfolioError ?? (reportQuery.isError ? reportQuery.error : undefined);
+  const [error, dismissError] = useDismissibleError(
+    rawError ? getApiErrorMessage(rawError, 'errors.generalError') : null,
+    rawError
+  );
+  const refreshData = () => {
+    if (!activePortfolioId) {
+      void refetchPortfolios();
       return;
     }
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (!cancelled) {
-        setYearSelection({ portfolioId: activePortfolioId, year: activeYear });
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activePortfolioId, activeYear, selectedYear]);
+    if (!reportQuery.isUninitialized) void reportQuery.refetch();
+  };
+
+  const availableYears = report?.availableYears?.length ? report.availableYears : [wantedYear];
+  const activeYear = availableYears.includes(wantedYear) ? wantedYear : Math.max(...availableYears);
+
+  // Sync the clamped year into the query input (settles after one extra render)
+  if (activePortfolioId && activeYear !== wantedYear) {
+    setSelection({ portfolioId: activePortfolioId, year: activeYear });
+  }
 
   const summary = useMemo(
     () => formatAnnualReportSummary(report, t, i18n.language),
@@ -86,12 +82,8 @@ export const MonthlyReportsPage: React.FC = () => {
   const defaultMonthIndex = summary.records.filter((r) => r.status === 'RECORDED').at(-1)?.monthIndex ?? 0;
   const selectedMonthIndex = userSelectedMonthIndex ?? defaultMonthIndex;
 
-  const selectedRecord = useMemo(() => {
-    return (
-      summary.records.find((r) => r.monthIndex === selectedMonthIndex) ||
-      summary.records[0]
-    );
-  }, [summary, selectedMonthIndex]);
+  const selectedRecord =
+    summary.records.find((r) => r.monthIndex === selectedMonthIndex) || summary.records[0];
 
   const handleSelectMonth = (monthIndex: number) => {
     setUserSelectedMonthIndex(monthIndex);
@@ -135,10 +127,9 @@ export const MonthlyReportsPage: React.FC = () => {
             <select
               value={activeYear}
               onChange={(e) => {
-                setYearSelection({
-                  portfolioId: activePortfolioId,
-                  year: Number(e.target.value),
-                });
+                if (activePortfolioId) {
+                  setSelection({ portfolioId: activePortfolioId, year: Number(e.target.value) });
+                }
                 setUserSelectedMonthIndex(null);
               }}
               aria-label={t('reports.selectYearAria')}
@@ -154,28 +145,20 @@ export const MonthlyReportsPage: React.FC = () => {
           </div>
 
                     <div className="inline-flex rounded-lg bg-zinc-900/90 p-1 border border-zinc-800 text-xs font-medium">
-            <button
-              onClick={() => setViewMode('ANNUAL')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
-                viewMode === 'ANNUAL'
-                  ? 'bg-zinc-800 text-emerald-400 shadow-sm font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <TableProperties className="w-3.5 h-3.5" />
-              <span>{t('reports.annualSummaryTab')}</span>
-            </button>
-            <button
-              onClick={() => setViewMode('MONTH_DETAIL')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
-                viewMode === 'MONTH_DETAIL'
-                  ? 'bg-zinc-800 text-emerald-400 shadow-sm font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <PieChart className="w-3.5 h-3.5" />
-              <span>{t('reports.monthCardTab')}</span>
-            </button>
+            {VIEW_MODES.map(({ mode, icon: Icon, labelKey }) => (
+              <button
+                key={mode}
+                onClick={() => setViewMode(mode)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
+                  viewMode === mode
+                    ? 'bg-zinc-800 text-emerald-400 shadow-sm font-semibold'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t(labelKey)}</span>
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -191,13 +174,13 @@ export const MonthlyReportsPage: React.FC = () => {
         <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center gap-3">
           <CalendarDays className="w-8 h-8 text-zinc-500" />
           <p className="text-sm font-medium text-zinc-300">{t('reports.noReportData')}</p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={refreshData}
-            className="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-zinc-200 transition cursor-pointer"
+            className="rounded-lg bg-zinc-800 hover:bg-zinc-700 border-zinc-700 font-semibold text-zinc-200"
           >
             {t('reports.retry')}
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -245,14 +228,13 @@ export const MonthlyReportsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setViewMode('ANNUAL')}
-                    className="text-xs text-zinc-400 hover:text-zinc-200 bg-zinc-800/60 hover:bg-zinc-800 px-3 py-1.5 rounded-lg border border-zinc-700/60 transition"
-                  >
-                    {t('reports.backToAnnual')}
-                  </button>
-                </div>
+                <Button
+                  variant="secondary"
+                  onClick={() => setViewMode('ANNUAL')}
+                  className="self-start sm:self-center text-zinc-400 hover:text-zinc-200 bg-zinc-800/60 px-3 rounded-lg border-zinc-700/60 font-normal"
+                >
+                  {t('reports.backToAnnual')}
+                </Button>
               </div>
 
                             <MonthDetailView record={selectedRecord} />

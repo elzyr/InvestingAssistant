@@ -1,45 +1,46 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { AuthResponse, LoginRequest, RegisterRequest, UserProfileResponse } from '../../types/auth.ts';
-import { authService } from '../../services/auth.service.ts';
 import { baseApi } from '../../api/baseApi.ts';
-import {
+import apiClient, {
   extractApiErrorMessage,
   getAuthEpoch,
   refreshAuthResponse,
   setAccessToken,
 } from '../../api/client.ts';
 
-function toAuthPayload(authData: AuthResponse): { accessToken: string; user: UserProfileResponse } {
+function applyAuthToken(authData: AuthResponse): UserProfileResponse {
   setAccessToken(authData.accessToken);
-  return { accessToken: authData.accessToken, user: authData.user };
+  return authData.user;
 }
 
 export const loginThunk = createAsyncThunk<
-  { accessToken: string; user: UserProfileResponse },
+  UserProfileResponse,
   LoginRequest,
   { rejectValue: string }
 >('auth/login', async (credentials, { rejectWithValue }) => {
   try {
-    return toAuthPayload(await authService.login(credentials));
+    const { data } = await apiClient.post<AuthResponse>('/api/auth/login', credentials);
+    return applyAuthToken(data);
   } catch (error) {
-    return rejectWithValue(extractApiErrorMessage(error, 'auth.errors.defaultLoginError', true));
+    return rejectWithValue(extractApiErrorMessage(error, 'auth.errors.defaultLoginError'));
   }
 });
 
 export const registerThunk = createAsyncThunk<
-  { accessToken: string; user: UserProfileResponse },
+  UserProfileResponse,
   RegisterRequest,
   { rejectValue: string }
 >('auth/register', async (credentials, { rejectWithValue }) => {
   try {
-    return toAuthPayload(await authService.register(credentials));
+    const { data } = await apiClient.post<AuthResponse>('/api/auth/register', credentials);
+    return applyAuthToken(data);
   } catch (error) {
-    return rejectWithValue(extractApiErrorMessage(error, 'auth.errors.defaultRegisterError', true));
+    return rejectWithValue(extractApiErrorMessage(error, 'auth.errors.defaultRegisterError'));
   }
 });
 
 export const checkAuthThunk = createAsyncThunk<
-  { accessToken: string; user: UserProfileResponse },
+  UserProfileResponse,
   void,
   { rejectValue: null }
 >('auth/checkAuth', async (_, { rejectWithValue }) => {
@@ -49,7 +50,7 @@ export const checkAuthThunk = createAsyncThunk<
     if (getAuthEpoch() !== startEpoch) {
       return rejectWithValue(null);
     }
-    return toAuthPayload(authData);
+    return applyAuthToken(authData);
   } catch {
     setAccessToken(null, startEpoch);
     return rejectWithValue(null);
@@ -59,9 +60,8 @@ export const checkAuthThunk = createAsyncThunk<
 export const logoutThunk = createAsyncThunk<void, void>('auth/logout', async (_, { dispatch }) => {
   setAccessToken(null);
   try {
-    await authService.logout();
+    await apiClient.post('/api/auth/logout');
   } finally {
-    setAccessToken(null);
     dispatch(baseApi.util.resetApiState());
   }
 });

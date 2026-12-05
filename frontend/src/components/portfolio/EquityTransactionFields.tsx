@@ -1,39 +1,22 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
-import { NumberField } from './BondTransactionFields.tsx';
+import { NumberField } from './NumberField.tsx';
 import { SUPPORTED_CURRENCIES, type Currency } from '../../types/auth.ts';
+import type { TransactionFormField, TransactionFormState } from './transactionFormReducer.ts';
+import { FieldLabel, Select } from '../common/FormFields.tsx';
 
 interface EquityTransactionFieldsProps {
-  quantity: string;
-  onQuantityChange: (val: string) => void;
-  price: string;
-  onPriceChange: (val: string) => void;
-  commission: string;
-  onCommissionChange: (val: string) => void;
-  fxFeePct: string;
-  onFxFeePctChange: (val: string) => void;
-  currency: Currency;
-  onCurrencyChange: (val: Currency) => void;
-  showFxFeeHint: boolean;
-  loadingPrice: boolean;
+  state: TransactionFormState;
+  setField: <K extends TransactionFormField>(field: K, value: TransactionFormState[K]) => void;
 }
 
 export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = ({
-  quantity,
-  onQuantityChange,
-  price,
-  onPriceChange,
-  commission,
-  onCommissionChange,
-  fxFeePct,
-  onFxFeePctChange,
-  currency,
-  onCurrencyChange,
-  showFxFeeHint,
-  loadingPrice,
+  state,
+  setField,
 }) => {
   const { t } = useTranslation();
+  const { quantity, price, commission, fxFeePct, currency, defaultCurrency, loadingPrice } = state;
 
   return (
     <>
@@ -41,7 +24,7 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
         <NumberField
           label={t('transactionModal.quantity')}
           value={quantity}
-          onChange={onQuantityChange}
+          onChange={(v) => setField('quantity', v)}
           step="any"
           min="0.0001"
           placeholder="10"
@@ -54,7 +37,7 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
             </span>
           }
           value={price}
-          onChange={onPriceChange}
+          onChange={(v) => setField('price', v)}
           step="any"
           min="0.0001"
           placeholder="120.50"
@@ -65,38 +48,39 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
         <NumberField
           label={`${t('transactionModal.commission')} (${currency})`}
           value={commission}
-          onChange={onCommissionChange}
+          onChange={(v) => setField('commission', v)}
           step="any"
           min="0"
           placeholder="0"
           required={false}
         />
         <div>
-          <label className="block text-xs text-zinc-400 mb-1.5">{t('transactionModal.currency')}</label>
-          <select
+          <FieldLabel>{t('transactionModal.currency')}</FieldLabel>
+          <Select
             value={currency}
-            onChange={(e) => onCurrencyChange(e.target.value as Currency)}
-            className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-2 text-xs text-zinc-100 font-mono focus:outline-none focus:border-zinc-600"
+            onChange={(e) => setField('currency', e.target.value as Currency)}
+            variant="compact"
+            className="font-mono"
           >
             {SUPPORTED_CURRENCIES.map((cur) => (
               <option key={cur} value={cur}>
                 {cur}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
       <NumberField
         label={t('transactionModal.fxFeePct')}
         value={fxFeePct}
-        onChange={onFxFeePctChange}
+        onChange={(v) => setField('fxFeePct', v)}
         step="0.01"
         min="0"
         max="100"
         placeholder="0.50"
         required={false}
-        hint={showFxFeeHint ? t('transactionModal.fxFeeHint') : undefined}
+        hint={currency !== defaultCurrency ? t('transactionModal.fxFeeHint') : undefined}
       />
     </>
   );

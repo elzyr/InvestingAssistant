@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isCancel } from 'axios';
-import { marketService } from '../../services/market.service.ts';
+import { useLazyGetPriceQuery } from '../../api/marketApi.ts';
 import { standardizeDate } from '../../utils/domain/dates.ts';
-import { isBondInstrument, isBondItem } from '../../utils/domain/assets.ts';
+import { isBondInstrument, isBondItem, isTradeableInstrument } from '../../utils/domain/assets.ts';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { getApiErrorMessage } from '../../api/baseApi.ts';
 import {
   instrumentIdsOf,
   useCreateTransactionMutation,
   useDeleteTransactionMutation,
+  useGetBondFamiliesQuery,
   useGetInstrumentsByIdsQuery,
   useGetTransactionsQuery,
   useUpdateTransactionMutation,
 } from '../../api/portfolioApi.ts';
 import type { Currency } from '../../types/auth.ts';
-import type { InstrumentResponse } from '../../types/instrument.ts';
+import type { BondFamilyResponse, InstrumentResponse } from '../../types/instrument.ts';
 import type { TransactionResponse } from '../../types/portfolio.ts';
 import {
   createInitialTransactionFormState,
@@ -26,6 +26,29 @@ import {
 } from './transactionFormReducer.ts';
 
 const EMPTY_TRANSACTIONS: TransactionResponse[] = [];
+const EMPTY_FAMILIES: BondFamilyResponse[] = [];
+
+function buildExecutedAt(
+  transactionDate: string,
+  transaction?: TransactionResponse | null
+): string | undefined {
+  if (!transactionDate) return undefined;
+  const selectedDate = standardizeDate(transactionDate);
+  if (
+    transaction?.executedAt?.includes('T') &&
+    standardizeDate(transaction.executedAt) === selectedDate
+  ) {
+    return transaction.executedAt;
+  }
+  if (selectedDate === getTodayLocalDateStr()) {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    return `${selectedDate}T${hh}:${mm}:${ss}`;
+  }
+  return `${selectedDate}T12:00:00`;
+}
 
 interface UseTransactionFormParams {
   onClose: () => void;
@@ -43,10 +66,11 @@ export function useTransactionForm({
   instrument,
 }: UseTransactionFormParams) {
   const { t } = useTranslation();
-  const [createTransaction] = useCreateTransactionMutation();
-  const [updateTransaction] = useUpdateTransactionMutation();
-  const [deleteTransaction] = useDeleteTransactionMutation();
+  const [createTransaction, { isLoading: creating }] = useCreateTransactionMutation();
+  const [updateTransaction, { isLoading: updating }] = useUpdateTransactionMutation();
+  const [deleteTransaction, { isLoading: isDeleting }] = useDeleteTransactionMutation();
   const reduxTransactions = useGetTransactionsQuery(portfolioId).data ?? EMPTY_TRANSACTIONS;
+  const bondFamilies = useGetBondFamiliesQuery().data ?? EMPTY_FAMILIES;
   const instrumentIds = useMemo(() => instrumentIdsOf(reduxTransactions), [reduxTransactions]);
   const reduxInstruments = useGetInstrumentsByIdsQuery(
     instrumentIds.length > 0 ? instrumentIds : skipToken
@@ -63,10 +87,7 @@ export function useTransactionForm({
   }, [reduxTransactions]);
 
   const cachedInstruments = useMemo(
-    () =>
-      (reduxInstruments ?? []).filter(
-        (i) => i.type === 'ETF' || i.type === 'BOND' || i.type === 'STOCK'
-      ),
+    () => (reduxInstruments ?? []).filter(isTradeableInstrument),
     [reduxInstruments]
   );
 
@@ -75,6 +96,7 @@ export function useTransactionForm({
       transaction,
       instrument,
       cachedInstruments,
+      bondFamilies,
       defaultCurrency,
     })
   );
@@ -86,45 +108,54 @@ export function useTransactionForm({
     []
   );
 
-  const priceAbortRef = useRef<AbortController | null>(null);
+  const setError = useCallback(
+    (msg: string | null) => setField('error', msg),
+    [setField]
+  );
 
-  const loadLivePrice = useCallback((symbol: string) => {
-    priceAbortRef.current?.abort();
-    const controller = new AbortController();
-    priceAbortRef.current = controller;
-    marketService
-      .getPrice(symbol, controller.signal)
-      .then((quote) => {
-        if (!controller.signal.aborted && quote?.price) {
-          dispatch({ type: 'PRICE_LOADED', price: quote.price });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!isCancel(err)) {
-          console.warn(`Failed to fetch price for ${symbol}:`, err);
-        }
-      })
-      .finally(() => {
-        if (priceAbortRef.current === controller) {
-          priceAbortRef.current = null;
-          dispatch({ type: 'PRICE_LOAD_FINISHED' });
-        }
-      });
-  }, []);
+  const [fetchPrice] = useLazyGetPriceQuery();
+  const priceRequestRef = useRef<{ abort: () => void } | null>(null);
+
+  const loadLivePrice = useCallback(
+    (symbol: string) => {
+      priceRequestRef.current?.abort();
+      const request = fetchPrice(symbol);
+      priceRequestRef.current = request;
+      request
+        .unwrap()
+        .then((quote) => {
+          if (priceRequestRef.current === request && quote?.price) {
+            dispatch({ type: 'PRICE_LOADED', price: quote.price });
+          }
+        })
+        .catch((err: unknown) => {
+          if ((err as { name?: string })?.name !== 'AbortError') {
+            console.warn(`Failed to fetch price for ${symbol}:`, err);
+          }
+        })
+        .finally(() => {
+          if (priceRequestRef.current === request) {
+            priceRequestRef.current = null;
+            dispatch({ type: 'PRICE_LOAD_FINISHED' });
+          }
+        });
+    },
+    [fetchPrice]
+  );
 
   useEffect(() => {
     if (!transaction && instrument && !isBondInstrument(instrument)) {
       loadLivePrice(instrument.symbol);
     }
     return () => {
-      priceAbortRef.current?.abort();
+      priceRequestRef.current?.abort();
     };
   }, [transaction, instrument, loadLivePrice]);
 
   const handleInstrumentSelect = useCallback(
     (inst: InstrumentResponse) => {
-      priceAbortRef.current?.abort();
-      priceAbortRef.current = null;
+      priceRequestRef.current?.abort();
+      priceRequestRef.current = null;
       dispatch({ type: 'SELECT_INSTRUMENT', instrument: inst });
       if (!isBondInstrument(inst)) {
         loadLivePrice(inst.symbol);
@@ -136,9 +167,9 @@ export function useTransactionForm({
   const isEdit = Boolean(transaction);
   const handleSeriesNameChange = useCallback(
     (val: string) => {
-      dispatch({ type: 'SET_SERIES_NAME', value: val, preserveDate: isEdit });
+      dispatch({ type: 'SET_SERIES_NAME', value: val, families: bondFamilies, preserveDate: isEdit });
     },
-    [isEdit]
+    [isEdit, bondFamilies]
   );
 
   const effectiveInstrumentId =
@@ -152,64 +183,48 @@ export function useTransactionForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!effectiveInstrumentId) {
-      setField('error', t('transactionModal.errorSelectInstrument'));
+      setError(t('transactionModal.errorSelectInstrument'));
       return;
     }
     const q = parseFloat(state.quantity);
-    const p = isBond && state.transactionType === 'BUY' ? 100.0 : parseFloat(state.price);
+    const isBondBuy = isBond && state.transactionType === 'BUY';
+    const p = isBondBuy ? 100.0 : parseFloat(state.price);
     const c = parseFloat(state.commission) || 0;
     const rawFee = state.fxFeePct.trim();
     const parsedFee = rawFee === '' ? undefined : parseFloat(rawFee);
 
     if (isNaN(q) || q <= 0) {
-      setField('error', t('transactionModal.errorQuantityPositive'));
+      setError(t('transactionModal.errorQuantityPositive'));
       return;
     }
     if (isNaN(p) || p <= 0) {
-      setField('error', t('transactionModal.errorPricePositive'));
+      setError(t('transactionModal.errorPricePositive'));
       return;
     }
     if (!isBond && parsedFee !== undefined && (isNaN(parsedFee) || parsedFee < 0 || parsedFee > 100)) {
-      setField('error', t('transactionModal.errorCreateFailed'));
+      setError(t('errors.saveTransaction'));
       return;
     }
-    if (isBond && state.transactionType === 'BUY') {
-      const parsedRate = parseFloat(state.bondRate);
+
+    let parsedRate: number | undefined;
+    let parsedMargin: number | undefined;
+    if (isBondBuy) {
+      parsedRate = parseFloat(state.bondRate);
       if (isNaN(parsedRate) || parsedRate < 0) {
-        setField('error', t('transactionModal.errorBondRatePositive'));
+        setError(t('transactionModal.errorBondRatePositive'));
         return;
       }
       if (state.interestType === 'INFLATION') {
-        const parsedMargin = parseFloat(state.bondMargin);
+        parsedMargin = parseFloat(state.bondMargin);
         if (isNaN(parsedMargin) || parsedMargin < 0) {
-          setField('error', t('transactionModal.errorBondMarginPositive'));
+          setError(t('transactionModal.errorBondMarginPositive'));
           return;
         }
       }
     }
 
-    setField('submitting', true);
-    setField('error', null);
+    setError(null);
 
-    const todayStr = getTodayLocalDateStr();
-    const selectedDate = state.transactionDate ? standardizeDate(state.transactionDate) : '';
-    const executedAt = selectedDate
-      ? isEdit &&
-        transaction?.executedAt &&
-        transaction.executedAt.includes('T') &&
-        standardizeDate(transaction.executedAt) === selectedDate
-        ? transaction.executedAt
-        : selectedDate === todayStr
-        ? (() => {
-            const now = new Date();
-            const hh = String(now.getHours()).padStart(2, '0');
-            const mm = String(now.getMinutes()).padStart(2, '0');
-            const ss = String(now.getSeconds()).padStart(2, '0');
-            return `${selectedDate}T${hh}:${mm}:${ss}`;
-          })()
-        : `${selectedDate}T12:00:00`
-      : undefined;
-    const isBondBuy = isBond && state.transactionType === 'BUY';
     const requestPayload = {
       instrumentId: effectiveInstrumentId,
       transactionType: state.transactionType,
@@ -217,19 +232,16 @@ export function useTransactionForm({
       price: p,
       commission: c,
       currency: isBond ? 'PLN' : state.currency,
-      executedAt,
+      executedAt: buildExecutedAt(state.transactionDate, transaction),
       fxFeePct: !isBond ? parsedFee : undefined,
       seriesName: isBond && state.seriesName.trim() ? state.seriesName.trim() : undefined,
-      bondRate: isBondBuy && state.bondRate ? parseFloat(state.bondRate) : undefined,
-      bondMargin:
-        isBondBuy && state.interestType === 'INFLATION' && state.bondMargin
-          ? parseFloat(state.bondMargin)
-          : undefined,
+      bondRate: parsedRate,
+      bondMargin: parsedMargin,
       termMonths: isBondBuy ? parseInt(state.termMonths || '36', 10) : undefined,
     };
 
     try {
-      if (isEdit && transaction) {
+      if (transaction) {
         await updateTransaction({
           portfolioId,
           transactionId: transaction.id,
@@ -240,42 +252,38 @@ export function useTransactionForm({
       }
       onClose();
     } catch (err: unknown) {
-      setField(
-        'error',
+      setError(
         getApiErrorMessage(
           err,
-          isEdit ? t('transactionModal.errorUpdateFailed') : t('transactionModal.errorCreateFailed')
+          isEdit ? t('errors.updateTransaction') : t('errors.saveTransaction')
         )
       );
-    } finally {
-      setField('submitting', false);
     }
   };
 
   const handleDelete = async () => {
-    if (!transaction) {
-      return;
-    }
-    setField('deleting', true);
-    setField('error', null);
+    if (!transaction) return;
+    setError(null);
     try {
       await deleteTransaction({ portfolioId, transactionId: transaction.id }).unwrap();
       onClose();
     } catch (err: unknown) {
-      setField('error', getApiErrorMessage(err, t('transactionModal.errorDeleteFailed')));
-    } finally {
-      setField('deleting', false);
+      setError(getApiErrorMessage(err, t('errors.deleteTransaction')));
     }
   };
 
   return {
     state,
     setField,
+    setError,
     isEdit,
     isBond,
+    isSubmitting: creating || updating,
+    isDeleting,
     effectiveInstrumentId,
     selectedInstrument,
     cachedInstruments,
+    bondFamilies,
     ownedInstrumentIds,
     ownedSymbols,
     handleInstrumentSelect,

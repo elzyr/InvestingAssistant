@@ -1,0 +1,28 @@
+import type { ComponentProps } from 'react';
+import { twMerge } from 'tailwind-merge';
+
+const VARIANTS = {
+  primary:
+    'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-semibold disabled:cursor-not-allowed',
+  secondary:
+    'px-3.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300',
+  danger:
+    'px-3.5 py-1.5 rounded border text-xs font-semibold bg-rose-950/40 hover:bg-rose-900/60 border-rose-800/60 text-rose-300',
+  success:
+    'px-3.5 py-1.5 rounded border text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white',
+  light:
+    'py-2 px-4 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-sm font-semibold',
+  icon: 'p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white',
+} as const;
+
+interface ButtonProps extends ComponentProps<'button'> {
+  variant: keyof typeof VARIANTS;
+}
+
+export const Button = ({ variant, className, type = 'button', ...props }: ButtonProps) => (
+  <button
+    type={type}
+    className={twMerge(VARIANTS[variant], 'transition cursor-pointer disabled:opacity-50', className)}
+    {...props}
+  />
+);

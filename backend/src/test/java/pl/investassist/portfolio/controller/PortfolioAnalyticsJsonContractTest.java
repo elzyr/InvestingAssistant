@@ -34,14 +34,14 @@ import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.ProfitContributorDto;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.TimelinePointDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse;
-import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.EquityWeightDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.FxDecompositionDto;
-import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ProjectionSeedDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationPositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationSubPositionDto;
 import pl.investassist.portfolio.dto.response.PortfolioValuationResponse.ValuationSummaryDto;
+import pl.investassist.portfolio.dto.response.SubPositionsType;
 import pl.investassist.portfolio.entity.Portfolio;
 import pl.investassist.portfolio.service.PortfolioAnalyticsService;
+import pl.investassist.portfolio.service.PortfolioProjectionService;
 import pl.investassist.portfolio.service.PortfolioService;
 import pl.investassist.portfolio.valuation.TaxMode;
 import pl.investassist.portfolio.valuation.Timeframe;
@@ -61,6 +61,9 @@ class PortfolioAnalyticsJsonContractTest {
 
   @MockitoBean
   private PortfolioAnalyticsService portfolioAnalyticsService;
+
+  @MockitoBean
+  private PortfolioProjectionService portfolioProjectionService;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -96,7 +99,6 @@ class PortfolioAnalyticsJsonContractTest {
         new BigDecimal("9.15"),
         new BigDecimal("12.92"),
         new BigDecimal("550.0000"),
-        new BigDecimal("500.0000"),
         null,
         null,
         new FxDecompositionDto("EUR", "PLN", new BigDecimal("10.00"), new BigDecimal("1.18")));
@@ -111,18 +113,13 @@ class PortfolioAnalyticsJsonContractTest {
         "EUR",
         new BigDecimal("2.000000"),
         new BigDecimal("550.0000"),
-        new BigDecimal("500.0000"),
         new BigDecimal("4730.00"),
         new BigDecimal("4250.00"),
         new BigDecimal("388.80"),
-        new BigDecimal("480.00"),
         new BigDecimal("9.15"),
-        new BigDecimal("86.00"),
         new BigDecimal("1.85"),
         new BigDecimal("100.00"),
         new BigDecimal("12.92"),
-        BigDecimal.ZERO,
-        BigDecimal.ZERO,
         null,
         null,
         null,
@@ -131,43 +128,27 @@ class PortfolioAnalyticsJsonContractTest {
         false,
         false,
         false,
-        "PURCHASES",
+        SubPositionsType.PURCHASES,
         new FxDecompositionDto("EUR", "PLN", new BigDecimal("10.00"), new BigDecimal("1.18")),
         List.of(sub));
 
     ValuationSummaryDto summary = new ValuationSummaryDto(
         new BigDecimal("4638.80"),
-        new BigDecimal("4730.00"),
         new BigDecimal("4250.00"),
         new BigDecimal("388.80"),
         new BigDecimal("9.15"),
         new BigDecimal("480.00"),
-        BigDecimal.ZERO,
         new BigDecimal("91.20"),
-        BigDecimal.ZERO,
         new BigDecimal("86.00"),
         new BigDecimal("1.85"),
         new BigDecimal("12.92"),
         new BigDecimal("200.00"),
         new BigDecimal("4.50"),
         new BigDecimal("9.60"),
-        new BigDecimal("3.00"),
         1);
 
-    ProjectionSeedDto seed = new ProjectionSeedDto(
-        new BigDecimal("4730.00"),
-        new BigDecimal("4730.00"),
-        BigDecimal.ZERO,
-        new BigDecimal("4250.00"),
-        new BigDecimal("6.00"),
-        new BigDecimal("6.00"),
-        null,
-        new BigDecimal("3.00"),
-        new BigDecimal("0.19"),
-        List.of(new EquityWeightDto("SXR8.DE", "iShares Core S&P 500", "SP500", "EUR", new BigDecimal("4730.00"), new BigDecimal("100.00"))));
-
     PortfolioValuationResponse resp = new PortfolioValuationResponse(
-        portfolioId, "PLN", TaxMode.NETTO, summary, List.of(pos), seed);
+        portfolioId, "PLN", TaxMode.NETTO, summary, List.of(pos));
 
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     when(portfolioAnalyticsService.getValuation(portfolio, TaxMode.NETTO)).thenReturn(resp);
@@ -178,15 +159,18 @@ class PortfolioAnalyticsJsonContractTest {
         .andExpect(jsonPath("$.summary.grossProfit").value(480.00))
         .andExpect(jsonPath("$.positions[0].isPriceUnavailable").exists())
         .andExpect(jsonPath("$.positions[0].isCpiUnavailable").exists())
-        .andExpect(jsonPath("$.projectionSeed.belkaTaxRate").value(0.19))
         .andReturn();
 
     JsonNode root = objectMapper.readTree(mvcResult.getResponse().getContentAsString());
+    assertThat(root.has("degraded")).isFalse();
     assertThat(root.get("summary").has("openProfit")).isFalse();
     assertThat(root.get("summary").has("isXirrFallback")).isFalse();
     assertThat(root.get("summary").has("targetRealReturnPct")).isFalse();
-    assertThat(root.get("projectionSeed").has("weightedEquityYieldPct")).isFalse();
+    assertThat(root.has("projectionSeed")).isFalse();
     assertThat(root.get("summary").has("grossProfit")).isTrue();
+    assertThat(root.get("summary").has("grossTotalValue")).isFalse();
+    assertThat(root.get("positions").get(0).has("averageBuyPriceNative")).isFalse();
+    assertThat(root.get("positions").get(0).has("dividendsBase")).isFalse();
     assertThat(root.get("summary").has("cpiBaselinePct")).isFalse();
     assertThat(root.get("summary").has("inflationGapPct")).isFalse();
   }
@@ -207,18 +191,12 @@ class PortfolioAnalyticsJsonContractTest {
         "PLN",
         Timeframe.YTD,
         TaxMode.NETTO,
-        new BigDecimal("100.00"),
-        new BigDecimal("11.11"),
-        new BigDecimal("11.11"),
         List.of(new TimelinePointDto(
             LocalDate.of(2026, 6, 15),
             new BigDecimal("1000.00"),
             new BigDecimal("900.00"),
             new BigDecimal("100.00"),
             new BigDecimal("11.11"),
-            BigDecimal.ZERO,
-            new BigDecimal("1000.00"),
-            BigDecimal.ZERO,
             List.of(contrib))),
         List.of(contrib));
 
@@ -227,7 +205,6 @@ class PortfolioAnalyticsJsonContractTest {
         "PLN",
         2026,
         TaxMode.NETTO,
-        true,
         List.of(2026),
         new BigDecimal("1000.00"),
         new BigDecimal("900.00"),
@@ -250,7 +227,6 @@ class PortfolioAnalyticsJsonContractTest {
             new BigDecimal("97.20"),
             new BigDecimal("10.80"),
             new BigDecimal("3.0"),
-            false,
             new BigDecimal("7.50"),
             List.of(new MonthlyCategoryDto(
                 "SP500",
@@ -261,23 +237,29 @@ class PortfolioAnalyticsJsonContractTest {
                 new BigDecimal("13.33"),
                 new BigDecimal("10.80"),
                 new BigDecimal("100.00"))),
-            List.of())));
+            List.of())),
+        false);
 
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
     when(portfolioAnalyticsService.getTimeline(portfolio, Timeframe.YTD, TaxMode.NETTO)).thenReturn(timeline);
     when(portfolioAnalyticsService.getAnnualReport(portfolio, 2026, TaxMode.NETTO)).thenReturn(report);
 
-    mockMvc.perform(get("/api/portfolios/{portfolioId}/timeline", portfolioId)
+    MvcResult timelineResult = mockMvc.perform(get("/api/portfolios/{portfolioId}/timeline", portfolioId)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.points[0].contributors[0].isOther").exists())
-        .andExpect(jsonPath("$.contributors[0].isOther").exists());
+        .andExpect(jsonPath("$.contributors[0].isOther").exists())
+        .andReturn();
+    JsonNode timelineRoot = objectMapper.readTree(timelineResult.getResponse().getContentAsString());
+    assertThat(timelineRoot.has("degraded")).isFalse();
+    assertThat(timelineRoot.has("periodTwrPct")).isFalse();
+    assertThat(timelineRoot.get("points").get(0).has("stepGain")).isFalse();
 
-    mockMvc.perform(get("/api/portfolios/{portfolioId}/reports/{year}", portfolioId, 2026)
+    MvcResult reportResult = mockMvc.perform(get("/api/portfolios/{portfolioId}/reports/{year}", portfolioId, 2026)
             .header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.isCurrentYear").exists())
-        .andExpect(jsonPath("$.months[0].inflationIsFallback").exists());
+        .andReturn();
+    assertThat(objectMapper.readTree(reportResult.getResponse().getContentAsString()).has("degraded")).isFalse();
   }
 
   @Test
@@ -288,8 +270,8 @@ class PortfolioAnalyticsJsonContractTest {
 
     var req = new pl.investassist.portfolio.dto.request.ProjectionRequest(
         5, new BigDecimal("1000"), 0.7, "NETTO", false, true, new BigDecimal("100000"), null);
-    var response = new pl.investassist.portfolio.dto.response.ProjectionResponse(
-        List.of(new pl.investassist.portfolio.dto.response.ProjectionResponse.ProjectionPointDto(
+    var response = new pl.investassist.marketdata.dto.ProjectionResponse(
+        List.of(new pl.investassist.marketdata.dto.ProjectionResponse.ProjectionPointDto(
             1,
             LocalDate.of(2026, 2, 1),
             new BigDecimal("10100"),
@@ -297,15 +279,19 @@ class PortfolioAnalyticsJsonContractTest {
             new BigDecimal("10900"),
             new BigDecimal("10000"))),
         List.of("SHORT.DE: <52w history, using SP500 proxy return (9.0%)"),
-        new pl.investassist.portfolio.dto.response.ProjectionResponse.ProjectionSummaryDto(
+        new pl.investassist.marketdata.dto.ProjectionResponse.ProjectionSummaryDto(
             new BigDecimal("80000"),
             new BigDecimal("95000"),
             new BigDecimal("115000"),
             new BigDecimal("70000"),
-            64));
+            64),
+        new pl.investassist.marketdata.dto.ProjectionResponse.ProjectionInputsDto(
+            new BigDecimal("1000"), 0.7, new BigDecimal("7.1")),
+        new pl.investassist.marketdata.dto.ProjectionResponse.EtfStatsDto(
+            new BigDecimal("7.1"), new BigDecimal("0.2"), new BigDecimal("15")));
 
     when(portfolioService.validateAndGetPortfolioEntity(userId, portfolioId)).thenReturn(portfolio);
-    when(portfolioAnalyticsService.getProjection(portfolio, req)).thenReturn(response);
+    when(portfolioProjectionService.getProjection(portfolio, req)).thenReturn(response);
 
     mockMvc.perform(post("/api/portfolios/{portfolioId}/projection", portfolioId)
             .header("X-User-Id", userId.toString())
@@ -315,6 +301,10 @@ class PortfolioAnalyticsJsonContractTest {
         .andExpect(jsonPath("$.points[0].monthOffset").value(1))
         .andExpect(jsonPath("$.points[0].p50").value(10500))
         .andExpect(jsonPath("$.proxyWarnings[0]").exists())
-        .andExpect(jsonPath("$.summary.goalProbability").value(64));
+        .andExpect(jsonPath("$.summary.goalProbability").value(64))
+        .andExpect(jsonPath("$.inputs.monthlyDca").value(1000))
+        .andExpect(jsonPath("$.inputs.dcaEquityShare").value(0.7))
+        .andExpect(jsonPath("$.inputs.etfReturnPct").value(7.1))
+        .andExpect(jsonPath("$.etfStats.volatilityPct").value(15));
   }
 }

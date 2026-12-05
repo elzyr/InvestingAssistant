@@ -11,9 +11,39 @@ import { getTodayLocalDateStr } from './transactionFormReducer.ts';
 import { useTransactionForm } from './useTransactionForm.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
 import type { Currency } from '../../types/auth.ts';
-import type { TransactionResponse } from '../../types/portfolio.ts';
+import type { TransactionResponse, TransactionType } from '../../types/portfolio.ts';
+import { FieldLabel, Input } from '../common/FormFields.tsx';
+import { Button } from '../common/Button.tsx';
 
-export interface TransactionModalProps {
+const TRANSACTION_TYPES: {
+  type: TransactionType;
+  labelKey: string;
+  icon: typeof ArrowDownRight;
+  activeClass: string;
+  equityOnly?: boolean;
+}[] = [
+  {
+    type: 'BUY',
+    labelKey: 'transactionModal.typeBuy',
+    icon: ArrowDownRight,
+    activeClass: 'bg-emerald-950/60 border-emerald-600 text-emerald-300',
+  },
+  {
+    type: 'SELL',
+    labelKey: 'transactionModal.typeSell',
+    icon: ArrowUpRight,
+    activeClass: 'bg-rose-950/60 border-rose-600 text-rose-300',
+  },
+  {
+    type: 'DIVIDEND',
+    labelKey: 'transactionModal.typeDividend',
+    icon: Sparkles,
+    activeClass: 'bg-blue-950/60 border-blue-600 text-blue-300',
+    equityOnly: true,
+  },
+];
+
+interface TransactionModalProps {
   isOpen: boolean;
   onClose: () => void;
   portfolioId: string;
@@ -57,8 +87,11 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
   const {
     state,
     setField,
+    setError,
     isEdit,
     isBond,
+    isSubmitting,
+    isDeleting,
     effectiveInstrumentId,
     selectedInstrument,
     cachedInstruments,
@@ -66,6 +99,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
     ownedSymbols,
     handleInstrumentSelect,
     handleSeriesNameChange,
+    bondFamilies,
     handleSubmit,
     handleDelete,
   } = useTransactionForm({
@@ -75,6 +109,8 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
     transaction,
     instrument,
   });
+
+  const isBusy = isSubmitting || isDeleting;
 
   return (
     <Modal
@@ -93,173 +129,120 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
       }
     >
       <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
-          <ErrorBanner error={state.error} />
+        <ErrorBanner error={state.error} />
 
-          {!isEdit && (
-            <InstrumentPicker
-              isOpen={true}
-              effectiveInstrumentId={effectiveInstrumentId}
-              selectedInstrument={selectedInstrument}
-              cachedInstruments={cachedInstruments}
-              ownedInstrumentIds={ownedInstrumentIds}
-              ownedSymbols={ownedSymbols}
-              onSelectInstrument={handleInstrumentSelect}
-              onError={(msg) => setField('error', msg)}
-            />
-          )}
+        {!isEdit && (
+          <InstrumentPicker
+            effectiveInstrumentId={effectiveInstrumentId}
+            selectedInstrument={selectedInstrument}
+            cachedInstruments={cachedInstruments}
+            ownedInstrumentIds={ownedInstrumentIds}
+            ownedSymbols={ownedSymbols}
+            onSelectInstrument={handleInstrumentSelect}
+            onError={setError}
+          />
+        )}
 
-          {isBond && (
-            <BondMetadataFields
-              isEdit={isEdit}
-              transactionType={state.transactionType}
-              seriesName={state.seriesName}
-              onSeriesNameChange={handleSeriesNameChange}
-              interestType={state.interestType}
-              onInterestTypeChange={(val) => setField('interestType', val)}
-            />
-          )}
+        {isBond && (
+          <BondMetadataFields
+            state={state}
+            isEdit={isEdit}
+            onSeriesNameChange={handleSeriesNameChange}
+            setField={setField}
+          />
+        )}
 
-          <div>
-            <label htmlFor={dateId} className="block text-xs text-zinc-400 mb-1.5 flex justify-between">
-              <span>{t('transactionModal.date')}</span>
-              {!isEdit && <span className="text-[10px] text-zinc-500 font-mono">{t('transactionModal.defaultToday')}</span>}
-            </label>
-            <input
-              id={dateId}
-              type="date"
-              max={getTodayLocalDateStr()}
-              value={state.transactionDate}
-              onChange={(e) => setField('transactionDate', e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-2 text-xs text-zinc-100 font-mono focus:outline-none focus:border-zinc-600 cursor-pointer"
-            />
-          </div>
+        <div>
+          <FieldLabel htmlFor={dateId} className="flex justify-between">
+            <span>{t('transactionModal.date')}</span>
+            {!isEdit && <span className="text-[10px] text-zinc-500 font-mono">{t('transactionModal.defaultToday')}</span>}
+          </FieldLabel>
+          <Input
+            id={dateId}
+            type="date"
+            max={getTodayLocalDateStr()}
+            value={state.transactionDate}
+            onChange={(e) => setField('transactionDate', e.target.value)}
+            variant="compact"
+            className="font-mono cursor-pointer"
+          />
+        </div>
 
-          <div>
-            <label className="block text-xs text-zinc-400 mb-1.5">{t('transactionModal.typeLabel')}</label>
-            <div className={`grid ${isBond ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
-              <button
-                type="button"
-                aria-pressed={state.transactionType === 'BUY'}
-                onClick={() => setField('transactionType', 'BUY')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
-                  state.transactionType === 'BUY'
-                    ? 'bg-emerald-950/60 border-emerald-600 text-emerald-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                }`}
-              >
-                <ArrowDownRight className="w-3.5 h-3.5" />
-                {t('transactionModal.typeBuy')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={state.transactionType === 'SELL'}
-                onClick={() => setField('transactionType', 'SELL')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
-                  state.transactionType === 'SELL'
-                    ? 'bg-rose-950/60 border-rose-600 text-rose-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                }`}
-              >
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                {t('transactionModal.typeSell')}
-              </button>
-              {!isBond && (
+        <div>
+          <FieldLabel>{t('transactionModal.typeLabel')}</FieldLabel>
+          <div className={`grid ${isBond ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
+            {TRANSACTION_TYPES.filter((item) => !isBond || !item.equityOnly).map(
+              ({ type, labelKey, icon: Icon, activeClass }) => (
                 <button
+                  key={type}
                   type="button"
-                  aria-pressed={state.transactionType === 'DIVIDEND'}
-                onClick={() => setField('transactionType', 'DIVIDEND')}
+                  aria-pressed={state.transactionType === type}
+                  onClick={() => setField('transactionType', type)}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
-                    state.transactionType === 'DIVIDEND'
-                      ? 'bg-blue-950/60 border-blue-600 text-blue-300'
+                    state.transactionType === type
+                      ? activeClass
                       : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {t('transactionModal.typeDividend')}
+                  <Icon className="w-3.5 h-3.5" />
+                  {t(labelKey)}
                 </button>
-              )}
-            </div>
+              )
+            )}
           </div>
+        </div>
 
-          {isBond ? (
-            <BondAmountsFields
-              isEdit={isEdit}
-              transactionType={state.transactionType}
-              quantity={state.quantity}
-              onQuantityChange={(v) => setField('quantity', v)}
-              price={state.price}
-              onPriceChange={(v) => setField('price', v)}
-              commission={state.commission}
-              onCommissionChange={(v) => setField('commission', v)}
-              currency={state.currency}
-              interestType={state.interestType}
-              bondRate={state.bondRate}
-              onBondRateChange={(v) => setField('bondRate', v)}
-              bondMargin={state.bondMargin}
-              onBondMarginChange={(v) => setField('bondMargin', v)}
-              termMonths={state.termMonths}
-              onTermMonthsChange={(v) => setField('termMonths', v)}
-            />
+        {isBond ? (
+          <BondAmountsFields
+            state={state}
+            isEdit={isEdit}
+            bondFamilies={bondFamilies}
+            setField={setField}
+          />
+        ) : (
+          <EquityTransactionFields state={state} setField={setField} />
+        )}
+
+        <div className="pt-3 border-t border-zinc-800 flex justify-between items-center gap-2 shrink-0">
+          {isEdit ? (
+            <Button
+              variant="danger"
+              onClick={() => setConfirmDeleteOpen(true)}
+              disabled={isBusy}
+              className="flex items-center gap-1.5 px-3 font-medium"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t('common.delete')}</span>
+            </Button>
           ) : (
-            <EquityTransactionFields
-              quantity={state.quantity}
-              onQuantityChange={(v) => setField('quantity', v)}
-              price={state.price}
-              onPriceChange={(v) => setField('price', v)}
-              commission={state.commission}
-              onCommissionChange={(v) => setField('commission', v)}
-              fxFeePct={state.fxFeePct}
-              onFxFeePctChange={(v) => setField('fxFeePct', v)}
-              currency={state.currency}
-              onCurrencyChange={(v) => setField('currency', v)}
-              showFxFeeHint={state.currency !== state.defaultCurrency}
-              loadingPrice={state.loadingPrice}
-            />
+            <div />
           )}
 
-          <div className="pt-3 border-t border-zinc-800 flex justify-between items-center gap-2 shrink-0">
-            {isEdit ? (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                disabled={state.deleting || state.submitting}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 text-xs font-medium text-rose-300 transition disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t('transactionHistory.delete')}</span>
-              </button>
-            ) : (
-              <div />
-            )}
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={state.submitting || state.deleting || !effectiveInstrumentId}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition disabled:opacity-50"
-              >
-                {state.submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {isEdit ? t('common.save') : isBond ? t('transactionModal.addBond') : t('transactionModal.save')}
-              </button>
-            </div>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="light"
+              type="submit"
+              disabled={isBusy || !effectiveInstrumentId}
+              className="flex items-center gap-1.5 px-4 py-1.5 bg-white hover:bg-zinc-200 text-xs"
+            >
+              {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {isEdit ? t('common.save') : isBond ? t('transactionModal.addBond') : t('common.save')}
+            </Button>
           </div>
-        </form>
-        <ConfirmModal
-          isOpen={confirmDeleteOpen}
-          message={t('transactionModal.confirmDelete')}
-          onConfirm={() => {
-            setConfirmDeleteOpen(false);
-            void handleDelete();
-          }}
-          onCancel={() => setConfirmDeleteOpen(false)}
-        />
+        </div>
+      </form>
+      <ConfirmModal
+        isOpen={confirmDeleteOpen}
+        message={t('transactionModal.confirmDelete')}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          void handleDelete();
+        }}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </Modal>
   );
 };

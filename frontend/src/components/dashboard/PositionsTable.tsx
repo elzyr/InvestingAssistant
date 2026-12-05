@@ -2,19 +2,73 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, AlertTriangle, Pencil } from 'lucide-react';
 import type { Position, TaxMode } from '../../types/dashboard.ts';
-import { formatSignedFixedPercent } from '../../utils/reportsFormatters.ts';
+import { formatSignedFixedPercent } from '../../utils/format.ts';
+import { Button } from '../common/Button.tsx';
 
-function formatReturnWithXirr(
-  profitPercentFormatted: string,
-  xirr: number | null | undefined,
-  annualizedUnit: string
-): string {
-  if (xirr != null) {
-    const xirrPct = formatSignedFixedPercent(xirr * 100, 1, false);
-    return `${profitPercentFormatted} · ${xirrPct} ${annualizedUnit}`;
-  }
-  return profitPercentFormatted;
-}
+const GRID_ROW_CLASS =
+  'grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4';
+
+const PRICE_WARNINGS = [
+  ['isPriceUnavailable', 'dashboard.priceUnavailable'],
+  ['isPriceStale', 'dashboard.priceStale'],
+  ['isCpiUnavailable', 'dashboard.bondCpiUnavailable'],
+] as const;
+
+type FxDecomposition = NonNullable<Position['fxDecomposition']>;
+
+const FxBadge = ({ fx, nested }: { fx: FxDecomposition; nested?: boolean }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      className={`${nested ? 'mt-0.5' : 'mt-1'} flex items-center gap-1 font-mono text-[10px] text-zinc-400`}
+    >
+      <span
+        className={`px-1.5 py-0.5 rounded border ${
+          nested ? 'bg-zinc-800/60 border-zinc-700/40' : 'bg-zinc-800/80 border-zinc-700/50'
+        }`}
+      >
+        {t('dashboard.market')}: {formatSignedFixedPercent(fx.marketReturnPct, 1)} · {t('dashboard.fx')}:{' '}
+        {formatSignedFixedPercent(fx.fxReturnPct, 1)}
+      </span>
+    </div>
+  );
+};
+
+const ProfitCell = ({ item }: { item: Pick<Position, 'isProfit' | 'profitFormatted' | 'profitPercentFormatted' | 'xirr'> }) => {
+  const { t } = useTranslation();
+  const returnText =
+    item.xirr != null
+      ? `${item.profitPercentFormatted} · ${formatSignedFixedPercent(item.xirr * 100, 1, false)} ${t('dashboard.annualizedReturn')}`
+      : item.profitPercentFormatted;
+  return (
+    <div className="text-right font-mono text-xs">
+      <span className={`font-bold block ${item.isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+        {item.profitFormatted}
+      </span>
+      <span
+        className={`text-[11px] font-medium block ${item.isProfit ? 'text-emerald-400/90' : 'text-rose-400/90'}`}
+      >
+        {returnText}
+      </span>
+    </div>
+  );
+};
+
+const EditButton = ({ onClick }: { onClick: () => void }) => {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="icon"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      title={t('dashboard.editTransaction')}
+    >
+      <Pencil className="w-3.5 h-3.5" />
+    </Button>
+  );
+};
 
 interface PositionRowProps {
   position: Position;
@@ -30,13 +84,10 @@ const PositionRow = ({
   onEditTransaction,
 }: PositionRowProps) => {
   const { t } = useTranslation();
-  const annualizedUnit = t('dashboard.annualizedReturn');
-  const isExpandable = Boolean(
-    position.subPositions &&
-    (position.subPositionsType === 'bonds_yearly'
-      ? position.subPositions.length > 0
-      : position.subPositions.length > 1)
-  );
+  const subPositions = position.subPositions ?? [];
+  const isExpandable = subPositions.length > (position.subPositionsType === 'bonds_yearly' ? 0 : 1);
+  const singleTxId = !isExpandable && subPositions.length === 1 ? subPositions[0].transactionId : undefined;
+  const priceWarning = PRICE_WARNINGS.find(([flag]) => position[flag])?.[1];
 
   return (
     <div className="group">
@@ -55,8 +106,8 @@ const PositionRow = ({
               },
             }
           : {})}
-        className={`grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4 px-4 py-3 items-center transition-colors select-none ${
-          isExpandable ? 'cursor-pointer hover:bg-[#1a1e2a]' : ''
+        className={`${GRID_ROW_CLASS} px-4 py-3 items-center transition-colors select-none ${
+          isExpandable ? 'cursor-pointer hover:bg-elevated' : ''
         }`}
       >
         <div>
@@ -66,14 +117,7 @@ const PositionRow = ({
           <span className="text-xs text-zinc-400">
             {position.quantityFormatted} • {position.name}
           </span>
-          {position.fxDecomposition && (
-            <div className="mt-1 flex items-center gap-1 font-mono text-[10px] text-zinc-400">
-              <span className="bg-zinc-800/80 px-1.5 py-0.5 rounded border border-zinc-700/50">
-                {t('dashboard.market')}: {formatSignedFixedPercent(position.fxDecomposition.marketReturnPct, 1)} · {t('dashboard.fx')}:{' '}
-                {formatSignedFixedPercent(position.fxDecomposition.fxReturnPct, 1)}
-              </span>
-            </div>
-          )}
+          {position.fxDecomposition && <FxBadge fx={position.fxDecomposition} />}
         </div>
 
         <div className="text-right font-mono font-medium text-xs text-zinc-300">
@@ -82,17 +126,8 @@ const PositionRow = ({
 
         <div className="text-right font-mono text-xs text-zinc-300 flex items-center justify-end gap-1">
           <span>{position.priceFormatted}</span>
-          {(position.isPriceUnavailable || position.isPriceStale || position.isCpiUnavailable) && (
-            <span
-              title={
-                position.isPriceUnavailable
-                  ? t('dashboard.priceUnavailable')
-                  : position.isPriceStale
-                    ? t('dashboard.priceStale')
-                    : t('dashboard.bondCpiUnavailable')
-              }
-              className="inline-flex items-center"
-            >
+          {priceWarning && (
+            <span title={t(priceWarning)} className="inline-flex items-center">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 cursor-help" />
             </span>
           )}
@@ -102,40 +137,25 @@ const PositionRow = ({
           {position.valueFormatted}
         </div>
 
-        <div className="text-right">
-          <span className={`font-mono font-bold text-xs block ${position.isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {position.profitFormatted}
-          </span>
-          <span className={`font-mono text-[11px] font-medium ${position.isProfit ? 'text-emerald-400/90' : 'text-rose-400/90'}`}>
-            {formatReturnWithXirr(position.profitPercentFormatted, position.xirr, annualizedUnit)}
-          </span>
-        </div>
+        <ProfitCell item={position} />
 
         <div className="w-8 flex items-center justify-center">
-          {!isExpandable && position.subPositions?.length === 1 && position.subPositions[0].transactionId && onEditTransaction ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEditTransaction(position.subPositions![0].transactionId!);
-              }}
-              className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
-              title={t('dashboard.editTransaction')}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-          ) : isExpandable ? (
-            <ChevronDown
-              className={`w-4 h-4 text-zinc-400 group-hover:text-emerald-400 transition-transform duration-200 ${
-                isExpanded ? 'rotate-180 text-emerald-400' : ''
-              }`}
-            />
-          ) : null}
+          {onEditTransaction && singleTxId ? (
+            <EditButton onClick={() => onEditTransaction(singleTxId)} />
+          ) : (
+            isExpandable && (
+              <ChevronDown
+                className={`w-4 h-4 text-zinc-400 group-hover:text-emerald-400 transition-transform duration-200 ${
+                  isExpanded ? 'rotate-180 text-emerald-400' : ''
+                }`}
+              />
+            )
+          )}
         </div>
       </div>
 
       {isExpandable && isExpanded && (
-        <div className="bg-[#0a0c10] border-t border-b border-zinc-800/80 border-l-2 border-l-emerald-500/50 py-2.5 px-4 space-y-1.5">
+        <div className="bg-canvas border-t border-b border-zinc-800/80 border-l-2 border-l-emerald-500/50 py-2.5 px-4 space-y-1.5">
           <div className="text-xs font-normal text-zinc-400 mb-2 flex items-center gap-1.5 font-sans">
             <span>
               {position.subPositionsType === 'bonds_yearly'
@@ -144,26 +164,17 @@ const PositionRow = ({
             </span>
           </div>
 
-          {position.subPositions!.map((sub) => {
-            const isSubProfit = sub.isProfit;
-            return (
+          {subPositions.map((sub) => (
               <div
                 key={sub.id}
-                className="grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4 py-1.5 items-center text-xs font-mono"
+                className={`${GRID_ROW_CLASS} py-1.5 items-center text-xs font-mono`}
               >
                 <div>
                   <span className="text-zinc-100 font-semibold block">{sub.name}</span>
                   {sub.subName && (
                     <span className="text-zinc-400 text-[11px] block">{sub.subName}</span>
                   )}
-                  {sub.fxDecomposition && (
-                    <div className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-zinc-400">
-                      <span className="bg-zinc-800/60 px-1.5 py-0.5 rounded border border-zinc-700/40">
-                        {t('dashboard.market')}: {formatSignedFixedPercent(sub.fxDecomposition.marketReturnPct, 1)} · {t('dashboard.fx')}:{' '}
-                        {formatSignedFixedPercent(sub.fxDecomposition.fxReturnPct, 1)}
-                      </span>
-                    </div>
-                  )}
+                  {sub.fxDecomposition && <FxBadge fx={sub.fxDecomposition} nested />}
                 </div>
 
                 <div className="text-right font-mono">
@@ -189,33 +200,15 @@ const PositionRow = ({
                   {sub.valueFormatted}
                 </div>
 
-                <div className="text-right font-mono">
-                  <span className={`font-bold block ${isSubProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {sub.profitFormatted}
-                  </span>
-                  <span className={`text-[11px] font-medium block ${isSubProfit ? 'text-emerald-400/90' : 'text-rose-400/90'}`}>
-                    {formatReturnWithXirr(sub.profitPercentFormatted, sub.xirr, annualizedUnit)}
-                  </span>
-                </div>
+                <ProfitCell item={sub} />
 
                 <div className="w-8 flex items-center justify-center">
                   {sub.transactionId && onEditTransaction && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditTransaction(sub.transactionId!);
-                      }}
-                      className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
-                      title={t('dashboard.editTransaction')}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    <EditButton onClick={() => onEditTransaction(sub.transactionId!)} />
                   )}
                 </div>
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
     </div>
@@ -224,14 +217,14 @@ const PositionRow = ({
 
 interface PositionsTableProps {
   positions: Position[];
-  taxMode?: TaxMode;
+  taxMode: TaxMode;
   onAddTransaction?: () => void;
   onEditTransaction?: (transactionId: string) => void;
 }
 
 export const PositionsTable = ({
   positions,
-  taxMode = 'NETTO',
+  taxMode,
   onAddTransaction,
   onEditTransaction,
 }: PositionsTableProps) => {
@@ -251,8 +244,8 @@ export const PositionsTable = ({
   };
 
   return (
-    <div className="bg-[#141720] border border-zinc-800 rounded-xl overflow-hidden shadow-sm">
-      <div className="grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4 px-4 py-2.5 bg-[#10121a] border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+    <div className="bg-card border border-zinc-800 rounded-xl overflow-hidden shadow-sm">
+      <div className={`${GRID_ROW_CLASS} px-4 py-2.5 bg-panel border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider`}>
         <div>{t('dashboard.assetType')}</div>
         <div className="text-right">{t('dashboard.sharePct')}</div>
         <div className="text-right">{t('dashboard.priceRate')}</div>
@@ -271,12 +264,9 @@ export const PositionsTable = ({
             {t('dashboard.noPositionsHelp')}
           </p>
           {onAddTransaction && (
-            <button
-              onClick={onAddTransaction}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-semibold transition cursor-pointer"
-            >
+            <Button variant="primary" onClick={onAddTransaction} className="px-3">
               {t('dashboard.addTransaction')}
-            </button>
+            </Button>
           )}
         </div>
       ) : (

@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, X } from 'lucide-react';
+import { twMerge } from 'tailwind-merge';
+import { Button } from './Button.tsx';
 
 const I18N_ERROR_KEY = /^(?:[a-z]+\.)?errors\.\w+$/;
 
@@ -24,9 +26,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     return (
       <div
         role="alert"
-        className={
-          className || 'p-2.5 rounded bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300'
-        }
+        className={twMerge('p-2.5 rounded bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300', className)}
       >
         {displayError}
       </div>
@@ -36,23 +36,20 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   return (
     <div
       role="alert"
-      className={
-        className ||
-        'flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200'
-      }
+      className={twMerge('flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200', className)}
     >
       <div className="flex items-center gap-2 min-w-0">
         <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
         <span className="truncate">{displayError}</span>
       </div>
-      <button
-        type="button"
+      <Button
+        variant="icon"
         onClick={onDismiss}
         aria-label={t('common.close')}
-        className="p-1 rounded hover:bg-rose-900/50 text-rose-300 hover:text-white transition cursor-pointer shrink-0"
+        className="hover:bg-rose-900/50 text-rose-300 shrink-0"
       >
         <X className="w-3.5 h-3.5" />
-      </button>
+      </Button>
     </div>
   );
 };

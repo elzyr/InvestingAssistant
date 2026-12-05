@@ -6,8 +6,8 @@ public enum TaxMode {
   NETTO,
   BRUTTO;
 
-  public static TaxMode orDefault(TaxMode mode) {
-    return mode != null ? mode : NETTO;
+  public boolean appliesTax() {
+    return this == NETTO;
   }
 
   public static TaxMode fromParam(String raw) {

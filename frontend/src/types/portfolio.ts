@@ -31,7 +31,6 @@ export interface CreateTransactionRequest {
   termMonths?: number;
   baseAmount?: number;
   exchangeRateToBase?: number;
-  instrumentToTxRate?: number;
   withholdingTaxPct?: number;
   fxFeePct?: number;
 }
@@ -46,7 +45,6 @@ export interface TransactionResponse {
   currency: Currency;
   exchangeRate: number;
   exchangeRateToBase?: number;
-  instrumentToTxRate?: number;
   withholdingTaxPct?: number;
   fxFeePct?: number;
   executedAt: string;

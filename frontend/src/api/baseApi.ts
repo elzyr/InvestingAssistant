@@ -3,7 +3,7 @@ import type { BaseQueryFn } from '@reduxjs/toolkit/query';
 import axios, { type AxiosRequestConfig } from 'axios';
 import apiClient, { extractApiErrorMessage } from './client.ts';
 
-export interface ApiRequest {
+interface ApiRequest {
   url: string;
   method?: AxiosRequestConfig['method'];
   data?: unknown;
@@ -18,7 +18,7 @@ export interface ApiError {
   message: string;
 }
 
-export const axiosBaseQuery =
+const axiosBaseQuery =
   (): BaseQueryFn<ApiRequest, unknown, ApiError> =>
   async ({ url, method = 'GET', data, params, timeout, headers, errorKey }, { signal }) => {
     try {
@@ -28,7 +28,7 @@ export const axiosBaseQuery =
       return {
         error: {
           status: axios.isAxiosError(error) ? error.response?.status : undefined,
-          message: extractApiErrorMessage(error, errorKey ?? 'errors.generalError', true),
+          message: extractApiErrorMessage(error, errorKey ?? 'errors.generalError'),
         },
       };
     }
@@ -55,12 +55,7 @@ export const baseApi = createApi({
     'Transactions',
     'Instruments',
     'AnnualReport',
-    'PortfolioStats',
     'Projection',
-    'ExpenseStatus',
-    'ExpenseStatements',
-    'ExpenseRules',
-    'ExpenseAnalytics',
   ],
   endpoints: () => ({}),
 });

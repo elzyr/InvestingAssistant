@@ -21,14 +21,6 @@ public record ProjectionRequest(
     return horizonYears != null ? horizonYears : 10;
   }
 
-  public BigDecimal effectiveMonthlyDca() {
-    return monthlyDca != null ? monthlyDca : BigDecimal.ZERO;
-  }
-
-  public double effectiveDcaEquityShare() {
-    return dcaEquityShare != null ? dcaEquityShare : 0.5d;
-  }
-
   public TaxMode effectiveTaxMode() {
     return TaxMode.fromParam(taxMode);
   }
@@ -43,8 +35,8 @@ public record ProjectionRequest(
 
   public String cacheKeySuffix() {
     return effectiveHorizonYears()
-        + ":" + effectiveMonthlyDca().stripTrailingZeros().toPlainString()
-        + ":" + effectiveDcaEquityShare()
+        + ":" + (monthlyDca != null ? monthlyDca.stripTrailingZeros().toPlainString() : "auto")
+        + ":" + (dcaEquityShare != null ? dcaEquityShare : "auto")
         + ":" + effectiveTaxMode().name()
         + ":" + effectiveRealMode()
         + ":" + effectiveBondRollover()

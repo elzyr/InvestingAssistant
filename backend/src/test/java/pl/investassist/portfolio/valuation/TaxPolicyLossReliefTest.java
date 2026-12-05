@@ -9,14 +9,30 @@ import org.junit.jupiter.api.Test;
 
 class TaxPolicyLossReliefTest {
 
-  private static final List<TaxPolicy.CapitalDisposalEvent> LOSS = List.of(
-      new TaxPolicy.CapitalDisposalEvent(LocalDateTime.of(2026, 3, 1, 12, 0), new BigDecimal("-10000")));
+  private static final List<TaxPolicy.Disposal> LOSS = List.of(
+      new TaxPolicy.Disposal(LocalDateTime.of(2026, 3, 1, 12, 0), new BigDecimal("-10000"), false));
+
+  private static BigDecimal openTax(
+      List<TaxPolicy.Disposal> disposals,
+      String grossValue,
+      String costBase,
+      String bondTaxableGain,
+      String bondNetGain,
+      int liquidationYear) {
+    return TaxPolicy.portfolioTax(
+            disposals,
+            List.of(),
+            new TaxPolicy.OpenGains(
+                new BigDecimal(grossValue),
+                new BigDecimal(costBase),
+                new BigDecimal(bondTaxableGain),
+                new BigDecimal(bondNetGain)),
+            liquidationYear)
+        .hypotheticalOpenTax();
+  }
 
   private static BigDecimal openTax(int liquidationYear, String bondGain) {
-    return TaxPolicy.computePortfolioTax(
-            LOSS, List.of(), new BigDecimal("60000"), new BigDecimal("50000"),
-            new BigDecimal(bondGain), liquidationYear, false)
-        .hypotheticalOpenTax();
+    return openTax(LOSS, "60000", "50000", bondGain, bondGain, liquidationYear);
   }
 
   @Test
@@ -29,11 +45,15 @@ class TaxPolicyLossReliefTest {
 
   @Test
   void openEquityLossDoesNotOffsetOpenBondGain() {
-    BigDecimal tax = TaxPolicy.computePortfolioTax(
-            List.of(), List.of(), new BigDecimal("20000"), new BigDecimal("20000"),
-            new BigDecimal("1000"), 2026, false)
-        .hypotheticalOpenTax();
+    BigDecimal tax = openTax(List.of(), "20000", "20000", "1000", "1000", 2026);
 
     assertThat(tax).isEqualByComparingTo("190");
+  }
+
+  @Test
+  void openBondLossDoesNotOffsetOtherOpenBondOrEquityGains() {
+    BigDecimal tax = openTax(List.of(), "42500", "40000", "1000", "500", 2026);
+
+    assertThat(tax).isEqualByComparingTo("570");
   }
 }

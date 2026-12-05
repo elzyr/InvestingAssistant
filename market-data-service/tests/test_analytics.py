@@ -1,8 +1,11 @@
+import asyncio
+import datetime
 import math
 import unittest
 from unittest.mock import MagicMock, patch
-import datetime
-import asyncio
+from app.services.market_utils import warsaw_today
+from tests.fakes import CacheTestCase
+
 
 class TestPortfolioStatsSeam(unittest.TestCase):
     def test_portfolio_stats_endpoint_returns_expected_metrics(self):
@@ -11,7 +14,7 @@ class TestPortfolioStatsSeam(unittest.TestCase):
         request = PortfolioStatsRequest(
             holdings=[
                 HoldingItem(symbol="VWCE.DE", weight=0.6, value=60000.0),
-                HoldingItem(symbol="VUAA.DE", weight=0.4, value=40000.0)
+                HoldingItem(symbol="VUAA.DE", weight=0.4, value=40000.0),
             ],
         )
 
@@ -22,9 +25,6 @@ class TestPortfolioStatsSeam(unittest.TestCase):
                     "annualReturn": 0.09,
                     "annualVolatility": 0.15,
                     "ter": 0.0022,
-                    "trailingPe": 21.0,
-                    "dividendYield": 0.015,
-                    "beta": 1.0,
                     "weeklyReturns": {},
                 },
                 "VUAA.DE": {
@@ -32,11 +32,8 @@ class TestPortfolioStatsSeam(unittest.TestCase):
                     "annualReturn": 0.11,
                     "annualVolatility": 0.16,
                     "ter": 0.0007,
-                    "trailingPe": 24.0,
-                    "dividendYield": 0.012,
-                    "beta": 1.05,
                     "weeklyReturns": {},
-                }
+                },
             }[symbol]
 
             response = asyncio.run(calculate_portfolio_stats(request))
@@ -117,23 +114,23 @@ class TestPortfolioStatsSeam(unittest.TestCase):
             res = AnalyticsService.calculate_portfolio_metrics(holdings)
             self.assertLess(res["weightedVolatility"], 0.05)
 
-    def test_currency_code_regex_validation_in_yahoo_service(self):
+    def test_currency_code_regex_validation_in_fx_service(self):
         from fastapi import HTTPException
-        from app.services.yahoo_service import YahooService
+        from app.services.fx_service import FxService
 
         with self.assertRaises(HTTPException) as ctx:
-            YahooService.get_exchange_rate("US1", "PLN")
+            FxService.get_exchange_rate("US1", "PLN")
         self.assertEqual(ctx.exception.status_code, 400)
 
         with self.assertRaises(HTTPException) as ctx:
-            YahooService.get_exchange_rate("USD", "POLISH")
+            FxService.get_exchange_rate("USD", "POLISH")
         self.assertEqual(ctx.exception.status_code, 400)
 
         with self.assertRaises(HTTPException) as ctx:
-            YahooService.get_exchange_rate("", "PLN")
+            FxService.get_exchange_rate("", "PLN")
         self.assertEqual(ctx.exception.status_code, 400)
 
-        self.assertEqual(YahooService.get_exchange_rate("usd", "USD"), 1.0)
+        self.assertEqual(FxService.get_exchange_rate("usd", "USD"), 1.0)
 
 
 class TestSqliteRepositorySeam(unittest.TestCase):
@@ -145,7 +142,7 @@ class TestSqliteRepositorySeam(unittest.TestCase):
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
 
-        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        yesterday = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         row = [{"date": yesterday, "close_price": 120.5, "volume": 50000}]
         repo.save_eod_prices_bulk("VWCE.DE", row, currency="EUR")
         repo.save_eod_prices_bulk("VWCE.DE", row, currency="EUR")
@@ -162,7 +159,7 @@ class TestSqliteRepositorySeam(unittest.TestCase):
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
 
-        today = datetime.date.today().isoformat()
+        today = warsaw_today().isoformat()
         saved = repo.save_eod_prices_bulk(
             "VUAA.DE", [{"date": today, "close_price": 95.0, "volume": 1000}], currency="EUR"
         )
@@ -177,9 +174,10 @@ class TestSqliteRepositorySeam(unittest.TestCase):
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
 
-        day1 = (datetime.date.today() - datetime.timedelta(days=3)).isoformat()
-        day2 = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
-        today = datetime.date.today().isoformat()
+        today_d = warsaw_today()
+        day1 = (today_d - datetime.timedelta(days=3)).isoformat()
+        day2 = (today_d - datetime.timedelta(days=2)).isoformat()
+        today = today_d.isoformat()
 
         batch = [
             {"date": day1, "close_price": 118.5, "volume": 10000},
@@ -198,7 +196,7 @@ class TestSqliteRepositorySeam(unittest.TestCase):
 
 class TestPostgresRepositorySeam(unittest.TestCase):
     def test_repository_initialization_with_database_url_sets_postgres_mode(self):
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import patch
         from app.services.market_history_repo import MarketHistoryRepository
 
         mock_psycopg2 = MagicMock()
@@ -212,7 +210,6 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             self.assertTrue(getattr(repo, "is_postgres", False))
 
     def test_repository_postgres_bulk_upsert_uses_on_conflict_update(self):
-        from unittest.mock import MagicMock
         from app.services.market_history_repo import MarketHistoryRepository
 
         mock_conn = MagicMock()
@@ -221,9 +218,9 @@ class TestPostgresRepositorySeam(unittest.TestCase):
 
         repo = MarketHistoryRepository(
             connection=mock_conn,
-            dialect="postgres"
+            dialect="postgres",
         )
-        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        yesterday = (warsaw_today() - datetime.timedelta(days=1)).isoformat()
         batch = [
             {"date": yesterday, "close_price": 120.5, "volume": 50000}
         ]
@@ -238,34 +235,24 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         self.assertIn("%s", query)
         self.assertNotIn("?", query)
 
-    def test_nbp_spot_rate_priority(self):
-        from unittest.mock import MagicMock
-        from app.services.yahoo_service import YahooService, _session
-        from app.services.cache_service import cache_service
 
-        cache_service.delete("rate:USD:PLN")
+class TestMarketSeamFixes(CacheTestCase):
+    def test_nbp_spot_rate_priority(self):
+        from app.services.fx_service import FxService, _session
+
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.json.return_value = {"rates": [{"mid": 4.15}]}
         with patch.object(_session, "get", return_value=mock_resp) as mock_get:
-            rate = YahooService.get_exchange_rate("USD", "PLN")
+            rate = FxService.get_exchange_rate("USD", "PLN")
             self.assertEqual(rate, 4.15)
             mock_get.assert_called_once()
             self.assertIn("api.nbp.pl", mock_get.call_args[0][0])
 
-    def setUp(self):
-        from app.services.cache_service import cache_service
-
-        redis_mock = patch.object(cache_service, "redis_client")
-        redis_mock.start().get.return_value = None
-        self.addCleanup(redis_mock.stop)
-
     def test_single_price_raises_404_on_missing_symbol(self):
         from fastapi import HTTPException
         from app.routers.prices_router import get_price
-        from app.services.cache_service import cache_service
 
-        cache_service.delete("price:NONEXISTENT:base")
         with patch("app.services.yahoo_service.YahooService.get_current_price", side_effect=HTTPException(status_code=404, detail="Not Found")):
             with patch("app.services.market_history_repo.market_history_repo.get_max_date", return_value=None):
                 with self.assertRaises(HTTPException) as ctx:
@@ -296,9 +283,6 @@ class TestPostgresRepositorySeam(unittest.TestCase):
                 "annualReturn": 0.1,
                 "annualVolatility": 0.15,
                 "ter": 0.0022,
-                "trailingPe": 20.0,
-                "dividendYield": 0.015,
-                "beta": 1.0,
                 "currency": None,
                 "weeklyReturns": {},
             },
@@ -307,9 +291,6 @@ class TestPostgresRepositorySeam(unittest.TestCase):
                 "annualReturn": 0.12,
                 "annualVolatility": 0.16,
                 "ter": 0.0007,
-                "trailingPe": 24.0,
-                "dividendYield": 0.012,
-                "beta": 1.05,
                 "currency": "EUR",
                 "weeklyReturns": {},
             },
@@ -324,7 +305,6 @@ class TestPostgresRepositorySeam(unittest.TestCase):
 
     def test_ter_normalization_for_report_ratio_and_young_etf_history_checked_at(self):
         import sqlite3
-        from unittest.mock import MagicMock
         import pandas as pd
         from app.services.analytics_service import AnalyticsService
         from app.services.cache_service import cache_service
@@ -333,20 +313,17 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         report_pct = AnalyticsService.extract_fund_metrics({"netExpenseRatio": 0.22})
         self.assertAlmostEqual(report_pct["ter"], 0.0022, places=6)
 
-        with cache_service._mem_lock:
-            cache_service._memory_cache.clear()
-        cache_service.delete("analytics:etf:SHALLOW.DE")
-
         conn = sqlite3.connect(":memory:")
         repo = MarketHistoryRepository(connection=conn)
         repo.init_db()
-        d_old = (datetime.date.today() - datetime.timedelta(days=10)).isoformat()
-        d_prev = (datetime.date.today() - datetime.timedelta(days=3)).isoformat()
-        d_recent = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
+        today_d = warsaw_today()
+        d_old = (today_d - datetime.timedelta(days=10)).isoformat()
+        d_prev = (today_d - datetime.timedelta(days=3)).isoformat()
+        d_recent = (today_d - datetime.timedelta(days=2)).isoformat()
         repo.save_eod_prices_bulk("SHALLOW.DE", [{"date": d_prev, "close_price": 100.0}], currency="EUR")
         repo.save_profile_metrics("SHALLOW.DE", 0.002, last_updated=d_old)
 
-        start_dt = datetime.date.today() - datetime.timedelta(days=365 * 2)
+        start_dt = today_d - datetime.timedelta(days=365 * 2)
         dates = pd.date_range(start=start_dt, end=d_recent, freq="W-FRI")
         idx = pd.to_datetime(dates)
         closes = [100.0 * (1.10 ** (i / 52.0)) for i in range(len(idx))]
@@ -357,7 +334,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
 
         fx_map = {d.strftime("%Y-%m-%d"): 4.0 for d in idx}
         with patch("app.services.analytics_service.market_history_repo", repo):
-            with patch("app.services.analytics_service.YahooService.get_historical_fx_rates", return_value=fx_map):
+            with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value=fx_map):
                 with patch("app.services.analytics_service.yf.Ticker", return_value=mock_ticker):
                     metrics = AnalyticsService.fetch_etf_market_metrics("SHALLOW.DE")
                     self.assertEqual(mock_ticker.history.call_args.kwargs.get("period"), "5y")
@@ -366,7 +343,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
                     self.assertIsNotNone(repo.get_profile_metrics("SHALLOW.DE")["historyCheckedAt"])
 
                     # Next day, young ETF must NOT re-fetch full 5y history
-                    cache_service.delete("analytics:etf:SHALLOW.DE")
+                    cache_service.delete("analytics:etf:SHALLOW.DE:PLN")
                     mock_ticker.history.reset_mock()
                     repo.save_profile_metrics("SHALLOW.DE", 0.0025, last_updated=d_old, history_checked_at=d_old)
                     AnalyticsService.fetch_etf_market_metrics("SHALLOW.DE")
@@ -378,39 +355,9 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         from app.services.analytics_service import AnalyticsService
 
         mock_data = {
-            "A": {
-                "symbol": "A",
-                "annualReturn": 0.10,
-                "annualVolatility": 0.15,
-                "ter": 0.002,
-                "trailingPe": 20.0,
-                "dividendYield": 0.01,
-                "beta": 1.0,
-                "currency": "USD",
-                "weeklyReturns": {},
-            },
-            "B": {
-                "symbol": "B",
-                "annualReturn": 0.20,
-                "annualVolatility": 0.20,
-                "ter": 0.004,
-                "trailingPe": 10.0,
-                "dividendYield": 0.02,
-                "beta": 1.2,
-                "currency": "USD",
-                "weeklyReturns": {},
-            },
-            "C": {
-                "symbol": "C",
-                "annualReturn": 0.30,
-                "annualVolatility": 0.25,
-                "ter": 0.006,
-                "trailingPe": 15.0,
-                "dividendYield": 0.03,
-                "beta": 0.8,
-                "currency": "USD",
-                "weeklyReturns": {},
-            },
+            "A": {"symbol": "A", "annualReturn": 0.10, "annualVolatility": 0.15, "ter": 0.002, "currency": "USD", "weeklyReturns": {}},
+            "B": {"symbol": "B", "annualReturn": 0.20, "annualVolatility": 0.20, "ter": 0.004, "currency": "USD", "weeklyReturns": {}},
+            "C": {"symbol": "C", "annualReturn": 0.30, "annualVolatility": 0.25, "ter": 0.006, "currency": "USD", "weeklyReturns": {}},
         }
         with patch("app.services.analytics_service.AnalyticsService.fetch_etf_market_metrics", side_effect=lambda s, *_: mock_data[s]):
             partial = AnalyticsService.calculate_portfolio_metrics([
@@ -520,7 +467,7 @@ class TestPostgresRepositorySeam(unittest.TestCase):
             prices.append({"date": d, "closePrice": 100.0})
             fx_map[d] = 4.0 * (1.0 + (0.03 if w % 2 == 0 else -0.02))
 
-        with patch("app.services.analytics_service.YahooService.get_historical_fx_rates", return_value=fx_map):
+        with patch("app.services.fx_service.FxService.get_historical_fx_rates", return_value=fx_map):
             weekly_pln = _build_weekly_log_returns(prices, "USD")
         self.assertGreater(len(weekly_pln), 50)
         self.assertGreater(float(np.std(list(weekly_pln.values()), ddof=1)), 0.01)
@@ -534,6 +481,8 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         eigvals = np.linalg.eigvalsh(np.array([[cov["A"]["A"], cov["A"]["B"]], [cov["B"]["A"], cov["B"]["B"]]]))
         self.assertTrue(np.all(eigvals >= -1e-9))
 
+
+class TestMonteCarloSeam(unittest.TestCase):
     def test_monte_carlo_deterministic_proxy_warnings_and_tax_real_ordering(self):
         import asyncio
         from app.routers.analytics_router import MonteCarloRequest, calculate_monte_carlo
@@ -632,6 +581,21 @@ class TestPostgresRepositorySeam(unittest.TestCase):
         late = run_monte_carlo({**req, "bondSeed": {**req["bondSeed"], "avgRemainingMonths": 60}})["summary"]["terminalP50"]
         # One maturity within the horizon in both cases, so the results stay close
         self.assertLess(abs(soon - late), 300.0)
+
+        default_req = {
+            "horizonYears": 4,
+            "startDate": "2026-01-01",
+            "bondSeed": {"startFixedValue": 100000.0, "fixedRatePct": 6.0},
+            "startInvestedCapital": 100000.0,
+            "taxMode": "NETTO",
+            "belkaTaxRate": 0.19,
+            "bondRollover": False,
+        }
+        explicit_36_req = {
+            **default_req,
+            "bondSeed": {**default_req["bondSeed"], "avgTermMonths": 36, "avgRemainingMonths": 36},
+        }
+        self.assertEqual(run_monte_carlo(default_req), run_monte_carlo(explicit_36_req))
 
     def test_monte_carlo_seed_validation_volatility_drag_zero_equity_dca_and_streaming_memory(self):
         import tracemalloc
@@ -783,7 +747,7 @@ class TestPhase1Regressions(unittest.TestCase):
             {"date": "2026-01-12", "closePrice": 110.0},
         ]
         with patch(
-            "app.services.yahoo_service.YahooService.get_historical_fx_rates",
+            "app.services.fx_service.FxService.get_historical_fx_rates",
             return_value={"2026-01-05": 1.0, "2026-01-12": 2.0},
         ) as mock_fx:
             same = _build_weekly_log_returns(prices, "EUR", "EUR")
