@@ -83,10 +83,11 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
       </div>
 
       <div className="overflow-x-auto pb-1">
-        <div className="relative h-44 min-w-[260px] flex items-stretch gap-2 sm:gap-3 px-1">
+        <div className="relative min-w-[260px] flex items-stretch gap-2 sm:gap-3 px-1">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-zinc-700/80"
+            data-testid="zero-line"
+            className="pointer-events-none absolute inset-x-0 top-[4.75rem] border-t border-dashed border-zinc-700/80"
           />
           {recordedRecords.map((r) => {
             const val = normalizeZero(r.profitNetMom);
@@ -112,16 +113,16 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
                 onMouseLeave={() => setActiveMonthIndex(null)}
                 onFocus={() => setActiveMonthIndex(r.monthIndex)}
                 onBlur={() => setActiveMonthIndex(null)}
-                className="group relative flex-1 min-w-[38px] flex flex-col items-center justify-between rounded-lg py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 hover:bg-zinc-800/30 transition"
+                className="group relative flex-1 min-w-[38px] flex flex-col items-center rounded-lg py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 hover:bg-zinc-800/30 transition"
               >
-                <div className="relative flex-1 w-full flex items-center justify-center">
+                <div className="relative h-36 w-full">
                   <div
-                    className={`w-7 sm:w-10 max-w-full rounded-sm transition-all ${barColor}`}
+                    className={`absolute left-1/2 -translate-x-1/2 w-7 sm:w-10 max-w-full transition-all ${
+                      isPositive ? 'rounded-t-sm' : 'rounded-b-sm'
+                    } ${barColor}`}
                     style={{
                       height: `${heightPct}%`,
-                      transform: isPositive
-                        ? 'translateY(-50%)'
-                        : 'translateY(50%)',
+                      ...(isPositive ? { bottom: '50%' } : { top: '50%' }),
                     }}
                   />
                 </div>

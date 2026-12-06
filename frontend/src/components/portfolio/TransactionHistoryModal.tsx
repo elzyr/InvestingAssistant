@@ -106,7 +106,7 @@ const TransactionRow: React.FC<TransactionRowProps> = ({
           {t(badge.labelKey)}
         </span>
       </td>
-      <td className="py-2.5 px-3 text-right text-zinc-200">{formatNumber(tx.quantity, locale)}</td>
+      <td className="py-2.5 px-3 text-right text-zinc-200">{formatNumber(tx.quantity, locale, { maximumFractionDigits: 8 })}</td>
       <td className="py-2.5 px-3 text-right text-zinc-200">
         {formatNumber(tx.price, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {tx.currency}
       </td>
