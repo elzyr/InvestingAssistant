@@ -32,6 +32,7 @@ import { FilterBar } from '../components/dashboard/FilterBar.tsx';
 import { PositionsTable } from '../components/dashboard/PositionsTable.tsx';
 import {
   formatTimelineChartPoints,
+  sliceTimelineByTimeframe,
   formatValuationPositions,
   formatValuationSummary,
 } from '../utils/valuationFormatters.ts';
@@ -92,7 +93,7 @@ export const DashboardPage = () => {
     activePortfolioId ? { portfolioId: activePortfolioId, taxMode } : skipToken
   );
   const timelineQuery = useGetTimelineQuery(
-    activePortfolioId ? { portfolioId: activePortfolioId, timeframe, taxMode } : skipToken
+    activePortfolioId ? { portfolioId: activePortfolioId, timeframe: 'MAX', taxMode } : skipToken
   );
   const transactionsQuery = useGetTransactionsQuery(activePortfolioId ?? skipToken);
   const transactions = transactionsQuery.currentData ?? EMPTY_TRANSACTIONS;
@@ -133,8 +134,8 @@ export const DashboardPage = () => {
   );
 
   const historicalPoints = useMemo(
-    () => formatTimelineChartPoints(timeline, t, i18n.language),
-    [timeline, t, i18n.language]
+    () => formatTimelineChartPoints(sliceTimelineByTimeframe(timeline, timeframe), t, i18n.language),
+    [timeline, timeframe, t, i18n.language]
   );
 
   const {

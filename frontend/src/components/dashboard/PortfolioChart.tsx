@@ -111,7 +111,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
             </div>
           )}
 
-          <div className="p-4 pt-2 pb-5 bg-panel relative">
+          <div className="p-4 pt-2 pb-3 bg-panel relative">
             {hoveredPoint && (
               <PortfolioChartTooltip
                 point={hoveredPoint}
@@ -137,16 +137,16 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({
                   </div>
                 </div>
               )}
-            </div>
 
-            <PortfolioChartLegend
-              baseCurrency={baseCurrency}
-              metricMode={metricMode}
-              showAttribution={showAttribution}
-              isProjectionActive={isProjectionActive}
-              targetGoal={targetGoal}
-              contributors={chart.latestHistoricalPoint?.contributors}
-            />
+              <PortfolioChartLegend
+                baseCurrency={baseCurrency}
+                metricMode={metricMode}
+                showAttribution={showAttribution}
+                isProjectionActive={isProjectionActive}
+                targetGoal={targetGoal}
+                contributors={chart.latestHistoricalPoint?.contributors}
+              />
+            </div>
           </div>
         </>
       )}

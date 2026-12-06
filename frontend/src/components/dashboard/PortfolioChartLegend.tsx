@@ -24,7 +24,7 @@ export const PortfolioChartLegend: React.FC<PortfolioChartLegendProps> = ({
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-wrap items-center gap-5 text-[11px] text-zinc-400 mt-4 pt-3 px-1 border-t border-zinc-800/80 font-mono">
+    <div className="pointer-events-none absolute left-2 top-1 z-10 flex max-w-[70%] flex-wrap items-center gap-x-3 gap-y-0.5 rounded bg-[#10121a]/70 px-1.5 py-0.5 text-[10px] text-zinc-400 font-mono">
         {showAttribution ? (
           <>
             <div className="flex items-center gap-1.5">

@@ -6,6 +6,7 @@ import {
   formatTimelineChartPoints,
   formatValuationPositions,
   formatValuationSummary,
+  sliceTimelineByTimeframe,
 } from './valuationFormatters.ts';
 import type {
   AnnualReportResponse,
@@ -260,5 +261,37 @@ describe('valuationFormatters', () => {
 
     const summary = formatAnnualReportSummary(report, t, 'en-US');
     expect(summary.records[0].breakdown[0].category).toBe('S&P 500');
+  });
+});
+
+describe('sliceTimelineByTimeframe', () => {
+  const point = (date: string) => ({
+    date,
+    invested: 0,
+    value: 0,
+    netProfit: 0,
+    returnPct: 0,
+    contributors: [],
+  });
+  const timeline: PortfolioTimelineResponse = {
+    portfolioId: 'p1',
+    baseCurrency: 'PLN',
+    taxMode: 'NETTO',
+    timeframe: 'MAX',
+    contributors: [],
+    points: ['2025-01-31', '2025-12-15', '2026-01-01', '2026-02-28', '2026-03-31'].map(point),
+  };
+  const dates = (tf: Parameters<typeof sliceTimelineByTimeframe>[1]) =>
+    sliceTimelineByTimeframe(timeline, tf)?.points.map((p) => p.date);
+
+  it('returns the full timeline for MAX', () => {
+    expect(sliceTimelineByTimeframe(timeline, 'MAX')).toBe(timeline);
+  });
+
+  it('cuts from the start of the window anchored on the last point', () => {
+    expect(dates('1M')).toEqual(['2026-02-28', '2026-03-31']);
+    expect(dates('3M')).toEqual(['2026-01-01', '2026-02-28', '2026-03-31']);
+    expect(dates('YTD')).toEqual(['2026-01-01', '2026-02-28', '2026-03-31']);
+    expect(dates('1Y')).toEqual(['2025-12-15', '2026-01-01', '2026-02-28', '2026-03-31']);
   });
 });

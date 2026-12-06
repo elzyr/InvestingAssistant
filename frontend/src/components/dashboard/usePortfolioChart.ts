@@ -171,7 +171,7 @@ export function usePortfolioChart({
           },
         },
         timeScale: {
-          rightOffset: 20,
+          rightOffset: isProjectionActive ? 20 : 1,
           minBarSpacing: 0.02,
           fixLeftEdge: true,
           tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) => {
@@ -193,7 +193,7 @@ export function usePortfolioChart({
         priceFormatter: (val: number) =>
           formatChartPrice(val, metricMode, showAttribution, baseCurrency),
       }),
-    [clearTodayRadiusSec, todayUtcTime, locale, metricMode, showAttribution, baseCurrency]
+    [clearTodayRadiusSec, todayUtcTime, locale, metricMode, showAttribution, baseCurrency, isProjectionActive]
   );
 
   const syncTodayCoord = useCallback((chart: IChartApi | null) => {

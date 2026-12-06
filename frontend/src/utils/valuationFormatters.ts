@@ -5,6 +5,7 @@ import type {
   Position,
   ProfitContributor,
   SubPosition,
+  TimeframeOption,
 } from '../types/dashboard.ts';
 import type {
   AnnualSummaryData,
@@ -251,6 +252,41 @@ export function formatValuationPositions(
       isPriceStale: pos.isPriceStale,
     };
   });
+}
+
+function minusUtcMonths(date: Date, months: number): Date {
+  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(date.getUTCDate(), lastDay));
+  return target;
+}
+
+// Mirrors backend Timeframe.resolveStartDate, anchored on the last point date.
+function timeframeStartIso(timeframe: TimeframeOption, endIso: string): string | null {
+  const end = new Date(`${endIso}T00:00:00Z`);
+  switch (timeframe) {
+    case '1M':
+      return minusUtcMonths(end, 1).toISOString().slice(0, 10);
+    case '3M':
+      return minusUtcMonths(end, 3).toISOString().slice(0, 10);
+    case 'YTD':
+      return `${end.getUTCFullYear()}-01-01`;
+    case '1Y':
+      return minusUtcMonths(end, 12).toISOString().slice(0, 10);
+    default:
+      return null;
+  }
+}
+
+export function sliceTimelineByTimeframe(
+  timeline: PortfolioTimelineResponse | null | undefined,
+  timeframe: TimeframeOption
+): PortfolioTimelineResponse | null | undefined {
+  if (!timeline?.points?.length) return timeline;
+  const startIso = timeframeStartIso(timeframe, timeline.points[timeline.points.length - 1].date);
+  if (!startIso) return timeline;
+  const points = timeline.points.filter((pt) => pt.date >= startIso);
+  return points.length === timeline.points.length ? timeline : { ...timeline, points };
 }
 
 export function formatTimelineChartPoints(
