@@ -74,7 +74,7 @@ public class AuthService {
 
     User savedUser;
     try {
-      savedUser = userRepository.save(user);
+      savedUser = userRepository.saveAndFlush(user);
     } catch (DataIntegrityViolationException ex) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "User with email " + normalizedEmail + " already exists");
