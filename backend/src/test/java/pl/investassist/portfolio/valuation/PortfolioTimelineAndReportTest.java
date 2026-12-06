@@ -954,4 +954,65 @@ class PortfolioTimelineAndReportTest {
         assertThat(metrics.realProfitAmount()).isGreaterThan(0.0);
         assertThat(metrics.realProfitPercent()).isNull();
     }
+    @Test
+    void timelineSamplingIsDailyForRecentMonthsAndPointValuesDoNotDependOnTimeframe() {
+        Portfolio p = new Portfolio();
+        p.setId(UUID.randomUUID());
+        p.setUserId(UUID.randomUUID());
+        p.setBaseCurrency(Currency.PLN);
+
+        Instrument coi = new Instrument();
+        coi.setId(UUID.randomUUID());
+        coi.setSymbol("PL_BOND");
+        coi.setName("Obligacje COI");
+        coi.setType(InstrumentType.BOND);
+        coi.setCurrency(Currency.PLN);
+
+        Transaction buy = new Transaction();
+        buy.setId(UUID.randomUUID());
+        buy.setPortfolio(p);
+        buy.setInstrumentId(coi.getId());
+        buy.setTransactionType(TransactionType.BUY);
+        buy.setQuantity(new BigDecimal("20"));
+        buy.setPrice(new BigDecimal("100"));
+        buy.setCommission(BigDecimal.ZERO);
+        buy.setCurrency(Currency.PLN);
+        buy.setExchangeRate(BigDecimal.ONE);
+        buy.setBaseAmount(new BigDecimal("2000"));
+        buy.setExchangeRateToBase(BigDecimal.ONE);
+        buy.setExecutedAt(LocalDateTime.of(2025, 1, 10, 10, 0));
+        buy.setSeriesName("COI0129");
+        buy.setBondRate(new BigDecimal("10.00"));
+        buy.setBondMargin(new BigDecimal("1.50"));
+        buy.setTermMonths(48);
+
+        var input = ValuationFixtures.input(p, List.of(buy))
+                .instruments(Map.of(coi.getId(), coi))
+                .cpi(new BigDecimal("3.00"))
+                .now(NOW)
+                .build();
+
+        var max = TimelineEngine.build(input, Timeframe.MAX).points();
+        var oneYear = TimelineEngine.build(input, Timeframe.ONE_YEAR).points();
+
+        LocalDate today = NOW.toLocalDate();
+        assertThat(max.getFirst().date()).isEqualTo(LocalDate.of(2025, 1, 10));
+        assertThat(max.getLast().date()).isEqualTo(today);
+        assertThat(max).extracting(pt -> pt.date()).isSorted().doesNotHaveDuplicates();
+
+        LocalDate denseFrom = today.minusMonths(3);
+        long recentDates = max.stream().filter(pt -> pt.date().isAfter(denseFrom)).count();
+        assertThat(recentDates).isEqualTo(java.time.temporal.ChronoUnit.DAYS.between(denseFrom, today));
+        assertThat(max.size()).isLessThanOrEqualTo(3 + 92 + 300);
+
+        var maxByDate = max.stream().collect(java.util.stream.Collectors.toMap(pt -> pt.date(), pt -> pt));
+        var common = oneYear.stream().filter(pt -> maxByDate.containsKey(pt.date())).toList();
+        assertThat(common).hasSizeGreaterThan(90);
+        for (var pt : common) {
+            var other = maxByDate.get(pt.date());
+            assertThat(pt.value()).isEqualByComparingTo(other.value());
+            assertThat(pt.invested()).isEqualByComparingTo(other.invested());
+            assertThat(pt.netProfit()).isEqualByComparingTo(other.netProfit());
+        }
+    }
 }

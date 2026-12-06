@@ -7,10 +7,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.ProfitContributorDto;
 import pl.investassist.portfolio.dto.response.PortfolioTimelineResponse.TimelinePointDto;
@@ -18,7 +18,9 @@ import pl.investassist.portfolio.entity.Transaction;
 
 public final class TimelineEngine {
 
-  private static final int MAX_POINTS = 120;
+  private static final int DENSE_MONTHS = 3;
+  private static final int MIN_SPARSE_STEP_DAYS = 3;
+  private static final int MAX_SPARSE_POINTS = 300;
   private static final int TOP_LIMIT = 5;
   private static final String OTHER = "OTHER";
 
@@ -76,17 +78,17 @@ public final class TimelineEngine {
   }
 
   private static List<LocalDate> sampleDates(LocalDate startDate, LocalDate endDate) {
-    long totalDays = ChronoUnit.DAYS.between(startDate, endDate);
-    if (totalDays <= 0) {
+    if (!startDate.isBefore(endDate)) {
       return List.of(endDate);
     }
-    Set<LocalDate> dates = new LinkedHashSet<>();
-    int stepCount = (int) Math.min(MAX_POINTS - 1, totalDays);
-    for (int index = 0; index < stepCount; index++) {
-      long offset = Math.round((double) index * totalDays / stepCount);
-      dates.add(startDate.plusDays(offset));
+    LocalDate denseFrom = endDate.minusMonths(DENSE_MONTHS);
+    long sparseDays = Math.max(0, ChronoUnit.DAYS.between(startDate, denseFrom));
+    int sparseStep = (int) Math.max(MIN_SPARSE_STEP_DAYS, Math.ceilDiv(sparseDays, MAX_SPARSE_POINTS));
+    Set<LocalDate> dates = new TreeSet<>();
+    dates.add(startDate);
+    for (LocalDate date = endDate; date.isAfter(startDate); date = date.minusDays(date.isAfter(denseFrom) ? 1 : sparseStep)) {
+      dates.add(date);
     }
-    dates.add(endDate);
     return new ArrayList<>(dates);
   }
 

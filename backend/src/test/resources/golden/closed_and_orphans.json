@@ -976,7 +976,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-03-25",
+      "date" : "2025-03-11",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1027,7 +1027,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-05-14",
+      "date" : "2025-04-16",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1078,7 +1078,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-07-03",
+      "date" : "2025-05-22",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1129,10 +1129,112 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-22",
+      "date" : "2025-06-27",
+      "value" : 6000.00,
+      "invested" : 6000.00,
+      "netProfit" : 0.00,
+      "returnPct" : 0.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 6000.00,
+        "costBase" : 6000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-08-02",
+      "value" : 6000.00,
+      "invested" : 6000.00,
+      "netProfit" : 0.00,
+      "returnPct" : 0.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 6000.00,
+        "costBase" : 6000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-09-07",
       "value" : 0.00,
       "invested" : 0.00,
-      "netProfit" : 810.00,
+      "netProfit" : 842.40,
       "returnPct" : 0.00,
       "contributors" : [ {
         "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
@@ -1141,7 +1243,7 @@
         "category" : "PL_STOCKS",
         "valuationBase" : 0.00,
         "costBase" : 0.00,
-        "gainBase" : 810.00,
+        "gainBase" : 842.40,
         "returnContributionPct" : 0.00,
         "sharePct" : 100.0,
         "isOther" : false
@@ -1180,7 +1282,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-10-12",
+      "date" : "2025-10-13",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 842.40,
@@ -1231,7 +1333,58 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-01",
+      "date" : "2025-11-18",
+      "value" : 1000.00,
+      "invested" : 1000.00,
+      "netProfit" : 842.40,
+      "returnPct" : 84.24,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 100.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1000.00,
+        "costBase" : 1000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-12-24",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 907.20,
@@ -1282,7 +1435,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-01-20",
+      "date" : "2026-01-29",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -1333,7 +1486,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-03-11",
+      "date" : "2026-03-06",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -1384,7 +1537,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-04-30",
+      "date" : "2026-03-24",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -1432,6 +1585,312 @@
         "gainBase" : 24.30,
         "returnContributionPct" : 2.43,
         "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-05",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-17",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-29",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-11",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-23",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-04",
+      "value" : 1145.80,
+      "invested" : 1000.00,
+      "netProfit" : 1077.30,
+      "returnPct" : 107.73,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 78.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1145.80,
+        "costBase" : 1000.00,
+        "gainBase" : 145.80,
+        "returnContributionPct" : 14.58,
+        "sharePct" : 13.5,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.3,
         "isOther" : false
       } ]
     }, {
@@ -1589,7 +2048,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-03-25",
+      "date" : "2025-03-11",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1640,7 +2099,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-05-14",
+      "date" : "2025-04-16",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1691,7 +2150,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-07-03",
+      "date" : "2025-05-22",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1742,10 +2201,112 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-22",
+      "date" : "2025-06-27",
+      "value" : 6000.00,
+      "invested" : 6000.00,
+      "netProfit" : 0.00,
+      "returnPct" : 0.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 6000.00,
+        "costBase" : 6000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-08-02",
+      "value" : 6000.00,
+      "invested" : 6000.00,
+      "netProfit" : 0.00,
+      "returnPct" : 0.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 6000.00,
+        "costBase" : 6000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-09-07",
       "value" : 0.00,
       "invested" : 0.00,
-      "netProfit" : 1000.00,
+      "netProfit" : 1040.00,
       "returnPct" : 0.00,
       "contributors" : [ {
         "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
@@ -1754,7 +2315,7 @@
         "category" : "PL_STOCKS",
         "valuationBase" : 0.00,
         "costBase" : 0.00,
-        "gainBase" : 1000.00,
+        "gainBase" : 1040.00,
         "returnContributionPct" : 0.00,
         "sharePct" : 100.0,
         "isOther" : false
@@ -1793,7 +2354,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-10-12",
+      "date" : "2025-10-13",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 1040.00,
@@ -1844,7 +2405,58 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-01",
+      "date" : "2025-11-18",
+      "value" : 1000.00,
+      "invested" : 1000.00,
+      "netProfit" : 1040.00,
+      "returnPct" : 104.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 100.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1000.00,
+        "costBase" : 1000.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 0.00,
+        "returnContributionPct" : 0.00,
+        "sharePct" : 0.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-12-24",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 1120.00,
@@ -1895,7 +2507,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-01-20",
+      "date" : "2026-01-29",
       "value" : 1100.00,
       "invested" : 1000.00,
       "netProfit" : 1250.00,
@@ -1946,7 +2558,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-03-11",
+      "date" : "2026-03-06",
       "value" : 1100.00,
       "invested" : 1000.00,
       "netProfit" : 1250.00,
@@ -1997,7 +2609,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-04-30",
+      "date" : "2026-03-24",
       "value" : 1100.00,
       "invested" : 1000.00,
       "netProfit" : 1250.00,
@@ -2045,6 +2657,312 @@
         "gainBase" : 30.00,
         "returnContributionPct" : 3.00,
         "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-05",
+      "value" : 1100.00,
+      "invested" : 1000.00,
+      "netProfit" : 1250.00,
+      "returnPct" : 125.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1100.00,
+        "costBase" : 1000.00,
+        "gainBase" : 100.00,
+        "returnContributionPct" : 10.00,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-17",
+      "value" : 1100.00,
+      "invested" : 1000.00,
+      "netProfit" : 1250.00,
+      "returnPct" : 125.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1100.00,
+        "costBase" : 1000.00,
+        "gainBase" : 100.00,
+        "returnContributionPct" : 10.00,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-29",
+      "value" : 1100.00,
+      "invested" : 1000.00,
+      "netProfit" : 1250.00,
+      "returnPct" : 125.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1100.00,
+        "costBase" : 1000.00,
+        "gainBase" : 100.00,
+        "returnContributionPct" : 10.00,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-11",
+      "value" : 1100.00,
+      "invested" : 1000.00,
+      "netProfit" : 1250.00,
+      "returnPct" : 125.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1100.00,
+        "costBase" : 1000.00,
+        "gainBase" : 100.00,
+        "returnContributionPct" : 10.00,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-23",
+      "value" : 1100.00,
+      "invested" : 1000.00,
+      "netProfit" : 1250.00,
+      "returnPct" : 125.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1100.00,
+        "costBase" : 1000.00,
+        "gainBase" : 100.00,
+        "returnContributionPct" : 10.00,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-04",
+      "value" : 1180.00,
+      "invested" : 1000.00,
+      "netProfit" : 1330.00,
+      "returnPct" : 133.00,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 1040.00,
+        "returnContributionPct" : 104.00,
+        "sharePct" : 78.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1180.00,
+        "costBase" : 1000.00,
+        "gainBase" : 180.00,
+        "returnContributionPct" : 18.00,
+        "sharePct" : 13.5,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 80.00,
+        "returnContributionPct" : 8.00,
+        "sharePct" : 6.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 30.00,
+        "returnContributionPct" : 3.00,
+        "sharePct" : 2.3,
         "isOther" : false
       } ]
     }, {
@@ -2202,7 +3120,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-07-22",
+      "date" : "2025-07-21",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -2253,7 +3171,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-28",
+      "date" : "2025-08-26",
       "value" : 0.00,
       "invested" : 0.00,
       "netProfit" : 810.00,
@@ -2304,7 +3222,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-10-03",
+      "date" : "2025-10-01",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 842.40,
@@ -2355,7 +3273,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-11-09",
+      "date" : "2025-11-06",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 842.40,
@@ -2406,7 +3324,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-16",
+      "date" : "2025-12-12",
       "value" : 1000.00,
       "invested" : 1000.00,
       "netProfit" : 907.20,
@@ -2457,7 +3375,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-01-22",
+      "date" : "2026-01-17",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -2508,7 +3426,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-02-28",
+      "date" : "2026-02-22",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -2559,7 +3477,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-04-05",
+      "date" : "2026-03-20",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -2610,7 +3528,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-05-12",
+      "date" : "2026-04-01",
       "value" : 1081.00,
       "invested" : 1000.00,
       "netProfit" : 1012.50,
@@ -2658,6 +3576,312 @@
         "gainBase" : 24.30,
         "returnContributionPct" : 2.43,
         "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-13",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-25",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-07",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-19",
+      "value" : 1081.00,
+      "invested" : 1000.00,
+      "netProfit" : 1012.50,
+      "returnPct" : 101.25,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 83.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1081.00,
+        "costBase" : 1000.00,
+        "gainBase" : 81.00,
+        "returnContributionPct" : 8.10,
+        "sharePct" : 8.0,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.4,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.4,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-31",
+      "value" : 1145.80,
+      "invested" : 1000.00,
+      "netProfit" : 1077.30,
+      "returnPct" : 107.73,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 78.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1145.80,
+        "costBase" : 1000.00,
+        "gainBase" : 145.80,
+        "returnContributionPct" : 14.58,
+        "sharePct" : 13.5,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.3,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-12",
+      "value" : 1145.80,
+      "invested" : 1000.00,
+      "netProfit" : 1077.30,
+      "returnPct" : 107.73,
+      "contributors" : [ {
+        "id" : "INST:1f0ca8ab-1b56-3fda-b9c6-22298a0a5121",
+        "name" : "CD Projekt",
+        "symbol" : "CDR.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 842.40,
+        "returnContributionPct" : 84.24,
+        "sharePct" : 78.2,
+        "isOther" : false
+      }, {
+        "id" : "INST:f91f7700-a724-3aad-8feb-06b81b52d344",
+        "name" : "KGHM",
+        "symbol" : "KGH.WA",
+        "category" : "PL_STOCKS",
+        "valuationBase" : 1145.80,
+        "costBase" : 1000.00,
+        "gainBase" : 145.80,
+        "returnContributionPct" : 14.58,
+        "sharePct" : 13.5,
+        "isOther" : false
+      }, {
+        "id" : "INST:01fad284-3ee8-3e63-811e-1b318adc18e7",
+        "name" : "Orphan",
+        "symbol" : "ORPH.WA",
+        "category" : "OTHER",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 64.80,
+        "returnContributionPct" : 6.48,
+        "sharePct" : 6.0,
+        "isOther" : false
+      }, {
+        "id" : "BOND:OTS",
+        "name" : "OTS",
+        "symbol" : "OTS",
+        "category" : "TREASURY_BONDS",
+        "valuationBase" : 0.00,
+        "costBase" : 0.00,
+        "gainBase" : 24.30,
+        "returnContributionPct" : 2.43,
+        "sharePct" : 2.3,
         "isOther" : false
       } ]
     }, {

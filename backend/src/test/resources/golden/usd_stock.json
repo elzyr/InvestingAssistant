@@ -747,7 +747,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-05-16",
+      "date" : "2025-05-07",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -765,7 +765,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-06-30",
+      "date" : "2025-06-12",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -783,7 +783,25 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-13",
+      "date" : "2025-07-18",
+      "value" : 5850.00,
+      "invested" : 6000.00,
+      "netProfit" : -150.00,
+      "returnPct" : -2.50,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 5850.00,
+        "costBase" : 6000.00,
+        "gainBase" : -150.00,
+        "returnContributionPct" : -2.50,
+        "sharePct" : -100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-08-23",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -801,7 +819,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-09-26",
+      "date" : "2025-09-28",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -819,7 +837,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-11-09",
+      "date" : "2025-11-03",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -837,7 +855,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-24",
+      "date" : "2025-12-09",
       "value" : 11043.60,
       "invested" : 9780.00,
       "netProfit" : 1263.60,
@@ -855,7 +873,25 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-02-06",
+      "date" : "2026-01-14",
+      "value" : 11043.60,
+      "invested" : 9780.00,
+      "netProfit" : 1263.60,
+      "returnPct" : 12.92,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 11043.60,
+        "costBase" : 9780.00,
+        "gainBase" : 1263.60,
+        "returnContributionPct" : 12.92,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-02-19",
       "value" : 8512.38,
       "invested" : 7380.00,
       "netProfit" : 1712.34,
@@ -873,7 +909,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-03-22",
+      "date" : "2026-03-19",
       "value" : 8173.80,
       "invested" : 7380.00,
       "netProfit" : 1413.61,
@@ -891,7 +927,61 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-05-05",
+      "date" : "2026-03-31",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-12",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-24",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-06",
       "value" : 8352.00,
       "invested" : 7380.00,
       "netProfit" : 1591.81,
@@ -905,6 +995,60 @@
         "costBase" : 7380.00,
         "gainBase" : 1591.81,
         "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-18",
+      "value" : 8352.00,
+      "invested" : 7380.00,
+      "netProfit" : 1591.81,
+      "returnPct" : 21.57,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8352.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1591.81,
+        "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-30",
+      "value" : 8352.00,
+      "invested" : 7380.00,
+      "netProfit" : 1591.81,
+      "returnPct" : 21.57,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8352.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1591.81,
+        "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-11",
+      "value" : 8265.13,
+      "invested" : 7380.00,
+      "netProfit" : 1504.94,
+      "returnPct" : 20.39,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8265.13,
+        "costBase" : 7380.00,
+        "gainBase" : 1504.94,
+        "returnContributionPct" : 20.39,
         "sharePct" : 100.0,
         "isOther" : false
       } ]
@@ -964,7 +1108,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-05-16",
+      "date" : "2025-05-07",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -982,7 +1126,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-06-30",
+      "date" : "2025-06-12",
       "value" : 6000.00,
       "invested" : 6000.00,
       "netProfit" : 0.00,
@@ -1000,7 +1144,25 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-13",
+      "date" : "2025-07-18",
+      "value" : 5850.00,
+      "invested" : 6000.00,
+      "netProfit" : -150.00,
+      "returnPct" : -2.50,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 5850.00,
+        "costBase" : 6000.00,
+        "gainBase" : -150.00,
+        "returnContributionPct" : -2.50,
+        "sharePct" : -100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2025-08-23",
       "value" : 6435.00,
       "invested" : 6000.00,
       "netProfit" : 435.00,
@@ -1018,7 +1180,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-09-26",
+      "date" : "2025-09-28",
       "value" : 6435.00,
       "invested" : 6000.00,
       "netProfit" : 435.00,
@@ -1036,7 +1198,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-11-09",
+      "date" : "2025-11-03",
       "value" : 6435.00,
       "invested" : 6000.00,
       "netProfit" : 435.00,
@@ -1054,7 +1216,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-24",
+      "date" : "2025-12-09",
       "value" : 11340.00,
       "invested" : 9780.00,
       "netProfit" : 1560.00,
@@ -1072,7 +1234,25 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-02-06",
+      "date" : "2026-01-14",
+      "value" : 11340.00,
+      "invested" : 9780.00,
+      "netProfit" : 1560.00,
+      "returnPct" : 15.95,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 11340.00,
+        "costBase" : 9780.00,
+        "gainBase" : 1560.00,
+        "returnContributionPct" : 15.95,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-02-19",
       "value" : 8778.00,
       "invested" : 7380.00,
       "netProfit" : 2114.00,
@@ -1090,7 +1270,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-03-22",
+      "date" : "2026-03-19",
       "value" : 8360.00,
       "invested" : 7380.00,
       "netProfit" : 1745.20,
@@ -1108,7 +1288,61 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-05-05",
+      "date" : "2026-03-31",
+      "value" : 8360.00,
+      "invested" : 7380.00,
+      "netProfit" : 1745.20,
+      "returnPct" : 23.65,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8360.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1745.20,
+        "returnContributionPct" : 23.65,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-12",
+      "value" : 8360.00,
+      "invested" : 7380.00,
+      "netProfit" : 1745.20,
+      "returnPct" : 23.65,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8360.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1745.20,
+        "returnContributionPct" : 23.65,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-24",
+      "value" : 8360.00,
+      "invested" : 7380.00,
+      "netProfit" : 1745.20,
+      "returnPct" : 23.65,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8360.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1745.20,
+        "returnContributionPct" : 23.65,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-06",
       "value" : 8580.00,
       "invested" : 7380.00,
       "netProfit" : 1965.20,
@@ -1122,6 +1356,60 @@
         "costBase" : 7380.00,
         "gainBase" : 1965.20,
         "returnContributionPct" : 26.63,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-18",
+      "value" : 8580.00,
+      "invested" : 7380.00,
+      "netProfit" : 1965.20,
+      "returnPct" : 26.63,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8580.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1965.20,
+        "returnContributionPct" : 26.63,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-30",
+      "value" : 8580.00,
+      "invested" : 7380.00,
+      "netProfit" : 1965.20,
+      "returnPct" : 26.63,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8580.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1965.20,
+        "returnContributionPct" : 26.63,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-11",
+      "value" : 8472.75,
+      "invested" : 7380.00,
+      "netProfit" : 1857.95,
+      "returnPct" : 25.18,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8472.75,
+        "costBase" : 7380.00,
+        "gainBase" : 1857.95,
+        "returnContributionPct" : 25.18,
         "sharePct" : 100.0,
         "isOther" : false
       } ]
@@ -1181,7 +1469,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-07-22",
+      "date" : "2025-07-21",
       "value" : 5850.00,
       "invested" : 6000.00,
       "netProfit" : -150.00,
@@ -1199,7 +1487,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-08-28",
+      "date" : "2025-08-26",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -1217,7 +1505,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-10-03",
+      "date" : "2025-10-01",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -1235,7 +1523,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-11-09",
+      "date" : "2025-11-06",
       "value" : 6352.35,
       "invested" : 6000.00,
       "netProfit" : 352.35,
@@ -1253,7 +1541,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2025-12-16",
+      "date" : "2025-12-12",
       "value" : 11043.60,
       "invested" : 9780.00,
       "netProfit" : 1263.60,
@@ -1271,7 +1559,25 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-01-22",
+      "date" : "2026-01-17",
+      "value" : 11043.60,
+      "invested" : 9780.00,
+      "netProfit" : 1263.60,
+      "returnPct" : 12.92,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 11043.60,
+        "costBase" : 9780.00,
+        "gainBase" : 1263.60,
+        "returnContributionPct" : 12.92,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-02-22",
       "value" : 8512.38,
       "invested" : 7380.00,
       "netProfit" : 1712.34,
@@ -1289,25 +1595,7 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-02-28",
-      "value" : 8512.38,
-      "invested" : 7380.00,
-      "netProfit" : 1712.34,
-      "returnPct" : 23.20,
-      "contributors" : [ {
-        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
-        "name" : "Apple",
-        "symbol" : "AAPL",
-        "category" : "US_STOCKS",
-        "valuationBase" : 8512.38,
-        "costBase" : 7380.00,
-        "gainBase" : 1712.34,
-        "returnContributionPct" : 23.20,
-        "sharePct" : 100.0,
-        "isOther" : false
-      } ]
-    }, {
-      "date" : "2026-04-05",
+      "date" : "2026-03-20",
       "value" : 8173.80,
       "invested" : 7380.00,
       "netProfit" : 1413.61,
@@ -1325,7 +1613,61 @@
         "isOther" : false
       } ]
     }, {
-      "date" : "2026-05-12",
+      "date" : "2026-04-01",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-13",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-04-25",
+      "value" : 8173.80,
+      "invested" : 7380.00,
+      "netProfit" : 1413.61,
+      "returnPct" : 19.15,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8173.80,
+        "costBase" : 7380.00,
+        "gainBase" : 1413.61,
+        "returnContributionPct" : 19.15,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-07",
       "value" : 8352.00,
       "invested" : 7380.00,
       "netProfit" : 1591.81,
@@ -1339,6 +1681,60 @@
         "costBase" : 7380.00,
         "gainBase" : 1591.81,
         "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-19",
+      "value" : 8352.00,
+      "invested" : 7380.00,
+      "netProfit" : 1591.81,
+      "returnPct" : 21.57,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8352.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1591.81,
+        "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-05-31",
+      "value" : 8352.00,
+      "invested" : 7380.00,
+      "netProfit" : 1591.81,
+      "returnPct" : 21.57,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8352.00,
+        "costBase" : 7380.00,
+        "gainBase" : 1591.81,
+        "returnContributionPct" : 21.57,
+        "sharePct" : 100.0,
+        "isOther" : false
+      } ]
+    }, {
+      "date" : "2026-06-12",
+      "value" : 8405.91,
+      "invested" : 7380.00,
+      "netProfit" : 1645.72,
+      "returnPct" : 22.30,
+      "contributors" : [ {
+        "id" : "INST:8b10e4ae-9eeb-3684-921a-9ab27e4d87aa",
+        "name" : "Apple",
+        "symbol" : "AAPL",
+        "category" : "US_STOCKS",
+        "valuationBase" : 8405.91,
+        "costBase" : 7380.00,
+        "gainBase" : 1645.72,
+        "returnContributionPct" : 22.30,
         "sharePct" : 100.0,
         "isOther" : false
       } ]
