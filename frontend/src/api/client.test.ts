@@ -99,4 +99,15 @@ describe('api client', () => {
     expect(extractApiErrorMessage(failure(config, 503, { detail: 'provider down' }), 'fallback')).toBe('provider down');
     expect(extractApiErrorMessage(failure(config, 422, { detail: [{ msg: 'bad' }] }), 'fallback')).toBe('fallback');
   });
+
+  it('sends Accept-Language header matching the active i18n language', async () => {
+    let seenLang: unknown;
+    useAdapter(async (config) => {
+      seenLang = config.headers['Accept-Language'];
+      return ok(config, []);
+    });
+
+    await apiClient.get('/api/friends');
+    expect(seenLang).toBe('en');
+  });
 });

@@ -15,36 +15,30 @@ import {
   useUpdateLeaderboardPortfolioMutation,
 } from '../api/friendsApi.ts';
 import type { LeaderboardEntry, LeaderboardTimeframe } from '../types/friends.ts';
-import { formatSignedFixedPercent, getValueColorClass } from '../utils/format.ts';
+import { formatSignedFixedPercent, getValueColorClass, toLocale } from '../utils/format.ts';
+import { formatDisplayDate, formatShortDisplayDate } from '../utils/domain/dates.ts';
 import { Button } from '../components/common/Button.tsx';
+import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { FieldLabel, Input, Select } from '../components/common/FormFields.tsx';
+import { InfoTip } from '../components/common/InfoTip.tsx';
 import { Thead, Th } from '../components/common/Table.tsx';
+import { ToastBanner } from '../components/common/ToastBanner.tsx';
 
 const TIMEFRAMES: readonly LeaderboardTimeframe[] = ['1M', '3M', '6M', 'YTD', '1Y', 'MAX'];
 
-function formatFullDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return '';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
-}
-
-function formatShortDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return '';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}.${parts[1]}`;
-}
-
 export const FriendsPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toLocale(i18n.language);
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>('YTD');
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [friendCodeError, setFriendCodeError] = useState<string | null>(null);
   const [dismissedQueryError, setDismissedQueryError] = useState<unknown>(null);
   const [copied, setCopied] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
+  const [pendingRemoveFriend, setPendingRemoveFriend] = useState<{ id: string; name: string } | null>(null);
 
   const codeInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<number | null>(null);
@@ -90,11 +84,12 @@ export const FriendsPage: React.FC = () => {
     ? (overview.myLeaderboardPortfolioId ?? '')
     : (leaderboard?.mySelectedPortfolioId ?? '');
 
-  const runAction = async (fn: () => Promise<unknown>) => {
+  const runAction = async (fn: () => Promise<unknown>, successMessage?: string) => {
     setFriendCodeError(null);
     setActionError(null);
     try {
       await fn();
+      if (successMessage) setToastMessage(successMessage);
     } catch (err) {
       setActionError(getApiErrorMessage(err, t('errors.generalError')));
     }
@@ -102,7 +97,10 @@ export const FriendsPage: React.FC = () => {
 
   const handlePortfolioChange = (rawValue: string) => {
     const portfolioId = rawValue === '' ? null : rawValue;
-    void runAction(() => updatePortfolio({ portfolioId }).unwrap());
+    void runAction(
+      () => updatePortfolio({ portfolioId }).unwrap(),
+      t('friends.toastPortfolioUpdated')
+    );
   };
 
   const handleAddFriend = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -118,6 +116,7 @@ export const FriendsPage: React.FC = () => {
     try {
       await sendFriendRequest({ friendCode: normalized }).unwrap();
       setFriendCodeInput('');
+      setToastMessage(t('friends.toastRequestSent'));
     } catch (err) {
       setFriendCodeError(getApiErrorMessage(err, t('errors.generalError')));
     }
@@ -128,6 +127,7 @@ export const FriendsPage: React.FC = () => {
     try {
       await navigator.clipboard.writeText(overview.myFriendCode);
       setCopied(true);
+      setToastMessage(t('friends.toastCodeCopied'));
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
@@ -146,7 +146,7 @@ export const FriendsPage: React.FC = () => {
       );
     }
     if (entry.status === 'EMPTY') {
-      return <span className="text-zinc-500">{t('friends.statusEmpty')}</span>;
+      return <span className="text-zinc-400">{t('friends.statusEmpty')}</span>;
     }
     return <span className="text-amber-400/90">{t('friends.statusDegraded')}</span>;
   };
@@ -168,7 +168,7 @@ export const FriendsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           {leaderboard?.snapshotDate && (
             <span className="px-2.5 py-1 rounded-lg border border-zinc-800 bg-chrome text-xs font-mono text-zinc-300">
-              {t('friends.snapshotAsOf', { date: formatFullDate(leaderboard.snapshotDate) })}
+              {t('friends.snapshotAsOf', { date: formatDisplayDate(leaderboard.snapshotDate, locale) })}
             </span>
           )}
           <div
@@ -184,7 +184,7 @@ export const FriendsPage: React.FC = () => {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setTimeframe(tf)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
                     active
                       ? 'bg-zinc-100 text-zinc-950 font-semibold'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -209,6 +209,8 @@ export const FriendsPage: React.FC = () => {
         }}
       />
 
+      <ToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+
       {leaderboard && leaderboard.mySelectedPortfolioId === null && (
         <div
           role="status"
@@ -222,7 +224,12 @@ export const FriendsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <section className="lg:col-span-2 rounded-xl border border-zinc-800/80 bg-chrome overflow-hidden">
           <div className="px-4 py-3 border-b border-zinc-800/80 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-zinc-100">{t('friends.leaderboardTitle')}</h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-semibold text-zinc-100">{t('friends.leaderboardTitle')}</h2>
+              <InfoTip label={t('friends.leaderboardTitle')}>
+                {t('friends.twrHelp')}
+              </InfoTip>
+            </div>
             {leaderboard?.targetCurrency && (
               <span className="text-[11px] font-mono text-zinc-400">
                 {t('friends.targetCurrencyLabel', { currency: leaderboard.targetCurrency })}
@@ -276,7 +283,7 @@ export const FriendsPage: React.FC = () => {
                             {entry.partialPeriod && entry.portfolioStartDate && (
                               <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-300">
                                 {t('friends.sinceBadge', {
-                                  date: formatShortDate(entry.portfolioStartDate),
+                                  date: formatShortDisplayDate(entry.portfolioStartDate, locale),
                                 })}
                               </span>
                             )}
@@ -324,28 +331,28 @@ export const FriendsPage: React.FC = () => {
               <span className="block text-xs font-medium text-zinc-300">
                 {t('friends.yourFriendCode')}
               </span>
-              <div className="flex items-center justify-between gap-2">
-                <code className="px-2.5 py-1.5 rounded bg-canvas border border-zinc-800 font-mono text-sm text-emerald-300 tracking-wider">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <code className="px-2.5 py-1.5 rounded-lg bg-canvas border border-zinc-800 font-mono text-sm text-emerald-300 tracking-wider shrink-0">
                   {overview?.myFriendCode ?? '—'}
                 </code>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     variant="secondary"
                     onClick={() => void handleCopyCode()}
                     disabled={!overview?.myFriendCode}
                     aria-label={t('friends.copyCode')}
-                    className="inline-flex items-center gap-1"
+                    className="whitespace-nowrap shrink-0"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
                     <span>{copied ? t('friends.copied') : t('friends.copyCode')}</span>
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() => void runAction(() => regenerateCode().unwrap())}
+                    onClick={() => setConfirmRegenerateOpen(true)}
                     disabled={regenerating}
-                    className="inline-flex items-center gap-1"
+                    className="whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${regenerating ? 'animate-spin' : ''}`} />
                     <span>{t('friends.regenerateCode')}</span>
                   </Button>
                 </div>
@@ -419,7 +426,10 @@ export const FriendsPage: React.FC = () => {
                         variant="success"
                         disabled={accepting || rejecting}
                         onClick={() =>
-                          void runAction(() => acceptFriendRequest(req.friendshipId).unwrap())
+                          void runAction(
+                            () => acceptFriendRequest(req.friendshipId).unwrap(),
+                            t('friends.toastRequestAccepted')
+                          )
                         }
                       >
                         {t('friends.accept')}
@@ -500,7 +510,10 @@ export const FriendsPage: React.FC = () => {
                       variant="danger"
                       disabled={removing}
                       onClick={() =>
-                        void runAction(() => removeFriend(friend.friendshipId).unwrap())
+                        setPendingRemoveFriend({
+                          id: friend.friendshipId,
+                          name: friend.displayName,
+                        })
                       }
                     >
                       {t('friends.removeFriend')}
@@ -512,6 +525,38 @@ export const FriendsPage: React.FC = () => {
           </section>
         </aside>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmRegenerateOpen}
+        message={t('friends.confirmRegenerate')}
+        confirmLabel={t('friends.confirmRegenerateAction')}
+        confirmVariant="primary"
+        onConfirm={() => {
+          setConfirmRegenerateOpen(false);
+          void runAction(
+            () => regenerateCode().unwrap(),
+            t('friends.toastCodeRegenerated')
+          );
+        }}
+        onCancel={() => setConfirmRegenerateOpen(false)}
+      />
+
+      <ConfirmModal
+        isOpen={pendingRemoveFriend !== null}
+        message={
+          pendingRemoveFriend
+            ? t('friends.confirmRemove', { name: pendingRemoveFriend.name })
+            : ''
+        }
+        onConfirm={() => {
+          const target = pendingRemoveFriend;
+          setPendingRemoveFriend(null);
+          if (target) {
+            void runAction(() => removeFriend(target.id).unwrap());
+          }
+        }}
+        onCancel={() => setPendingRemoveFriend(null)}
+      />
     </div>
   );
 };

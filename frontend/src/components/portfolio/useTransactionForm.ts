@@ -52,6 +52,7 @@ function buildExecutedAt(
 
 interface UseTransactionFormParams {
   onClose: () => void;
+  onSuccess?: (action: 'create' | 'update' | 'delete') => void;
   portfolioId: string;
   defaultCurrency: Currency;
   transaction?: TransactionResponse | null;
@@ -60,6 +61,7 @@ interface UseTransactionFormParams {
 
 export function useTransactionForm({
   onClose,
+  onSuccess,
   portfolioId,
   defaultCurrency,
   transaction,
@@ -207,7 +209,12 @@ export function useTransactionForm({
       return;
     }
     if (!isBond && parsedFee !== undefined && (isNaN(parsedFee) || parsedFee < 0 || parsedFee > 100)) {
-      setError(t('errors.saveTransaction'));
+      setError(t('transactionModal.errorFxFeeRange'));
+      return;
+    }
+
+    if (isBond && !state.seriesName.trim()) {
+      setError(t('transactionModal.errorSeriesRequired'));
       return;
     }
 
@@ -252,8 +259,10 @@ export function useTransactionForm({
           transactionId: transaction.id,
           request: requestPayload,
         }).unwrap();
+        onSuccess?.('update');
       } else {
         await createTransaction({ portfolioId, request: requestPayload }).unwrap();
+        onSuccess?.('create');
       }
       onClose();
     } catch (err: unknown) {
@@ -271,6 +280,7 @@ export function useTransactionForm({
     setError(null);
     try {
       await deleteTransaction({ portfolioId, transactionId: transaction.id }).unwrap();
+      onSuccess?.('delete');
       onClose();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, t('errors.deleteTransaction')));

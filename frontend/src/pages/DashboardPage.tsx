@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
+import { Loader2 } from 'lucide-react';
 import { useActivePortfolio } from '../hooks/useActivePortfolio.ts';
 import { useDismissibleError } from '../hooks/useDismissibleError.ts';
 import { useLastValueFor } from '../hooks/useLastValueFor.ts';
@@ -21,6 +22,7 @@ import {
   parsePortfolioTransferJson,
 } from '../utils/portfolioTransfer.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
+import { ToastBanner } from '../components/common/ToastBanner.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { CreatePortfolioModal } from '../components/portfolio/CreatePortfolioModal.tsx';
 import { TransactionHistoryModal } from '../components/portfolio/TransactionHistoryModal.tsx';
@@ -74,6 +76,7 @@ export const DashboardPage = () => {
   const [activeFilter, setActiveFilter] = useState<AssetFilterType>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('value');
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [triggerExport, { isFetching: exporting }] = useLazyExportPortfolioQuery();
   const [importPortfolio, { isLoading: importing }] = useImportPortfolioMutation();
@@ -174,6 +177,7 @@ export const DashboardPage = () => {
     try {
       const payload = await triggerExport(activePortfolioId).unwrap();
       downloadPortfolioJson(payload, activePortfolio?.name);
+      setToastMessage(t('dashboard.toast.portfolioExported'));
     } catch (err: unknown) {
       setTransferError(getApiErrorMessage(err, t('errors.exportPortfolio')));
     }
@@ -193,12 +197,18 @@ export const DashboardPage = () => {
       }
       const imported = await importPortfolio(parsed).unwrap();
       selectPortfolio(imported.id);
+      setToastMessage(t('dashboard.toast.portfolioImported'));
     } catch (err: unknown) {
       setTransferError(getApiErrorMessage(err, t('errors.importPortfolio')));
     }
   };
 
   const editingTx = txModalState && txModalState !== 'new' ? txModalState : null;
+  const isInitialLoading =
+    (portfolios.length === 0 && portfoliosFetching) ||
+    (Boolean(activePortfolioId) &&
+      !valuation &&
+      (valuationQuery.isLoading || valuationQuery.isFetching));
 
   return (
     <div className="w-full max-w-[1920px] mx-auto px-6 lg:px-8 py-6 space-y-4">
@@ -232,6 +242,8 @@ export const DashboardPage = () => {
         }}
       />
 
+      <ToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+
       {valuation?.positions?.some(
         (p) => p.isPriceUnavailable || p.isPriceStale || p.isCpiUnavailable
       ) && (
@@ -243,43 +255,65 @@ export const DashboardPage = () => {
         </div>
       )}
 
-      <KpiGrid summary={dashboardSummary} />
+      {isInitialLoading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center"
+        >
+          <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mb-3" aria-hidden="true" />
+          <span className="text-sm text-zinc-300">{t('dashboard.loading')}</span>
+        </div>
+      ) : (
+        <>
+          <KpiGrid summary={dashboardSummary} />
 
-      <PortfolioChart
-        data={chartData}
-        baseCurrency={baseCurrency}
-        taxMode={taxMode}
-        timeframe={timeframe}
-        onTimeframeChange={setTimeframe}
-        metricMode={metricMode}
-        onMetricModeChange={setMetricMode}
-        projection={projection}
-      />
+          <PortfolioChart
+            data={chartData}
+            baseCurrency={baseCurrency}
+            taxMode={taxMode}
+            timeframe={timeframe}
+            onTimeframeChange={setTimeframe}
+            metricMode={metricMode}
+            onMetricModeChange={setMetricMode}
+            projection={projection}
+          />
 
-      <FilterBar
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        activeFilter={activeFilter}
-        onFilterChange={setActiveFilter}
-        sortBy={sortBy}
-        onSortChange={setSortBy}
-      />
+          <FilterBar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            sortBy={sortBy}
+            onSortChange={setSortBy}
+          />
 
-      <PositionsTable
-        positions={filteredPositions}
-        taxMode={taxMode}
-        onAddTransaction={activePortfolioId ? () => setTxModalState('new') : undefined}
-        onEditTransaction={(txId) => {
-          const tx = transactions.find((t) => t.id === txId);
-          if (tx) setTxModalState(tx);
-        }}
-      />
+          <PositionsTable
+            positions={filteredPositions}
+            taxMode={taxMode}
+            onAddTransaction={activePortfolioId ? () => setTxModalState('new') : undefined}
+            onEditTransaction={(txId) => {
+              const tx = transactions.find((t) => t.id === txId);
+              if (tx) setTxModalState(tx);
+            }}
+          />
+        </>
+      )}
 
       {activePortfolioId && (
         <>
           <TransactionModal
             isOpen={txModalState !== null}
             onClose={() => setTxModalState(null)}
+            onSuccess={(action) => {
+              const key =
+                action === 'create'
+                  ? 'dashboard.toast.transactionSaved'
+                  : action === 'update'
+                  ? 'dashboard.toast.transactionUpdated'
+                  : 'dashboard.toast.transactionDeleted';
+              setToastMessage(t(key));
+            }}
             portfolioId={activePortfolioId}
             defaultCurrency={baseCurrency}
             transaction={editingTx}

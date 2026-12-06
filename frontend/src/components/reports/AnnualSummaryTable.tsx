@@ -70,15 +70,15 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
         <table className="w-full text-xs text-left">
           <Thead>
             <tr>
-              <Th nowrap>{t('reports.month')}</Th>
-              <Th align="right" nowrap>{t('reports.portfolioValue')}</Th>
-              <Th align="right" nowrap>{t('reports.grossProfit')}</Th>
-              <Th align="right" nowrap>{t('reports.grossReturn')}</Th>
-              <Th align="right" nowrap>{t('reports.netProfit')}</Th>
-              <Th align="right" nowrap>{t('reports.netReturn')}</Th>
-              <Th align="right" nowrap>{t('reports.cpi')}</Th>
-              <Th align="right" nowrap>{t('reports.realProfit')}</Th>
-              <Th align="right" nowrap>{t('reports.action')}</Th>
+              <Th className="px-2">{t('reports.month')}</Th>
+              <Th align="right" className="px-2">{t('reports.portfolioValue')}</Th>
+              <Th align="right" className="px-2">{t('reports.grossProfit')}</Th>
+              <Th align="right" className="px-2">{t('reports.grossReturn')}</Th>
+              <Th align="right" className="px-2">{t('reports.netProfit')}</Th>
+              <Th align="right" className="px-2">{t('reports.netReturn')}</Th>
+              <Th align="right" className="px-2">{t('reports.cpi')}</Th>
+              <Th align="right" className="px-2">{t('reports.realProfit')}</Th>
+              <Th align="right" className="px-2">{t('reports.action')}</Th>
             </tr>
           </Thead>
           <tbody className="divide-y divide-zinc-800/50 font-mono">
@@ -90,23 +90,23 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
                 return (
                   <tr
                     key={r.monthIndex}
-                    className="opacity-40 hover:opacity-60 transition text-zinc-500"
+                    className="opacity-60 hover:opacity-80 transition text-zinc-400"
                   >
-                    <td className="py-2.5 px-3 font-sans font-medium text-zinc-400 whitespace-nowrap">
+                    <td className="py-2.5 px-2 font-sans font-medium text-zinc-300 whitespace-nowrap">
                       {r.monthName}
                     </td>
                     {Array.from({ length: 5 }, (_, i) => (
-                      <ReportCell key={i}>—</ReportCell>
+                      <ReportCell key={i} className="px-2">—</ReportCell>
                     ))}
-                    <ReportCell>{fmtCpi(r.cpiInflation)}</ReportCell>
-                    <ReportCell>—</ReportCell>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                    <ReportCell className="px-2">{fmtCpi(r.cpiInflation)}</ReportCell>
+                    <ReportCell className="px-2">—</ReportCell>
+                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       {r.status === 'FUTURE' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500 bg-zinc-800/30 px-2 py-0.5 rounded font-sans">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400 bg-zinc-800/40 px-2 py-0.5 rounded font-sans">
                           <Clock className="w-3 h-3" /> {t('reports.upcoming')}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-zinc-600 font-sans">—</span>
+                        <span className="text-[10px] text-zinc-400 font-sans">—</span>
                       )}
                     </td>
                   </tr>
@@ -116,33 +116,34 @@ export const AnnualSummaryTable: React.FC<AnnualSummaryTableProps> = ({
               return (
                 <tr
                   key={r.monthIndex}
-                  onClick={() => onSelectMonth && onSelectMonth(r.monthIndex)}
-                  className={`cursor-pointer transition-colors ${
+                  className={`transition-colors ${
                     isSelected
                       ? 'bg-zinc-800/60 hover:bg-zinc-800/80'
                       : 'hover:bg-zinc-800/30'
                   }`}
                 >
-                  <td className="py-2.5 px-3 font-sans font-medium text-zinc-200 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
+                  <td className="py-2.5 px-2 font-sans font-medium text-zinc-200 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onSelectMonth?.(r.monthIndex)}
+                      className="flex items-center gap-2 text-left hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 rounded px-1 -mx-1 cursor-pointer"
+                    >
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                       <span>{r.monthName}</span>
-                    </div>
+                    </button>
                   </td>
-                  <ReportCell className="font-medium text-zinc-100">{fmtMoney(r.portfolioValue)}</ReportCell>
-                  <ReportCell tone={r.profitGross}>{fmtMoney(r.profitGross, true)}</ReportCell>
-                  <ReportCell tone={r.returnGrossPct}>{fmtPct(r.returnGrossPct)}</ReportCell>
-                  <ReportCell tone={r.profitNet} className="font-semibold">{fmtMoney(r.profitNet, true)}</ReportCell>
-                  <ReportCell tone={r.returnNetPct} className="font-semibold">{fmtPct(r.returnNetPct)}</ReportCell>
-                  <ReportCell className="text-zinc-400">{fmtCpi(r.cpiInflation)}</ReportCell>
-                  <ReportCell tone={r.realProfitPct ?? null} className="font-semibold">{r.realProfitPct != null ? fmtPct(r.realProfitPct) : '—'}</ReportCell>
-                  <td className="py-2.5 px-3 text-right font-sans whitespace-nowrap">
+                  <ReportCell className="px-2 font-medium text-zinc-100">{fmtMoney(r.portfolioValue)}</ReportCell>
+                  <ReportCell tone={r.profitGross} className="px-2">{fmtMoney(r.profitGross, true)}</ReportCell>
+                  <ReportCell tone={r.returnGrossPct} className="px-2">{fmtPct(r.returnGrossPct)}</ReportCell>
+                  <ReportCell tone={r.profitNet} className="px-2 font-semibold">{fmtMoney(r.profitNet, true)}</ReportCell>
+                  <ReportCell tone={r.returnNetPct} className="px-2 font-semibold">{fmtPct(r.returnNetPct)}</ReportCell>
+                  <ReportCell className="px-2 text-zinc-400">{fmtCpi(r.cpiInflation)}</ReportCell>
+                  <ReportCell tone={r.realProfitPct ?? null} className="px-2 font-semibold">{r.realProfitPct != null ? fmtPct(r.realProfitPct) : '—'}</ReportCell>
+                  <td className="py-2.5 px-2 text-right font-sans whitespace-nowrap">
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectMonth?.(r.monthIndex);
-                      }}
-                      className="text-[11px] text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800 px-2.5 py-1 rounded transition inline-flex items-center gap-1"
+                      type="button"
+                      onClick={() => onSelectMonth?.(r.monthIndex)}
+                      className="text-[11px] text-zinc-300 hover:text-emerald-400 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 px-2 py-1 rounded transition inline-flex items-center gap-1 cursor-pointer"
                     >
                       {t('reports.details')}
                     </button>

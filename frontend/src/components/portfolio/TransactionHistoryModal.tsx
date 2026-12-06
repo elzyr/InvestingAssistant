@@ -14,8 +14,9 @@ import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { getApiErrorMessage } from '../../api/baseApi.ts';
 import { useDeleteTransactionMutation } from '../../api/portfolioApi.ts';
-import { formatNumber } from '../../utils/format.ts';
-import { formatUtcDate } from '../../utils/domain/dates.ts';
+import { formatNumber, toLocale } from '../../utils/format.ts';
+import { getInstrumentDisplayName } from '../../utils/domain/assets.ts';
+import { formatDisplayDate } from '../../utils/domain/dates.ts';
 import type { TransactionResponse, TransactionType } from '../../types/portfolio.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
 import { Th, Thead } from '../common/Table.tsx';
@@ -77,6 +78,7 @@ const TransactionRow: React.FC<TransactionRowProps> = ({
   onDelete,
 }) => {
   const { t } = useTranslation();
+  const locale = toLocale(language);
   const badge = TX_BADGE_CONFIG[tx.transactionType];
   const BadgeIcon = badge.Icon;
   const fxVal =
@@ -88,13 +90,13 @@ const TransactionRow: React.FC<TransactionRowProps> = ({
   return (
     <tr className="hover:bg-zinc-800/40 transition">
       <td className="py-2.5 px-3 whitespace-nowrap text-zinc-400">
-        {formatUtcDate(tx.executedAt, language)}
+        {formatDisplayDate(tx.executedAt, locale)}
       </td>
       <td className="py-2.5 px-3 font-sans">
         <span className="font-bold text-white block">{tx.seriesName || instrument?.symbol || 'UNKNOWN'}</span>
-        {instrument?.name && (
+        {instrument && (
           <span className="text-[11px] text-zinc-400 truncate block max-w-[200px]">
-            {instrument.name}
+            {getInstrumentDisplayName(instrument, t)}
           </span>
         )}
       </td>
@@ -104,16 +106,16 @@ const TransactionRow: React.FC<TransactionRowProps> = ({
           {t(badge.labelKey)}
         </span>
       </td>
-      <td className="py-2.5 px-3 text-right text-zinc-200">{tx.quantity}</td>
+      <td className="py-2.5 px-3 text-right text-zinc-200">{formatNumber(tx.quantity, locale, { maximumFractionDigits: 8 })}</td>
       <td className="py-2.5 px-3 text-right text-zinc-200">
-        {tx.price.toFixed(2)} {tx.currency}
+        {formatNumber(tx.price, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {tx.currency}
       </td>
       <td className="py-2.5 px-3 text-right text-zinc-400">
-        {tx.commission ? `${tx.commission.toFixed(2)} ${tx.currency}` : '—'}
+        {tx.commission ? `${formatNumber(tx.commission, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${tx.currency}` : '—'}
       </td>
       <td className="py-2.5 px-3 text-right font-bold text-white">
         {tx.baseAmount != null
-          ? `${formatNumber(tx.baseAmount, language, { maximumFractionDigits: 2 })} ${baseCurrency}`
+          ? `${formatNumber(tx.baseAmount, locale, { maximumFractionDigits: 2 })} ${baseCurrency}`
           : '—'}
       </td>
       <td className="py-2.5 px-3 text-right text-zinc-400">
@@ -199,7 +201,7 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
 
       <div className="p-4 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 bg-chrome">
         <div className="relative flex-1 min-w-[200px] max-w-md">
-          <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             variant="compact"
             type="text"
@@ -207,7 +209,7 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label={t('transactionHistory.searchPlaceholder')}
             placeholder={t('transactionHistory.searchPlaceholder')}
-            className="border-zinc-700/80 rounded-lg pl-9 py-1.5 text-zinc-200 placeholder-zinc-500 focus:border-emerald-500"
+            className="border-zinc-700/80 pl-9 py-1.5"
           />
         </div>
 
@@ -228,7 +230,7 @@ const TransactionHistoryContent: React.FC<Omit<TransactionHistoryModalProps, 'is
 
       <div className="flex-1 overflow-y-auto p-4">
         {filteredTransactions.length === 0 ? (
-          <div className="py-16 text-center text-zinc-500 text-xs font-medium">
+          <div className="py-16 text-center text-zinc-400 text-xs font-medium">
             {t('transactionHistory.empty')}
           </div>
         ) : (

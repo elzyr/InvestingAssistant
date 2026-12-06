@@ -10,11 +10,11 @@ describe('TransactionModal', () => {
     mockApi({
       'GET /api/portfolios/p-1/transactions': () => [],
       'GET /api/instruments/bond-families': () => [],
-      'GET /api/instruments/search': () => [],
+      'GET /api/instruments': () => [],
     })
   })
 
-  it('does not close when clicking outside the panel and shows unit price from total paid', async () => {
+  it('does not close when clicking outside, shows unit price, and confirms discarding dirty changes', async () => {
     const onClose = vi.fn()
     renderWithProviders(
       <TransactionModal isOpen onClose={onClose} portfolioId="p-1" defaultCurrency="PLN" />,
@@ -31,6 +31,38 @@ describe('TransactionModal', () => {
 
     const cancelButtons = screen.getAllByRole('button', { name: 'Cancel' })
     await userEvent.click(cancelButtons[cancelButtons.length - 1])
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes immediately when form is pristine and validates required bond series before submitting', async () => {
+    const onClose = vi.fn()
+    renderWithProviders(
+      <TransactionModal
+        isOpen
+        onClose={onClose}
+        portfolioId="p-1"
+        defaultCurrency="PLN"
+        instrument={{
+          id: 'bond-1',
+          symbol: 'PL_BOND',
+          name: 'Polska obligacja skarbowa',
+          type: 'BOND',
+          currency: 'PLN',
+        }}
+      />,
+    )
+
+    expect(screen.queryByText(/\(optional\)/i)).not.toBeInTheDocument()
+    const rateInput = screen.getByPlaceholderText('6.50')
+    fireEvent.change(rateInput, { target: { value: '6.5' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Add bond' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/series/i)
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[1])
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

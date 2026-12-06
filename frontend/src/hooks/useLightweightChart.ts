@@ -16,6 +16,7 @@ interface DarkChartOptionsConfig {
   timeScale?: DeepPartial<ChartOptions['timeScale']>;
   rightPriceScale?: DeepPartial<ChartOptions['rightPriceScale']>;
   priceFormatter?: (val: number) => string;
+  locale?: string;
 }
 
 export function createDarkChartOptions({
@@ -26,18 +27,25 @@ export function createDarkChartOptions({
   timeScale,
   rightPriceScale,
   priceFormatter,
+  locale,
 }: DarkChartOptionsConfig): DeepPartial<ChartOptions> {
   return {
     height,
     layout: {
       background: { type: ColorType.Solid, color: backgroundColor },
-      textColor: '#71717a',
+      textColor: '#a1a1aa',
       fontFamily: 'monospace',
       fontSize: 11,
     },
     grid: {
       vertLines: { color: gridColor },
       horzLines: { color: gridColor },
+    },
+    handleScroll: {
+      vertTouchDrag: false,
+      horzTouchDrag: true,
+      mouseWheel: true,
+      pressedMouseMove: true,
     },
     crosshair: {
       mode: CrosshairMode.Normal,
@@ -54,7 +62,14 @@ export function createDarkChartOptions({
       autoScale: true,
       ...rightPriceScale,
     },
-    ...(priceFormatter ? { localization: { priceFormatter } } : {}),
+    ...(priceFormatter || locale
+      ? {
+          localization: {
+            ...(locale ? { locale } : {}),
+            ...(priceFormatter ? { priceFormatter } : {}),
+          },
+        }
+      : {}),
   };
 }
 

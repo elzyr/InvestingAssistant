@@ -8,7 +8,7 @@ Rules:
 - If `graphify` is not on `PATH` (for example on Windows user-site Python installs), invoke it via `python -m graphify ...` or the interpreter recorded in `graphify-out/.graphify_python`.
 - Use `graphify path "<A>" "<B>"` for cross-module relationships, `graphify explain "<concept>"` for focused nodes, and `graphify section "<heading>"` for Markdown sections. Read raw source files only after locating targets via the graph (or when debugging/editing specific lines).
 - Dirty `graphify-out/` files are expected after git hooks or incremental updates; do not skip the graph unless the task is explicitly about stale or broken graph output.
-- After modifying code files in a session, run `graphify update .` (AST-only, no LLM needed) so `graphify-out/` stays current.
+- Do NOT run `graphify update .` after intermediate edits; run `graphify update .` (AST-only, no LLM needed) once at the end right before creating a PR so `graphify-out/` stays current without slowing down development.
 - Read `graphify-out/GRAPH_REPORT.md` only for broad architecture overviews or when `query` / `path` / `explain` do not surface enough context.
 
 ## Core Engineering Standards
@@ -16,3 +16,4 @@ Rules:
 - Pair any JPA entity schema changes with explicit PostgreSQL Flyway migrations (`backend/src/main/resources/db/migration/`).
 - Never hardcode secrets or fallback passwords in `docker-compose.yml` or `application.properties`; rely on `.env`.
 - Keep Dockerfiles self-contained via multi-stage builds and maintain unified `/api/...` routes.
+- Bump `frontend/package.json` `"version"` (semver) whenever shipping user-facing features or fixes so the displayed UI version stays current.

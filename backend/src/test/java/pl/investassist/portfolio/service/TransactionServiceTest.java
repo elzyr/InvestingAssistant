@@ -1150,7 +1150,7 @@ class TransactionServiceTest {
         "XYZ0130", new BigDecimal("6.0"), new BigDecimal("1.5"), 120, null);
     assertThatThrownBy(() -> transactionService.createTransaction(userId, portfolioId, unknownSeries))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("XYZ0130");
+        .hasMessage("error.unknown_bond_series");
 
     CreateTransactionRequest mismatchedTerm = txRequest(
         instrumentId, TransactionType.BUY, new BigDecimal("100"), new BigDecimal("10"),
@@ -1158,7 +1158,7 @@ class TransactionServiceTest {
         "EDO0635", new BigDecimal("6.0"), new BigDecimal("1.5"), 48, null);
     assertThatThrownBy(() -> transactionService.createTransaction(userId, portfolioId, mismatchedTerm))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("termMonths=120");
+        .hasMessage("error.bond_term_mismatch");
   }
 
   @Test

@@ -48,9 +48,9 @@ export const DashboardHeader = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="text-base font-bold text-white tracking-tight">{t('dashboard.title')}</h1>
+    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+        <h1 className="text-base font-bold text-white tracking-tight shrink-0">{t('dashboard.title')}</h1>
 
         <div className="flex items-center gap-1.5">
           {portfolios.length > 0 && (
@@ -110,18 +110,19 @@ export const DashboardHeader = ({
           />
         </div>
 
-        <span className="text-xs font-mono font-medium text-zinc-300 bg-zinc-800/90 border border-zinc-700/60 px-2 py-0.5 rounded-md">
+        <span className="text-xs font-mono font-medium text-zinc-300 bg-zinc-800/90 border border-zinc-700/60 px-2 py-0.5 rounded-md whitespace-nowrap">
           {t('dashboard.positionCount', { count: positionCount })}
         </span>
 
-        <div className="flex items-center bg-zinc-900 border border-zinc-700/80 rounded-lg p-0.5 ml-1 font-mono">
+        <div className="flex items-center bg-zinc-900 border border-zinc-700/80 rounded-lg p-0.5 font-mono shrink-0">
           {TAX_MODES.map(({ mode, titleKey, labelKey }) => (
             <button
               key={mode}
               type="button"
+              aria-pressed={taxMode === mode}
               onClick={() => onTaxModeChange(mode)}
               title={t(titleKey)}
-              className={`px-2 py-0.5 rounded-md text-[11px] transition cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md text-[11px] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 whitespace-nowrap ${
                 taxMode === mode
                   ? 'bg-emerald-400 text-zinc-950 font-bold shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -133,13 +134,14 @@ export const DashboardHeader = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         <Button
           variant="icon"
           onClick={onRefresh}
           disabled={loading}
           title={t('dashboard.refreshTitle')}
-          className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-700/80 text-zinc-300 hover:text-zinc-300"
+          aria-label={t('dashboard.refreshTitle')}
+          className="rounded-lg bg-zinc-900 border border-zinc-700/80 text-zinc-300 hover:text-white"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-400' : ''}`} />
         </Button>
@@ -148,10 +150,10 @@ export const DashboardHeader = ({
           variant="secondary"
           onClick={onOpenTransactionHistory}
           disabled={!activePortfolioId}
-          className="flex items-center gap-1.5 px-3 rounded-lg border-zinc-700/80 text-zinc-200 font-semibold tracking-tight disabled:cursor-not-allowed"
+          className="px-3 border-zinc-700/80 text-zinc-200 font-semibold tracking-tight whitespace-nowrap disabled:cursor-not-allowed"
           title={t('dashboard.transactionHistory')}
         >
-          <History className="w-3.5 h-3.5 text-zinc-400" />
+          <History className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
           <span>{t('dashboard.transactionHistory')}</span>
         </Button>
 
@@ -159,9 +161,9 @@ export const DashboardHeader = ({
           variant="primary"
           onClick={onAddTransaction}
           disabled={!activePortfolioId}
-          className="font-bold tracking-tight shadow-md hover:shadow-emerald-500/20 disabled:hover:bg-emerald-400"
+          className="font-bold tracking-tight shadow-md hover:shadow-emerald-500/20 disabled:hover:bg-emerald-400 whitespace-nowrap"
         >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
           <span>{t('dashboard.transactionButton')}</span>
         </Button>
       </div>

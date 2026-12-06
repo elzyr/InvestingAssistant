@@ -36,11 +36,11 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   return (
     <div
       role="alert"
-      className={twMerge('flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200', className)}
+      className={twMerge('flex items-start justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200', className)}
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-        <span className="truncate">{displayError}</span>
+      <div className="flex items-start gap-2 min-w-0">
+        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+        <span className="break-words leading-relaxed">{displayError}</span>
       </div>
       <Button
         variant="icon"

@@ -17,6 +17,17 @@ export function isBondInstrument(inst?: { type?: string; symbol?: string } | nul
   return inst.type === 'BOND' || Boolean(inst.symbol?.startsWith('PL_BOND'));
 }
 
+export function getInstrumentDisplayName(
+  inst: { symbol?: string; name?: string | null; type?: string } | null | undefined,
+  t: (key: string) => string
+): string {
+  if (!inst) return '';
+  if (inst.symbol === 'PL_BOND' || (isBondInstrument(inst) && !inst.name)) {
+    return t('dashboard.plBondGenericName');
+  }
+  return inst.name || inst.symbol || '';
+}
+
 export function isBondItem(
   item: {
     bondRate?: number | null;

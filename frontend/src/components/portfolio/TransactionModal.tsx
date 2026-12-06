@@ -46,6 +46,7 @@ const TRANSACTION_TYPES: {
 interface TransactionModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSuccess?: (action: 'create' | 'update' | 'delete') => void;
   portfolioId: string;
   defaultCurrency?: Currency;
   transaction?: TransactionResponse | null;
@@ -55,6 +56,7 @@ interface TransactionModalProps {
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   isOpen,
   onClose,
+  onSuccess,
   portfolioId,
   defaultCurrency = 'PLN',
   transaction,
@@ -66,6 +68,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     <TransactionModalContent
       key={`${transaction?.id ?? 'new'}-${instrument?.id ?? ''}`}
       onClose={onClose}
+      onSuccess={onSuccess}
       portfolioId={portfolioId}
       defaultCurrency={defaultCurrency}
       transaction={transaction}
@@ -76,6 +79,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
 const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> = ({
   onClose,
+  onSuccess,
   portfolioId,
   defaultCurrency = 'PLN',
   transaction,
@@ -84,6 +88,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
   const { t } = useTranslation();
   const dateId = useId();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const {
     state,
     setField,
@@ -104,6 +109,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
     handleDelete,
   } = useTransactionForm({
     onClose,
+    onSuccess,
     portfolioId,
     defaultCurrency,
     transaction,
@@ -111,11 +117,19 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
   });
 
   const isBusy = isSubmitting || isDeleting;
+  const requestClose = () => {
+    if (isBusy) return;
+    if (state.isDirty) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    onClose();
+  };
 
   return (
     <Modal
       isOpen={true}
-      onClose={onClose}
+      onClose={requestClose}
       closeOnBackdropClick={false}
       closeTitle={t('common.cancel')}
       title={
@@ -129,7 +143,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
         </h2>
       }
     >
-      <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+      <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 overflow-y-auto">
         <ErrorBanner error={state.error} />
 
         {!isEdit && (
@@ -156,7 +170,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
         <div>
           <FieldLabel htmlFor={dateId} className="flex justify-between">
             <span>{t('transactionModal.date')}</span>
-            {!isEdit && <span className="text-[10px] text-zinc-500 font-mono">{t('transactionModal.defaultToday')}</span>}
+            {!isEdit && <span className="text-[10px] text-zinc-400 font-mono">{t('transactionModal.defaultToday')}</span>}
           </FieldLabel>
           <Input
             id={dateId}
@@ -179,7 +193,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
                   type="button"
                   aria-pressed={state.transactionType === type}
                   onClick={() => setField('transactionType', type)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded text-xs font-semibold border transition ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
                     state.transactionType === type
                       ? activeClass
                       : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
@@ -220,7 +234,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
           )}
 
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" onClick={requestClose}>
               {t('common.cancel')}
             </Button>
             <Button
@@ -243,6 +257,17 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
           void handleDelete();
         }}
         onCancel={() => setConfirmDeleteOpen(false)}
+      />
+      <ConfirmModal
+        isOpen={confirmDiscardOpen}
+        title={t('common.discardChangesTitle')}
+        message={t('common.discardChangesMessage')}
+        confirmLabel={t('common.discard')}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmDiscardOpen(false)}
       />
     </Modal>
   );

@@ -26,7 +26,7 @@ const ReadOnlyBox: React.FC<{
       {value}
     </div>
     {hint && (
-      <span className="text-[10px] text-zinc-500 font-mono block mt-1">
+      <span className="text-[10px] text-zinc-400 font-mono block mt-1">
         {hint}
       </span>
     )}
@@ -53,22 +53,23 @@ export const BondMetadataFields: React.FC<BondMetadataFieldsProps> = ({
       <div>
         <div className="flex justify-between items-center mb-1.5">
           <FieldLabel className="mb-0">
-            {t('transactionModal.seriesName')} {!isEdit && `(${t('transactionModal.optional')})`}
+            {t('transactionModal.seriesName')} <span className="text-rose-400">*</span>
           </FieldLabel>
           <span className="text-[10px] text-amber-400/90 font-mono flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> {t('transactionModal.autoFill')}
+            <Sparkles className="w-3 h-3" aria-hidden="true" /> {t('transactionModal.autoFill')}
           </span>
         </div>
         <Input
           variant="compact"
           type="text"
+          required
           value={state.seriesName}
           onChange={(e) => onSeriesNameChange(e.target.value)}
           className="font-mono uppercase"
           placeholder={t('transactionModal.seriesPlaceholder')}
         />
         {!isEdit && (
-          <span className="text-[10px] text-zinc-500 block mt-1">
+          <span className="text-[10px] text-zinc-400 block mt-1">
             {t('transactionModal.seriesHint')}
           </span>
         )}
@@ -83,7 +84,7 @@ export const BondMetadataFields: React.FC<BondMetadataFieldsProps> = ({
                 key={value}
                 type="button"
                 onClick={() => setField('interestType', value)}
-                className={`py-2 px-3 rounded text-xs font-semibold border transition ${
+                className={`py-2 px-3 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
                   state.interestType === value
                     ? 'bg-amber-950/60 border-amber-600 text-amber-300'
                     : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'

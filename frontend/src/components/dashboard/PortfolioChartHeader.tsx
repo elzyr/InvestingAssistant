@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronUp, Info, Layers, LineChart, Maximize2, Sparkles, Target } from 'lucide-react';
+import { ChevronDown, ChevronUp, Layers, LineChart, Maximize2, Sparkles, Target } from 'lucide-react';
+import { InfoTip } from '../common/InfoTip.tsx';
 import type {
   ChartMetricMode,
   ChartPoint,
@@ -20,10 +21,10 @@ import type { PortfolioChartState } from './usePortfolioChart.ts';
 const TIMEFRAMES: TimeframeOption[] = ['1M', '3M', 'YTD', '1Y', 'MAX'];
 const PROJECTIONS: ProjectionHorizonOption[] = ['3Y', '5Y', '10Y', '20Y'];
 
-const SEGMENT_CLASS = 'flex items-center bg-panel border border-zinc-800 rounded-lg p-0.5 text-xs font-mono';
-const SEGMENT_BUTTON_CLASS = 'px-2 py-0.5 rounded-md text-[11px] font-medium transition cursor-pointer';
+const SEGMENT_CLASS = 'flex flex-wrap items-center bg-panel border border-zinc-800 rounded-lg p-0.5 text-xs font-mono';
+const SEGMENT_BUTTON_CLASS = 'px-2 py-1 rounded-md text-[11px] font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 whitespace-nowrap';
 const ICON_BUTTON_CLASS =
-  'p-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+  'p-2 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition cursor-pointer';
 
 const INFLATION_MODES: {
   mode: InflationAdjustMode;
@@ -154,14 +155,14 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
   const diversifiedVol = empiricalStats?.volatilityPct;
 
   return (
-    <div className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-zinc-800/80">
-      <div className="min-w-0 flex-1">
+    <div className="px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-zinc-800/80">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <LineChart className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-bold text-zinc-200">
+          <LineChart className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="text-xs font-bold text-zinc-200 shrink-0">
             {isProjectionActive ? t('chart.titleProjection') : t('chart.titleHistory')}
           </span>
-          <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800/80 px-1.5 py-0.5 rounded border border-zinc-700/60">
+          <span className="text-[10px] font-mono text-zinc-300 bg-zinc-800/80 px-1.5 py-0.5 rounded border border-zinc-700/60 shrink-0">
             {taxMode === 'NETTO' ? t('chart.taxNettoBadge') : t('chart.taxBruttoBadge')}
           </span>
           {inflationAdjustMode === 'REAL' && (
@@ -191,15 +192,8 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
             </span>
           )}
           {isProjectionActive && (
-            <div className="relative group inline-flex items-center">
-              <button
-                type="button"
-                className="text-zinc-500 hover:text-zinc-300 transition cursor-pointer p-0.5"
-                aria-label={t('chart.equityParams')}
-              >
-                <Info className="w-3.5 h-3.5" />
-              </button>
-              <div className="absolute left-0 top-full mt-1.5 hidden group-hover:flex flex-col gap-1 z-50 bg-zinc-900 border border-zinc-700/80 rounded-lg p-2.5 shadow-2xl text-[11px] font-mono text-zinc-300 w-64 backdrop-blur-md pointer-events-none">
+            <InfoTip label={t('chart.equityParams')} buttonClassName="p-1 text-zinc-400 hover:text-zinc-200">
+              <div className="flex flex-col gap-1 font-mono">
                 <span className="font-semibold text-white border-b border-zinc-800 pb-1">
                   {t('chart.equityParams')}
                 </span>
@@ -215,11 +209,11 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
                     {diversifiedVol != null ? `${diversifiedVol.toFixed(1)}%` : '—'}
                   </span>
                 </div>
-                <span className="text-[10px] text-zinc-500 mt-0.5 leading-tight">
+                <span className="text-[10px] text-zinc-400 mt-0.5 leading-tight font-sans">
                   {t('chart.equityParamsHelp')}
                 </span>
               </div>
-            </div>
+            </InfoTip>
           )}
         </div>
 
@@ -230,7 +224,7 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+      <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
         <div className={SEGMENT_CLASS}>
           {(['PLN', 'PERCENT'] as const).map((mode) => (
             <SegmentButton
@@ -249,7 +243,7 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
           aria-pressed={showAttribution}
           onClick={onToggleAttribution}
           title={t('chart.profitAttributionTitle')}
-          className={`px-2 py-1 rounded-lg border text-xs font-mono font-medium transition cursor-pointer flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 flex items-center gap-1.5 ${
             showAttribution
               ? 'bg-amber-500/20 text-amber-300 font-bold border-amber-500/50 shadow-xs'
               : 'bg-panel border-zinc-800 text-zinc-400 hover:text-zinc-200'
@@ -286,9 +280,9 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
               {tf === '1Y' ? (i18n.language.startsWith('pl') ? '1R' : '1Y') : tf}
             </SegmentButton>
           ))}
+        </div>
 
-          <div className="w-[1px] h-3.5 bg-zinc-700/80 mx-1 select-none" />
-
+        <div className={SEGMENT_CLASS}>
           {PROJECTIONS.map((h) => {
             const active = horizon === h;
             const label = `+${h.replace('Y', i18n.language.startsWith('en') ? 'Y' : 'L')}`;
@@ -297,7 +291,7 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
                 key={h}
                 active={active}
                 activeClass="bg-sky-500 text-zinc-950 font-bold shadow-xs"
-                inactiveClass="text-sky-400/80 hover:text-sky-300 hover:bg-sky-950/40"
+                inactiveClass="text-sky-400/90 hover:text-sky-300 hover:bg-sky-950/40"
                 onClick={() => onHorizonChange(active ? 'OFF' : h)}
                 title={active ? t('chart.turnOffProjection') : t('chart.enableProjection', { label })}
               >

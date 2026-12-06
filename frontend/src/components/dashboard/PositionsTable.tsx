@@ -4,9 +4,10 @@ import { ChevronDown, AlertTriangle, Pencil } from 'lucide-react';
 import type { Position, TaxMode } from '../../types/dashboard.ts';
 import { formatSignedFixedPercent } from '../../utils/format.ts';
 import { Button } from '../common/Button.tsx';
+import { InfoTip } from '../common/InfoTip.tsx';
 
 const GRID_ROW_CLASS =
-  'grid grid-cols-[minmax(140px,1.8fr)_80px_100px_110px_140px_32px] gap-x-4';
+  'grid grid-cols-[minmax(150px,1.7fr)_68px_92px_104px_138px_36px] gap-x-3';
 
 const PRICE_WARNINGS = [
   ['isPriceUnavailable', 'dashboard.priceUnavailable'],
@@ -106,7 +107,7 @@ const PositionRow = ({
               },
             }
           : {})}
-        className={`${GRID_ROW_CLASS} px-4 py-3 items-center transition-colors select-none ${
+        className={`${GRID_ROW_CLASS} px-4 py-3 items-center transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/80 ${
           isExpandable ? 'cursor-pointer hover:bg-elevated' : ''
         }`}
       >
@@ -127,9 +128,14 @@ const PositionRow = ({
         <div className="text-right font-mono text-xs text-zinc-300 flex items-center justify-end gap-1">
           <span>{position.priceFormatted}</span>
           {priceWarning && (
-            <span title={t(priceWarning)} className="inline-flex items-center">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 cursor-help" />
-            </span>
+            <InfoTip
+              label={t(priceWarning)}
+              align="right"
+              buttonClassName="p-0.5 text-amber-400 hover:text-amber-300"
+              icon={<AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+            >
+              {t(priceWarning)}
+            </InfoTip>
           )}
         </div>
 
@@ -188,7 +194,7 @@ const PositionRow = ({
                       )}
                     </>
                   ) : (
-                    <span className="text-zinc-500">—</span>
+                    <span className="text-zinc-400">—</span>
                   )}
                 </div>
 
@@ -208,6 +214,108 @@ const PositionRow = ({
                   )}
                 </div>
               </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const MobilePositionCard = ({
+  position,
+  isExpanded,
+  onToggle,
+  onEditTransaction,
+}: PositionRowProps) => {
+  const { t } = useTranslation();
+  const subPositions = position.subPositions ?? [];
+  const isExpandable = subPositions.length > (position.subPositionsType === 'bonds_yearly' ? 0 : 1);
+  const singleTxId = !isExpandable && subPositions.length === 1 ? subPositions[0].transactionId : undefined;
+  const priceWarning = PRICE_WARNINGS.find(([flag]) => position[flag])?.[1];
+
+  return (
+    <div className="p-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-white text-sm tracking-tight">{position.ticker}</span>
+            <span className="text-[11px] font-mono text-zinc-400 bg-zinc-800/80 px-1.5 py-0.5 rounded">
+              {position.sharePercent.toFixed(1)}%
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400 mt-0.5 break-words">
+            {position.quantityFormatted} • {position.name}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {onEditTransaction && singleTxId && (
+            <EditButton onClick={() => onEditTransaction(singleTxId)} />
+          )}
+          {isExpandable && (
+            <Button
+              variant="icon"
+              aria-expanded={isExpanded}
+              aria-label={position.ticker}
+              onClick={onToggle}
+            >
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${
+                  isExpanded ? 'rotate-180 text-emerald-400' : ''
+                }`}
+              />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-800/60 text-xs font-mono">
+        <div>
+          <span className="text-[10px] uppercase text-zinc-400 block">{t('dashboard.value')}</span>
+          <span className="font-bold text-white">{position.valueFormatted}</span>
+          <div className="text-[11px] text-zinc-400 flex items-center gap-1 mt-0.5">
+            <span>{position.priceFormatted}</span>
+            {priceWarning && (
+              <InfoTip
+                label={t(priceWarning)}
+                buttonClassName="p-0.5 text-amber-400 hover:text-amber-300"
+                icon={<AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+              >
+                {t(priceWarning)}
+              </InfoTip>
+            )}
+          </div>
+        </div>
+        <ProfitCell item={position} />
+      </div>
+
+      {position.fxDecomposition && <FxBadge fx={position.fxDecomposition} />}
+
+      {isExpandable && isExpanded && (
+        <div className="bg-canvas rounded-lg border border-zinc-800/80 p-2.5 space-y-2 mt-2">
+          <div className="text-[11px] text-zinc-400">
+            {position.subPositionsType === 'bonds_yearly'
+              ? t('dashboard.bondsYearlySplit')
+              : t('dashboard.equityLotsSplit')}
+          </div>
+          {subPositions.map((sub) => (
+            <div
+              key={sub.id}
+              className="pt-2 border-t border-zinc-800/60 first:border-t-0 first:pt-0 flex items-start justify-between gap-2 text-xs font-mono"
+            >
+              <div className="min-w-0">
+                <span className="text-zinc-100 font-semibold block">{sub.name}</span>
+                {sub.subName && <span className="text-zinc-400 text-[11px] block">{sub.subName}</span>}
+                <span className="text-zinc-300 text-[11px] block mt-0.5">{sub.valueFormatted}</span>
+                {sub.fxDecomposition && <FxBadge fx={sub.fxDecomposition} nested />}
+              </div>
+              <div className="flex items-start gap-1 shrink-0">
+                <ProfitCell item={sub} />
+                {sub.transactionId && onEditTransaction && (
+                  <EditButton onClick={() => onEditTransaction(sub.transactionId!)} />
+                )}
+              </div>
+            </div>
           ))}
         </div>
       )}
@@ -243,44 +351,78 @@ export const PositionsTable = ({
     });
   };
 
+  const taxLabel = t(taxMode === 'NETTO' ? 'dashboard.netShort' : 'dashboard.grossShort');
+
   return (
     <div className="bg-card border border-zinc-800 rounded-xl overflow-hidden shadow-sm">
-      <div className={`${GRID_ROW_CLASS} px-4 py-2.5 bg-panel border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider`}>
-        <div>{t('dashboard.assetType')}</div>
-        <div className="text-right">{t('dashboard.sharePct')}</div>
-        <div className="text-right">{t('dashboard.priceRate')}</div>
-        <div className="text-right">{t('dashboard.value')}</div>
-        <div className="text-right">
-          {t('dashboard.profitReturn')}{' '}
-          <span className="text-[10px] text-zinc-500 font-mono font-normal">({taxMode.toLowerCase()})</span>
-        </div>
-        <div className="w-8"></div>
-      </div>
-
       {positions.length === 0 ? (
-        <div className="py-12 px-4 text-center">
-          <p className="text-sm font-medium text-zinc-300">{t('dashboard.noPositionsMatch')}</p>
-          <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-1 mb-4">
-            {t('dashboard.noPositionsHelp')}
-          </p>
-          {onAddTransaction && (
-            <Button variant="primary" onClick={onAddTransaction} className="px-3">
-              {t('dashboard.addTransaction')}
-            </Button>
-          )}
-        </div>
+        <>
+          <div className="hidden md:block overflow-x-auto">
+            <div className={`min-w-[680px] ${GRID_ROW_CLASS} px-4 py-2.5 bg-panel border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider`}>
+              <div>{t('dashboard.assetType')}</div>
+              <div className="text-right">{t('dashboard.sharePct')}</div>
+              <div className="text-right">{t('dashboard.priceRate')}</div>
+              <div className="text-right">{t('dashboard.value')}</div>
+              <div className="text-right">
+                {t('dashboard.profitReturn')}{' '}
+                <span className="text-[10px] text-zinc-400 font-mono font-normal">({taxLabel})</span>
+              </div>
+              <div className="w-8"></div>
+            </div>
+          </div>
+          <div className="py-12 px-4 text-center">
+            <p className="text-sm font-medium text-zinc-300">{t('dashboard.noPositionsMatch')}</p>
+            <p className="text-xs text-zinc-400 max-w-sm mx-auto mt-1 mb-4">
+              {t('dashboard.noPositionsHelp')}
+            </p>
+            {onAddTransaction && (
+              <Button variant="primary" onClick={onAddTransaction} className="px-3">
+                {t('dashboard.addTransaction')}
+              </Button>
+            )}
+          </div>
+        </>
       ) : (
-        <div className="divide-y divide-zinc-800/80">
-          {positions.map((pos) => (
-            <PositionRow
-              key={pos.id}
-              position={pos}
-              isExpanded={expandedIds.has(pos.id)}
-              onToggle={() => handleToggle(pos.id)}
-              onEditTransaction={onEditTransaction}
-            />
-          ))}
-        </div>
+        <>
+          <div className="hidden md:block overflow-x-auto">
+            <div className="min-w-[680px]">
+              <div className={`${GRID_ROW_CLASS} px-4 py-2.5 bg-panel border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider`}>
+                <div>{t('dashboard.assetType')}</div>
+                <div className="text-right">{t('dashboard.sharePct')}</div>
+                <div className="text-right">{t('dashboard.priceRate')}</div>
+                <div className="text-right">{t('dashboard.value')}</div>
+                <div className="text-right">
+                  {t('dashboard.profitReturn')}{' '}
+                  <span className="text-[10px] text-zinc-400 font-mono font-normal">({taxLabel})</span>
+                </div>
+                <div className="w-8"></div>
+              </div>
+              <div className="divide-y divide-zinc-800/80">
+                {positions.map((pos) => (
+                  <PositionRow
+                    key={pos.id}
+                    position={pos}
+                    isExpanded={expandedIds.has(pos.id)}
+                    onToggle={() => handleToggle(pos.id)}
+                    onEditTransaction={onEditTransaction}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="md:hidden divide-y divide-zinc-800/80">
+            {positions.map((pos) => (
+              <MobilePositionCard
+                key={pos.id}
+                position={pos}
+                isExpanded={expandedIds.has(pos.id)}
+                onToggle={() => handleToggle(pos.id)}
+                onEditTransaction={onEditTransaction}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

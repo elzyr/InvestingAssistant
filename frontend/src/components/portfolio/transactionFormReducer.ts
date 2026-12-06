@@ -29,6 +29,7 @@ export interface TransactionFormState {
   termMonths: string;
   loadingPrice: boolean;
   priceEdited: boolean;
+  isDirty: boolean;
   error: string | null;
 }
 
@@ -62,6 +63,7 @@ function computeDefaultFxFeePct(
 const BASE_FORM_FLAGS = {
   loadingPrice: false,
   priceEdited: false,
+  isDirty: false,
   error: null as string | null,
 };
 
@@ -190,6 +192,7 @@ export function transactionFormReducer(
         fxFeePct: computeDefaultFxFeePct(nextCurrency, state.defaultCurrency, bond),
         price: bond ? '100.00' : state.price,
         priceEdited: false,
+        isDirty: true,
         termMonths: bond ? state.termMonths || '36' : '',
         loadingPrice: !bond,
       };
@@ -200,6 +203,7 @@ export function transactionFormReducer(
       return {
         ...state,
         seriesName: action.value,
+        isDirty: true,
         interestType: parsed ? interestTypeOf(parsed.rateType) : state.interestType,
         termMonths: parsed ? parsed.tenure.toString() : state.termMonths,
         transactionDate:
@@ -214,12 +218,13 @@ export function transactionFormReducer(
     }
     case 'PRICE_LOAD_FINISHED':
       return { ...state, loadingPrice: false };
-    case 'SET_FIELD':
+    case 'SET_FIELD': {
+      const dirty = action.field !== 'loadingPrice' && action.field !== 'error';
       if (action.field === 'price') {
-        return { ...state, price: action.value as string, priceEdited: true };
+        return { ...state, price: action.value as string, priceEdited: true, isDirty: true };
       }
       if (action.field === 'interestType' && action.value === 'FIXED') {
-        return { ...state, interestType: 'FIXED', bondMargin: '' };
+        return { ...state, interestType: 'FIXED', bondMargin: '', isDirty: true };
       }
       if (action.field === 'currency') {
         const nextCurrency = action.value as Currency;
@@ -230,8 +235,9 @@ export function transactionFormReducer(
             : state.fxFeePct === '0'
             ? '0.5'
             : state.fxFeePct;
-        return { ...state, currency: nextCurrency, fxFeePct: nextFxFee };
+        return { ...state, currency: nextCurrency, fxFeePct: nextFxFee, isDirty: true };
       }
-      return { ...state, [action.field]: action.value };
+      return { ...state, [action.field]: action.value, ...(dirty ? { isDirty: true } : {}) };
+    }
   }
 }

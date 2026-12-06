@@ -5,6 +5,7 @@ import { Globe } from 'lucide-react';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
 import { useAppDispatch, useAppSelector } from '../../store/store.ts';
 import { clearAuthError } from '../../store/slices/auth.slice.ts';
+import pkg from '../../../package.json' with { type: 'json' };
 
 interface AuthCardLayoutProps {
   title: string;
@@ -42,7 +43,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   }, [isAuthenticated, navigate, redirectTo, dispatch]);
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4 antialiased">
+    <main className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4 antialiased">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-zinc-100 text-zinc-950 font-bold text-xs mb-3">
@@ -68,29 +69,35 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-3 text-xs text-zinc-500">
-          <Globe className="w-3.5 h-3.5 text-zinc-500" />
+        <div className="mt-6 flex items-center justify-center gap-3 text-xs text-zinc-400">
+          <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
           {[
             { code: 'pl', label: 'Polski' },
             { code: 'en', label: 'English' },
-          ].map((lang, idx) => (
-            <React.Fragment key={lang.code}>
-              {idx > 0 && <span>·</span>}
-              <button
-                type="button"
-                onClick={() => i18n.changeLanguage(lang.code)}
-                className={`transition ${
-                  i18n.language.startsWith(lang.code)
-                    ? 'text-zinc-200 font-semibold'
-                    : 'hover:text-zinc-300'
-                }`}
-              >
-                {lang.label}
-              </button>
-            </React.Fragment>
-          ))}
+          ].map((lang, idx) => {
+            const active = i18n.language.startsWith(lang.code);
+            return (
+              <React.Fragment key={lang.code}>
+                {idx > 0 && <span aria-hidden="true">·</span>}
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => i18n.changeLanguage(lang.code)}
+                  className={`px-1.5 py-0.5 rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                    active ? 'text-zinc-100 font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              </React.Fragment>
+            );
+          })}
         </div>
+
+        <p className="mt-2 text-center text-[11px] font-mono text-zinc-400">
+          v{pkg.version}
+        </p>
       </div>
-    </div>
+    </main>
   );
 };
