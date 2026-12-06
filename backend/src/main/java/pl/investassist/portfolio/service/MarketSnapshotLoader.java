@@ -3,6 +3,7 @@ package pl.investassist.portfolio.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +83,16 @@ class MarketSnapshotLoader {
       Map<UUID, Instrument> instruments,
       Scope scope,
       LocalDateTime now) {
+    return load(portfolio, transactions, instruments, scope, now, Set.of());
+  }
+
+  MarketSnapshot load(
+      Portfolio portfolio,
+      List<Transaction> transactions,
+      Map<UUID, Instrument> instruments,
+      Scope scope,
+      LocalDateTime now,
+      Set<Currency> extraTargetCurrencies) {
     LocalDate today = now.toLocalDate();
     String baseCurrency = portfolio.getBaseCurrency().name();
     MarketRequirements requirements = scope instanceof Scope.Valuation
@@ -90,7 +101,13 @@ class MarketSnapshotLoader {
     LocalDate historyStart = historyStart(scope, transactions, today);
     MarketDataBatch marketData = fetchMarketData(requirements, scope, historyStart, today);
     Map<String, FxSeries> fxSeries =
-        fetchFxSeries(requirements, instruments, marketData, baseCurrency, historyStart);
+        fetchFxSeries(
+            requirements,
+            instruments,
+            marketData,
+            baseCurrency,
+            historyStart,
+            extraTargetCurrencies);
 
     return new MarketSnapshot(
         instruments,
@@ -177,25 +194,36 @@ class MarketSnapshotLoader {
       Map<UUID, Instrument> instruments,
       MarketDataBatch marketData,
       String baseCurrency,
-      LocalDate requestedHistoryStart) {
-    Set<CurrencyPair> fxPairs = new LinkedHashSet<>();
+      LocalDate requestedHistoryStart,
+      Set<Currency> extraTargetCurrencies) {
+    Set<CurrencyPair> corePairs = new LinkedHashSet<>();
     for (UUID instrumentId : requirements.fxInstrumentIds()) {
       Instrument instrument = instruments.get(instrumentId);
       if (instrument != null && instrument.getCurrency() != null) {
-        addPairIfDifferent(fxPairs, instrument.getCurrency().name(), baseCurrency);
+        addPairIfDifferent(corePairs, instrument.getCurrency().name(), baseCurrency);
       }
     }
     for (MarketQuote quote : marketData.quotes().values()) {
       if (quote != null && !quote.unavailable()) {
-        addPairIfDifferent(fxPairs, quote.currency(), baseCurrency);
+        addPairIfDifferent(corePairs, quote.currency(), baseCurrency);
       }
     }
     for (PriceHistory history : marketData.histories().values()) {
       if (history != null) {
-        addPairIfDifferent(fxPairs, history.currency(), baseCurrency);
+        addPairIfDifferent(corePairs, history.currency(), baseCurrency);
       }
     }
-    if (fxPairs.isEmpty()) {
+
+    Set<CurrencyPair> extraPairs = new LinkedHashSet<>();
+    if (extraTargetCurrencies != null && !extraTargetCurrencies.isEmpty()) {
+      for (Currency targetCurrency : extraTargetCurrencies) {
+        if (targetCurrency != null) {
+          addPairIfDifferent(extraPairs, baseCurrency, targetCurrency.name());
+        }
+      }
+    }
+
+    if (corePairs.isEmpty() && extraPairs.isEmpty()) {
       return Map.of();
     }
 
@@ -204,7 +232,48 @@ class MarketSnapshotLoader {
     if (fxStart.isAfter(historyEnd)) {
       fxStart = historyEnd;
     }
-    return currencyDataPort.getBatchFxHistory(fxPairs, fxStart, historyEnd);
+
+    Map<String, FxSeries> combined = new LinkedHashMap<>();
+    if (!corePairs.isEmpty()) {
+      Map<String, FxSeries> coreSeries =
+          currencyDataPort.getBatchFxHistory(corePairs, fxStart, historyEnd);
+      if (coreSeries != null) {
+        combined.putAll(coreSeries);
+      }
+    }
+
+    if (!extraPairs.isEmpty()) {
+      try {
+        Map<String, FxSeries> extraSeries =
+            currencyDataPort.getBatchFxHistory(extraPairs, fxStart, historyEnd);
+        if (extraSeries != null) {
+          combined.putAll(extraSeries);
+        }
+      } catch (MarketDataUnavailableException exception) {
+        log.warn(
+            "FX history batch unavailable for leaderboard targets, falling back per pair: {}",
+            exception.getMessage());
+        if (extraPairs.size() > 1) {
+          for (CurrencyPair pair : extraPairs) {
+            try {
+              Map<String, FxSeries> single =
+                  currencyDataPort.getBatchFxHistory(Set.of(pair), fxStart, historyEnd);
+              if (single != null) {
+                combined.putAll(single);
+              }
+            } catch (MarketDataUnavailableException perPairEx) {
+              log.warn(
+                  "FX history unavailable for leaderboard pair {}:{}: {}",
+                  pair.from(),
+                  pair.to(),
+                  perPairEx.getMessage());
+            }
+          }
+        }
+      }
+    }
+
+    return combined;
   }
 
   private Map<String, MarketQuote> fetchQuotes(Set<String> quoteKeys) {

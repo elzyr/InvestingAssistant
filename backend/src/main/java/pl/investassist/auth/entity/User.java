@@ -33,6 +33,12 @@ public class User {
   @Column(nullable = false)
   private Currency baseCurrency = Currency.PLN;
 
+  @Column(name = "friend_code", nullable = false, unique = true, length = 16)
+  private String friendCode;
+
+  @Column(name = "leaderboard_portfolio_id")
+  private UUID leaderboardPortfolioId;
+
   @CreationTimestamp
   @Column(updatable = false)
   private LocalDateTime createdAt;
@@ -111,6 +117,22 @@ public class User {
 
   public void setBaseCurrency(Currency baseCurrency) {
     this.baseCurrency = baseCurrency;
+  }
+
+  public String getFriendCode() {
+    return friendCode;
+  }
+
+  public void setFriendCode(String friendCode) {
+    this.friendCode = friendCode;
+  }
+
+  public UUID getLeaderboardPortfolioId() {
+    return leaderboardPortfolioId;
+  }
+
+  public void setLeaderboardPortfolioId(UUID leaderboardPortfolioId) {
+    this.leaderboardPortfolioId = leaderboardPortfolioId;
   }
 
   public LocalDateTime getCreatedAt() {
