@@ -69,6 +69,26 @@ export function formatUtcDate(
   return dt.toLocaleDateString(locale, { ...options, timeZone: 'UTC' });
 }
 
+export function formatDisplayDate(dateInput: string | Date | number, locale: string): string {
+  const isEn = locale.startsWith('en');
+  return formatUtcDate(
+    dateInput,
+    locale,
+    isEn
+      ? { day: 'numeric', month: 'short', year: 'numeric' }
+      : { day: '2-digit', month: '2-digit', year: 'numeric' }
+  );
+}
+
+export function formatShortDisplayDate(dateInput: string | Date | number, locale: string): string {
+  const isEn = locale.startsWith('en');
+  return formatUtcDate(
+    dateInput,
+    locale,
+    isEn ? { day: 'numeric', month: 'short' } : { day: '2-digit', month: '2-digit' }
+  );
+}
+
 export function normalizeChartDateStr(time: unknown): string {
   if (!time) return '';
   if (typeof time === 'string') return time;

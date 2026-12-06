@@ -19,6 +19,7 @@ import type {
   ProjectionHorizonOption,
 } from '../../types/dashboard.ts';
 import { getShortMonthName, normalizeChartTime } from '../../utils/domain/dates.ts';
+import { toLocale } from '../../utils/format.ts';
 import { createDarkChartOptions, useLightweightChart } from '../../hooks/useLightweightChart.ts';
 import { unifyProjectionTimeScale } from '../../utils/projectionChartMapper.ts';
 import {
@@ -192,6 +193,7 @@ export function usePortfolioChart({
         },
         priceFormatter: (val: number) =>
           formatChartPrice(val, metricMode, showAttribution, baseCurrency),
+        locale: toLocale(locale),
       }),
     [clearTodayRadiusSec, todayUtcTime, locale, metricMode, showAttribution, baseCurrency, isProjectionActive]
   );
@@ -275,7 +277,7 @@ export function usePortfolioChart({
       lineColor: showAttribution ? '#10b981' : '#34d399',
       topColor: showAttribution ? 'rgba(16, 185, 129, 0.25)' : 'rgba(52, 211, 153, 0.35)',
       bottomColor: 'rgba(52, 211, 153, 0.0)',
-      title: showAttribution ? t('chart.totalProfitSeries') : '',
+      title: '',
     });
     areaSeries.setData(buildAreaSeriesData(pastData, metricMode, showAttribution));
 

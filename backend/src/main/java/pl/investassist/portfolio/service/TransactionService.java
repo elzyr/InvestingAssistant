@@ -157,12 +157,9 @@ public class TransactionService {
       return;
     }
     BondFamily family = BondFamily.find(series)
-        .orElseThrow(() -> new IllegalArgumentException(
-            "Unsupported or unknown treasury bond series: " + request.seriesName()));
+        .orElseThrow(() -> new IllegalArgumentException("error.unknown_bond_series"));
     if (request.termMonths() != null && request.termMonths() != family.termMonths()) {
-      throw new IllegalArgumentException(
-          "Bond series " + family.name() + " requires termMonths=" + family.termMonths()
-              + ", got " + request.termMonths());
+      throw new IllegalArgumentException("error.bond_term_mismatch");
     }
   }
 

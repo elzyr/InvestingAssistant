@@ -50,8 +50,8 @@ const MonthSummaryCard: React.FC<MonthSummaryCardProps> = ({
       <div className={`text-xl font-bold font-mono tabular-nums ${valueClassName}`}>
         {value}
       </div>
-      <div className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1 font-mono">
-        <span>{subLabel}</span>
+      <div className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1.5 font-mono">
+        <span>{subLabel}</span>{' '}
         <span className={`font-medium ${subValueClassName}`}>{subValue}</span>
       </div>
     </div>
@@ -146,13 +146,13 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
             <table className="w-full table-auto text-xs text-left">
               <Thead>
                 <tr>
-                  <Th align="left" nowrap>{t('reports.category')}</Th>
-                  <Th align="right" nowrap>{t('reports.invested')}</Th>
-                  <Th align="right" nowrap>{t('reports.valuation')}</Th>
-                  <Th align="right" nowrap>{t('reports.grossProfit')}</Th>
-                  <Th align="right" nowrap>{t('reports.netProfit')}</Th>
-                  <Th align="right" nowrap>{t('reports.grossReturn')}</Th>
-                  <Th align="right" nowrap>{t('reports.netReturn')}</Th>
+                  <Th align="left" className="px-2.5">{t('reports.category')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.investedLabel')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.valuation')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.grossProfit')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.netProfit')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.grossReturn')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.netReturn')}</Th>
                 </tr>
               </Thead>
               <tbody className="divide-y divide-zinc-800/50 font-mono text-[11px] sm:text-xs">
@@ -215,13 +215,13 @@ export const MonthDetailView: React.FC<MonthDetailViewProps> = ({
             <table className="w-full table-auto text-xs text-left">
               <Thead>
                 <tr>
-                  <Th align="left" nowrap>{t('reports.position')}</Th>
-                  <Th align="right" nowrap>{t('reports.sharePct')}</Th>
-                  <Th align="right" nowrap>{t('reports.invested')}</Th>
-                  <Th align="right" nowrap>{t('reports.valuation')}</Th>
-                  <Th align="right" nowrap>{t('reports.momGain')}</Th>
-                  <Th align="right" nowrap>{t('reports.netProfit')}</Th>
-                  <Th align="right" nowrap>{t('reports.netReturn')}</Th>
+                  <Th align="left" className="px-2.5">{t('reports.position')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.sharePct')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.investedLabel')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.valuation')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.momGain')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.netProfit')}</Th>
+                  <Th align="right" className="px-2.5">{t('reports.netReturn')}</Th>
                 </tr>
               </Thead>
               <tbody className="divide-y divide-zinc-800/50 font-mono text-[11px] sm:text-xs">

@@ -24,7 +24,7 @@ function App() {
   return (
     <BrowserRouter>
       <ErrorBoundary>
-        <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">{i18n.t('common.loading')}</div>}>
+        <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-zinc-400">{i18n.t('common.loading')}</div>}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

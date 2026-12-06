@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppSelector, useAppDispatch } from '../../store/store.ts';
@@ -13,6 +13,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { Button } from '../common/Button.tsx';
+import pkg from '../../../package.json' with { type: 'json' };
 
 const BrandLogo: React.FC<{ compact?: boolean }> = ({ compact }) => (
   <div className={`flex items-center ${compact ? 'gap-2' : 'gap-2.5'}`}>
@@ -36,6 +37,15 @@ export const AppLayout: React.FC = () => {
   const user = useAppSelector((state) => state.auth.user);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileMenuOpen]);
+
   const handleLogout = async () => {
     await dispatch(logoutThunk());
     navigate('/login');
@@ -54,11 +64,13 @@ export const AppLayout: React.FC = () => {
 
   const renderLanguageButton = () => (
     <button
+      type="button"
       onClick={toggleLanguage}
-      className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition text-[11px] font-mono flex items-center gap-1 cursor-pointer"
+      className="px-2 py-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 text-zinc-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition text-[11px] font-mono flex items-center gap-1 shrink-0 cursor-pointer"
       title={t('common.language')}
+      aria-label={t('common.language')}
     >
-      <Globe className="w-3.5 h-3.5" />
+      <Globe className="w-3.5 h-3.5" aria-hidden="true" />
       <span className="uppercase font-semibold">{i18n.language.slice(0, 2)}</span>
     </button>
   );
@@ -71,14 +83,14 @@ export const AppLayout: React.FC = () => {
           to={item.to}
           onClick={onItemClick}
           className={({ isActive }) =>
-            `flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition ${
+            `flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
               isActive
                 ? 'bg-zinc-800/80 text-white font-semibold'
                 : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60'
             }`
           }
         >
-          <item.icon className="w-4 h-4" />
+          <item.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {item.label}
         </NavLink>
       ))}
@@ -87,9 +99,9 @@ export const AppLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-canvas text-zinc-100 flex flex-col md:flex-row antialiased">
-      <aside className="w-60 border-r border-zinc-800/80 bg-chrome p-4 flex flex-col justify-between hidden md:flex shrink-0">
+      <aside className="w-64 border-r border-zinc-800/80 bg-chrome p-4 flex flex-col justify-between hidden md:flex shrink-0">
         <div className="space-y-6">
-          <div className="flex items-center justify-between px-2">
+          <div className="flex items-center justify-between gap-3 px-1.5">
             <BrandLogo />
             {renderLanguageButton()}
           </div>
@@ -104,7 +116,7 @@ export const AppLayout: React.FC = () => {
                 {user ? `${user.firstName} ${user.lastName}` : t('common.user')}
               </p>
               <p className="text-[11px] text-zinc-400 font-mono truncate">
-                {t('nav.base')}: {user?.baseCurrency || 'PLN'}
+                {t('nav.base')}: {user?.baseCurrency || 'PLN'} · v{pkg.version}
               </p>
             </div>
             <Button
@@ -140,7 +152,7 @@ export const AppLayout: React.FC = () => {
           {renderNavLinks(() => setMobileMenuOpen(false))}
           <div className="border-t border-zinc-800/80 pt-3 flex items-center justify-between">
             <span className="text-xs text-zinc-400">
-              {user?.email} ({user?.baseCurrency})
+              {user?.email} ({user?.baseCurrency}) · v{pkg.version}
             </span>
             <button
               onClick={handleLogout}

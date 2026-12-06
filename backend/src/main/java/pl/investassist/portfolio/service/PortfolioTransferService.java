@@ -217,17 +217,10 @@ public class PortfolioTransferService {
     }
     Optional<BondFamily> family = BondFamily.resolve(series, txData.termMonths());
     if (family.isEmpty()) {
-      throw new IllegalArgumentException(
-          "Unsupported or unknown treasury bond series: " + txData.seriesName());
+      throw new IllegalArgumentException("error.unknown_bond_series");
     }
     if (txData.termMonths() != null && !txData.termMonths().equals(family.get().termMonths())) {
-      throw new IllegalArgumentException(
-          "Bond series "
-              + family.get().name()
-              + " requires termMonths="
-              + family.get().termMonths()
-              + ", got "
-              + txData.termMonths());
+      throw new IllegalArgumentException("error.bond_term_mismatch");
     }
   }
 

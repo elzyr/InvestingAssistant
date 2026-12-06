@@ -92,8 +92,8 @@ describe('FriendsPage', () => {
     expect(within(table).queryByText('Ukryty Marek')).not.toBeInTheDocument()
     expect(within(table).getAllByText(/\+12\.50%/)).toHaveLength(2)
     expect(within(table).getByText(/\+8\.00%/)).toBeInTheDocument()
-    expect(within(table).getByText(/15\.04/)).toBeInTheDocument()
-    expect(screen.getByText(/15\.04\.2026/)).toBeInTheDocument()
+    expect(within(table).getByText(/Apr 15/)).toBeInTheDocument()
+    expect(screen.getByText(/Apr 15, 2026/)).toBeInTheDocument()
     expect(screen.getByText('SELF2345')).toBeInTheDocument()
   })
 
@@ -200,6 +200,7 @@ describe('FriendsPage', () => {
     )
 
     await userEvent.click(screen.getByRole('button', { name: /regenerate|odśwież|generuj/i }))
+    await userEvent.click(screen.getAllByRole('button', { name: /regenerate|odśwież|generuj/i }).at(-1)!)
     await waitFor(() =>
       expect(
         calls.some(
@@ -232,6 +233,7 @@ describe('FriendsPage', () => {
 
     const removeButtons = screen.getAllByRole('button', { name: /remove|delete|usuń/i })
     await userEvent.click(removeButtons[0])
+    await userEvent.click(screen.getByRole('button', { name: /^delete$|^usuń$/i }))
     await waitFor(() =>
       expect(
         calls.some(

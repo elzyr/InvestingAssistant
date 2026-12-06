@@ -1,9 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, Settings2, Target, X } from 'lucide-react';
+import { Check, Settings2, Target, X } from 'lucide-react';
 import type { EtfStatsDto } from '../../types/valuation.types.ts';
 import { useDismissOnOutside } from '../../hooks/useDismissOnOutside.ts';
 import { formatNumberWithSpaces } from '../../utils/format.ts';
+import { Select } from '../common/FormFields.tsx';
 
 const PRESET_CAGRS = [
   { value: 6.0, key: 'chart.conservativeCagr' },
@@ -150,45 +151,43 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
 
         <div className="flex items-center gap-1.5">
           <span className="text-zinc-400 text-[11px] font-medium select-none">{t('chart.etfCagrLabel')}</span>
-          <div className="relative">
-            <select
-              aria-label={t('chart.etfCagrLabel')}
-              value={etfReturnOverride ?? (hasEmpiricalCagr ? EMPIRICAL_CAGR : '')}
-              onChange={(e) =>
-                onExpectedEtfReturnChange(
-                  e.target.value === '' || e.target.value === EMPIRICAL_CAGR
-                    ? null
-                    : Number(e.target.value)
-                )
-              }
-              className="bg-zinc-900/90 border border-zinc-700/80 text-emerald-400 font-bold text-xs rounded-md px-2 py-1 pr-6 focus:outline-none focus:border-emerald-500 cursor-pointer appearance-none"
-            >
-              {etfReturnOverride == null && !hasEmpiricalCagr && (
-                <option value="" className="bg-zinc-900 text-zinc-400">
-                  —
-                </option>
-              )}
-              {hasEmpiricalCagr && empiricalStats?.returnPct != null && (
-                <option
-                  value={EMPIRICAL_CAGR}
-                  className="bg-zinc-900 text-zinc-200"
-                >
-                  {empiricalStats.returnPct.toFixed(1)}% ({t('chart.portfolioCagr')})
-                </option>
-              )}
-              {showCustomCagr && (
-                <option value={etfReturnOverride} className="bg-zinc-900 text-zinc-200">
-                  {etfReturnOverride.toFixed(1)}% ({t('chart.customCagr')})
-                </option>
-              )}
-              {PRESET_CAGRS.map((preset) => (
-                <option key={preset.value} value={preset.value} className="bg-zinc-900 text-zinc-200">
-                  {preset.value.toFixed(1)}% ({t(preset.key)})
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3 h-3 text-zinc-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+          <Select
+            variant="compact"
+            aria-label={t('chart.etfCagrLabel')}
+            value={etfReturnOverride ?? (hasEmpiricalCagr ? EMPIRICAL_CAGR : '')}
+            onChange={(e) =>
+              onExpectedEtfReturnChange(
+                e.target.value === '' || e.target.value === EMPIRICAL_CAGR
+                  ? null
+                  : Number(e.target.value)
+              )
+            }
+            className="bg-zinc-900/90 border-zinc-700/80 text-emerald-400 font-bold text-xs py-1 pr-7"
+          >
+            {etfReturnOverride == null && !hasEmpiricalCagr && (
+              <option value="" className="bg-zinc-900 text-zinc-400">
+                —
+              </option>
+            )}
+            {hasEmpiricalCagr && empiricalStats?.returnPct != null && (
+              <option
+                value={EMPIRICAL_CAGR}
+                className="bg-zinc-900 text-zinc-200"
+              >
+                {empiricalStats.returnPct.toFixed(1)}% ({t('chart.portfolioCagr')})
+              </option>
+            )}
+            {showCustomCagr && (
+              <option value={etfReturnOverride} className="bg-zinc-900 text-zinc-200">
+                {etfReturnOverride.toFixed(1)}% ({t('chart.customCagr')})
+              </option>
+            )}
+            {PRESET_CAGRS.map((preset) => (
+              <option key={preset.value} value={preset.value} className="bg-zinc-900 text-zinc-200">
+                {preset.value.toFixed(1)}% ({t(preset.key)})
+              </option>
+            ))}
+          </Select>
         </div>
 
         {empiricalStats && (
@@ -233,10 +232,10 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
                 type="checkbox"
                 checked={bondRollover}
                 onChange={(e) => onBondRolloverChange(e.target.checked)}
-                className="sr-only"
+                className="sr-only peer"
               />
               <div
-                className={`w-3.5 h-3.5 rounded border flex items-center justify-center transition ${
+                className={`w-3.5 h-3.5 rounded border flex items-center justify-center transition peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 ${
                   bondRollover
                     ? 'bg-sky-500 border-sky-400 text-zinc-950'
                     : 'bg-zinc-950 border-zinc-700'
@@ -246,7 +245,7 @@ export const PortfolioChartControls: React.FC<PortfolioChartControlsProps> = ({
               </div>
               <span className="text-[11px] text-zinc-200">{t('chart.bondRolloverLabel')}</span>
             </label>
-            <p className="text-[10px] text-zinc-500 mt-1 leading-normal">
+            <p className="text-[10px] text-zinc-400 mt-1 leading-normal">
               {t('chart.bondRolloverHelp')}
             </p>
           </div>

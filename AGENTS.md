@@ -16,3 +16,4 @@ Rules:
 - Pair any JPA entity schema changes with explicit PostgreSQL Flyway migrations (`backend/src/main/resources/db/migration/`).
 - Never hardcode secrets or fallback passwords in `docker-compose.yml` or `application.properties`; rely on `.env`.
 - Keep Dockerfiles self-contained via multi-stage builds and maintain unified `/api/...` routes.
+- Bump `frontend/package.json` `"version"` (semver) whenever shipping user-facing features or fixes so the displayed UI version stays current.

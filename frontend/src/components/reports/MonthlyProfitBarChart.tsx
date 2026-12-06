@@ -1,45 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  HistogramSeries,
-  type DeepPartial,
-  type ChartOptions,
-  type IChartApi,
-  type ISeriesApi,
-  type Time,
-  type HistogramData,
-} from 'lightweight-charts';
 import type { MonthlyReportRecord } from '../../types/reports.types.ts';
-import { formatCurrency, formatNumber, formatPercent, normalizeZero, toLocale } from '../../utils/format.ts';
-import {
-  getShortMonthName,
-  normalizeChartDateStr,
-  parseUtcDate,
-} from '../../utils/domain/dates.ts';
-import { createDarkChartOptions, useLightweightChart } from '../../hooks/useLightweightChart.ts';
+import { formatCurrency, formatPercent, normalizeZero, toLocale } from '../../utils/format.ts';
 
 interface MonthlyProfitBarChartProps {
   records: MonthlyReportRecord[];
   baseCurrency?: string;
   onSelectMonth?: (monthIndex: number) => void;
   selectedMonthIndex?: number;
-}
-
-const BAR_COLORS = {
-  selected: { up: '#38bdf8', down: '#fb7185' },
-  normal: { up: '#10b981', down: '#f43f5e' },
-};
-
-function recordMonthKey(r: MonthlyReportRecord): string {
-  return `${r.year}-${String(r.monthIndex + 1).padStart(2, '0')}-01`;
-}
-
-function findRecordByTime(
-  records: MonthlyReportRecord[],
-  rawTime: Time
-): MonthlyReportRecord | undefined {
-  const timeStr = normalizeChartDateStr(rawTime);
-  return records.find((r) => recordMonthKey(r) === timeStr);
 }
 
 export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
@@ -50,106 +18,26 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const locale = toLocale(i18n.language);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const seriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
-  const [hoveredRecord, setHoveredRecord] = useState<MonthlyReportRecord | null>(null);
+  const [activeMonthIndex, setActiveMonthIndex] = useState<number | null>(null);
 
   const recordedRecords = useMemo(
     () => records.filter((r) => r.status === 'RECORDED'),
     [records]
   );
-  const currency = baseCurrency || recordedRecords[0]?.baseCurrency || 'PLN';
-
-  const recordedRecordsRef = useRef(recordedRecords);
-  const onSelectMonthRef = useRef(onSelectMonth);
-  useEffect(() => {
-    recordedRecordsRef.current = recordedRecords;
-    onSelectMonthRef.current = onSelectMonth;
-  }, [recordedRecords, onSelectMonth]);
-
-  const formatBarProfit = useCallback(
-    (val: number) => {
-      const rounded = normalizeZero(Math.round(val));
-      return `${rounded > 0 ? '+' : ''}${formatNumber(rounded, i18n.language)} ${currency}`;
-    },
-    [currency, i18n.language]
-  );
-
-  const chartOptions = useMemo<DeepPartial<ChartOptions>>(
-    () =>
-      createDarkChartOptions({
-        height: 180,
-        backgroundColor: 'transparent',
-        gridColor: '#181b26',
-        timeScale: {
-          barSpacing: 36,
-          minBarSpacing: 16,
-          tickMarkFormatter: (time: Time) => {
-            const d = parseUtcDate(normalizeChartDateStr(time));
-            if (Number.isNaN(d.getTime())) return '';
-            return getShortMonthName(d.getUTCMonth(), i18n.language);
-          },
-        },
-        priceFormatter: formatBarProfit,
-      }),
-    [formatBarProfit, i18n.language]
-  );
-
-  const handleChartCreated = useCallback((chart: IChartApi) => {
-    const series = chart.addSeries(HistogramSeries, { base: 0 });
-    seriesRef.current = series;
-
-    chart.subscribeCrosshairMove((param) => {
-      setHoveredRecord(
-        param.time ? findRecordByTime(recordedRecordsRef.current, param.time) || null : null
-      );
-    });
-
-    chart.subscribeClick((param) => {
-      if (!param.time || !onSelectMonthRef.current) return;
-      const match = findRecordByTime(recordedRecordsRef.current, param.time);
-      if (match) {
-        onSelectMonthRef.current(match.monthIndex);
-      }
-    });
-
-    return () => {
-      seriesRef.current = null;
-    };
-  }, []);
-
-  const chartRef = useLightweightChart({
-    containerRef,
-    options: chartOptions,
-    enabled: recordedRecords.length > 0,
-    onChartCreated: handleChartCreated,
-  });
-
-  useEffect(() => {
-    const series = seriesRef.current;
-    if (!series || recordedRecords.length === 0) return;
-
-    series.applyOptions({
-      priceFormat: { type: 'custom', formatter: formatBarProfit },
-    });
-
-    const chartData = recordedRecords.map((r: MonthlyReportRecord) => {
-      const colors = r.monthIndex === selectedMonthIndex ? BAR_COLORS.selected : BAR_COLORS.normal;
-      return {
-        time: recordMonthKey(r),
-        value: r.profitNetMom,
-        color: r.profitNetMom >= 0 ? colors.up : colors.down,
-      };
-    });
-    series.setData(chartData as HistogramData[]);
-    chartRef.current?.timeScale().fitContent();
-  }, [recordedRecords, selectedMonthIndex, formatBarProfit, chartRef]);
 
   if (recordedRecords.length === 0) return null;
 
+  const currency = baseCurrency || recordedRecords[0]?.baseCurrency || 'PLN';
+  const maxAbs = Math.max(
+    1,
+    ...recordedRecords.map((r) => Math.abs(normalizeZero(r.profitNetMom)))
+  );
+  const activeRecord =
+    recordedRecords.find((r) => r.monthIndex === activeMonthIndex) ?? null;
+
   return (
     <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-4 sm:p-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
           <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
             {t('reports.momDynamics')}
@@ -158,7 +46,7 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
             {t('reports.momDynamicsSubtitle')}
           </h3>
         </div>
-        <div className="flex items-center gap-4 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
           <div className="flex items-center gap-1.5 text-zinc-400">
             <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />
             <span>{t('reports.momGain')}</span>
@@ -170,26 +58,84 @@ export const MonthlyProfitBarChart: React.FC<MonthlyProfitBarChartProps> = ({
         </div>
       </div>
 
-      <div className="relative">
-        <div ref={containerRef} className="w-full relative" />
-
-        {hoveredRecord && (
-          <div className="absolute top-2 left-4 pointer-events-none bg-zinc-950/95 border border-zinc-700/80 rounded-lg px-3 py-1.5 shadow-xl z-20 text-xs font-mono backdrop-blur-md">
-            <span className="font-semibold text-white mr-2">
-              {hoveredRecord.monthName} {hoveredRecord.year}:
+      <div className="min-h-[28px] mb-2 flex items-center">
+        {activeRecord ? (
+          <div className="bg-zinc-950/90 border border-zinc-700/80 rounded-lg px-3 py-1 text-xs font-mono inline-flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-white">
+              {activeRecord.monthName} {activeRecord.year}:
             </span>
             <span
-              className={`font-bold mr-2 ${
-                hoveredRecord.profitNetMom >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              className={`font-bold ${
+                activeRecord.profitNetMom >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
-              {formatCurrency(hoveredRecord.profitNetMom, true, currency, locale)}
+              {formatCurrency(activeRecord.profitNetMom, true, currency, locale)}
             </span>
             <span className="text-zinc-400">
-              ({formatPercent(hoveredRecord.returnNetMomPct, true, 2, locale)})
+              ({formatPercent(activeRecord.returnNetMomPct, true, 2, locale)})
             </span>
           </div>
+        ) : (
+          <span className="text-[11px] font-mono text-zinc-400">
+            {t('reports.annualSummarySubtitle')}
+          </span>
         )}
+      </div>
+
+      <div className="overflow-x-auto pb-1">
+        <div className="relative h-44 min-w-[260px] flex items-stretch gap-2 sm:gap-3 px-1">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-zinc-700/80"
+          />
+          {recordedRecords.map((r) => {
+            const val = normalizeZero(r.profitNetMom);
+            const isPositive = val >= 0;
+            const isSelected = r.monthIndex === selectedMonthIndex;
+            const heightPct = Math.max(4, Math.round((Math.abs(val) / maxAbs) * 46));
+            const barColor = isSelected
+              ? isPositive
+                ? 'bg-sky-400 group-hover:bg-sky-300'
+                : 'bg-rose-400 group-hover:bg-rose-300'
+              : isPositive
+              ? 'bg-emerald-500 group-hover:bg-emerald-400'
+              : 'bg-rose-500 group-hover:bg-rose-400';
+
+            return (
+              <button
+                key={r.monthIndex}
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={`${r.monthName} ${r.year}: ${formatCurrency(val, true, currency, locale)}`}
+                onClick={() => onSelectMonth?.(r.monthIndex)}
+                onMouseEnter={() => setActiveMonthIndex(r.monthIndex)}
+                onMouseLeave={() => setActiveMonthIndex(null)}
+                onFocus={() => setActiveMonthIndex(r.monthIndex)}
+                onBlur={() => setActiveMonthIndex(null)}
+                className="group relative flex-1 min-w-[38px] flex flex-col items-center justify-between rounded-lg py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 hover:bg-zinc-800/30 transition"
+              >
+                <div className="relative flex-1 w-full flex items-center justify-center">
+                  <div
+                    className={`w-7 sm:w-10 max-w-full rounded-sm transition-all ${barColor}`}
+                    style={{
+                      height: `${heightPct}%`,
+                      transform: isPositive
+                        ? 'translateY(-50%)'
+                        : 'translateY(50%)',
+                    }}
+                  />
+                </div>
+                <span
+                  className={`text-[11px] font-mono mt-1 ${
+                    isSelected ? 'text-sky-300 font-bold' : 'text-zinc-300'
+                  }`}
+                >
+                  {r.shortName}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -141,9 +141,10 @@ export function formatValuationSummary(
         : `${realPctStr} ${aboveCpiUnit}`;
   }
 
-  const taxNoteFormatted = shouldApplyTax
-    ? t('dashboard.belkaTaxNote', { amount: formatMoney(s.taxPaid, currency) })
-    : undefined;
+  const taxNoteFormatted =
+    shouldApplyTax && normalizeZero(Math.round(s.taxPaid)) > 0
+      ? t('dashboard.belkaTaxNote', { amount: formatMoney(s.taxPaid, currency) })
+      : undefined;
 
   return {
     portfolioValueFormatted: formatMoney(s.totalValue, currency),

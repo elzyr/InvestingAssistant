@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { getApiErrorMessage } from '../../api/baseApi.ts';
@@ -6,7 +6,7 @@ import { useFindInstrumentsQuery } from '../../api/marketApi.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { useDismissOnOutside } from '../../hooks/useDismissOnOutside.ts';
 import { partitionInstruments } from '../../utils/instrumentSearch.ts';
-import { isTradeableInstrument } from '../../utils/domain/assets.ts';
+import { getInstrumentDisplayName, isTradeableInstrument } from '../../utils/domain/assets.ts';
 import type { InstrumentResponse } from '../../types/instrument.ts';
 import { FieldLabel } from '../common/FormFields.tsx';
 
@@ -30,6 +30,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
   onError,
 }) => {
   const { t } = useTranslation();
+  const listboxId = useId();
   const [searchQuery, setSearchQuery] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -113,19 +114,22 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
           return (
             <button
               key={inst.id}
+              id={`${listboxId}-opt-${itemIndex}`}
+              role="option"
+              aria-selected={isSelected}
               type="button"
               onClick={() => selectAndClose(inst)}
               onMouseEnter={() => setHighlightedIndex(itemIndex)}
-              className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition ${
+              className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/80 ${
                 isSelected ? 'text-emerald-400 font-medium' : 'text-zinc-200'
               } ${isHighlighted ? 'bg-zinc-800' : 'hover:bg-zinc-800/60'}`}
             >
               <div className="truncate mr-2">
                 <span className="font-mono font-semibold">{inst.symbol}</span>
-                <span className="text-zinc-400 ml-2">{inst.name}</span>
+                <span className="text-zinc-400 ml-2">{getInstrumentDisplayName(inst, t)}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10px] text-zinc-500 font-mono uppercase">
+                <span className="text-[10px] text-zinc-400 font-mono uppercase">
                   {inst.type} · {inst.currency}
                 </span>
                 {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400" />}
@@ -144,21 +148,25 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
       </FieldLabel>
       <button
         type="button"
+        aria-haspopup="listbox"
+        aria-expanded={isPickerOpen}
+        aria-controls={isPickerOpen ? listboxId : undefined}
         onClick={() => {
           setIsPickerOpen((prev) => {
             if (!prev) setHighlightedIndex(0);
             return !prev;
           });
         }}
-        className="w-full flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded px-3 py-2 text-xs text-zinc-100 font-sans focus:outline-none focus:border-zinc-600 transition"
+        className="w-full flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/75 focus-visible:border-emerald-400 transition cursor-pointer"
       >
         <span className="truncate">
           {selectedInstrument
-            ? `${selectedInstrument.symbol} — ${selectedInstrument.name} (${selectedInstrument.currency})`
+            ? `${selectedInstrument.symbol} — ${getInstrumentDisplayName(selectedInstrument, t)} (${selectedInstrument.currency})`
             : t('transactionModal.selectInstrument')}
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-zinc-400 transition-transform shrink-0 ml-2 ${isPickerOpen ? 'rotate-180' : ''}`}
+          aria-hidden="true"
         />
       </button>
 
@@ -172,27 +180,39 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
             )}
             <input
               type="text"
+              role="combobox"
+              aria-expanded={isPickerOpen}
+              aria-controls={listboxId}
+              aria-activedescendant={
+                combinedList[highlightedIndex] ? `${listboxId}-opt-${highlightedIndex}` : undefined
+              }
+              aria-label={t('transactionModal.searchInstrumentPlaceholder')}
               value={searchQuery}
               onChange={(e) => handleSearchQueryChange(e.target.value)}
               onKeyDown={handlePickerKeyDown}
               placeholder={t('transactionModal.searchInstrumentPlaceholder')}
-              className="w-full bg-transparent text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none font-sans"
+              className="w-full bg-transparent text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none font-sans"
               autoFocus
             />
             {searchQuery && (
               <button
                 type="button"
+                aria-label={t('common.close')}
                 onClick={() => handleSearchQueryChange('')}
-                className="text-zinc-500 hover:text-zinc-300"
+                className="text-zinc-400 hover:text-zinc-200 p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
               >
                 <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
-          <div className="overflow-y-auto flex-1 divide-y divide-zinc-800/40">
+          <div
+            id={listboxId}
+            role="listbox"
+            className="overflow-y-auto flex-1 divide-y divide-zinc-800/40"
+          >
             {combinedList.length === 0 ? (
-              <div className="p-4 text-center text-xs text-zinc-500">
+              <div className="p-4 text-center text-xs text-zinc-400">
                 {loadingCatalog
                   ? t('transactionModal.loadingCatalog')
                   : t('transactionModal.noInstrumentsFound')}

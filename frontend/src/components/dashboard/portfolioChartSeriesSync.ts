@@ -131,7 +131,7 @@ export function syncContributorSeries(
       lineWidth: 2,
       lastValueVisible: false,
       priceLineVisible: false,
-      title: c.label,
+      title: '',
       priceFormat: {
         type: 'custom',
         formatter: (val: number) =>

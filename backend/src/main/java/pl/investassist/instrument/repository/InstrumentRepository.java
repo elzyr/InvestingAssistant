@@ -22,7 +22,7 @@ public interface InstrumentRepository extends JpaRepository<Instrument, UUID> {
   @Transactional
   @Modifying
   @Query(
-      value = "INSERT INTO instrument (id, symbol, name, type, currency, asset_category) VALUES (:id, :symbol, :name, :type, :currency, :assetCategory) ON CONFLICT (symbol) DO NOTHING",
+      value = "INSERT INTO instrument (id, symbol, name, type, currency, asset_category) VALUES (:id, :symbol, :name, :type, :currency, :assetCategory) ON CONFLICT (symbol) DO UPDATE SET asset_category = COALESCE(instrument.asset_category, EXCLUDED.asset_category)",
       nativeQuery = true)
   int upsertIgnore(
       @Param("id") UUID id,

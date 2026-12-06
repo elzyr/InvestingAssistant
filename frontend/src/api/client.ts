@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import i18n from '../i18n/config.ts';
 import type { AuthResponse } from '../types/auth.ts';
 
 interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
@@ -51,11 +52,19 @@ export function extractApiErrorMessage(error: unknown, fallback: string): string
   return fallback;
 }
 
+function resolveAcceptLanguage(): string {
+  const active = i18n.resolvedLanguage || i18n.language || 'pl';
+  return active.startsWith('en') ? 'en' : 'pl';
+}
+
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (!config.headers['Accept-Language']) {
+      config.headers['Accept-Language'] = resolveAcceptLanguage();
     }
     return config;
   },
@@ -70,7 +79,11 @@ const postRefresh = () =>
   axios.post<AuthResponse>(
     `${API_BASE_URL}/api/auth/refresh`,
     {},
-    { withCredentials: true, timeout: 15000 }
+    {
+      withCredentials: true,
+      timeout: 15000,
+      headers: { 'Accept-Language': resolveAcceptLanguage() },
+    }
   );
 
 export const refreshAuthResponse = (

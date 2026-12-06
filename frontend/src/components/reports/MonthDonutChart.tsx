@@ -41,30 +41,35 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
             </h3>
           </div>
           <div className="text-right font-mono">
-            <span className="text-[11px] text-zinc-500 block">{t('reports.total')}</span>
+            <span className="text-[11px] text-zinc-400 block">{t('reports.total')}</span>
             <span className="text-sm font-bold text-white tabular-nums">
               {formatCurrency(totalValue, false, currency, locale)}
             </span>
           </div>
         </div>
 
-                <div className="space-y-1.5 my-3">
+        <div className="space-y-1.5 my-3">
           <div className="h-4 w-full bg-zinc-950 rounded-md overflow-hidden flex p-0.5 gap-0.5 border border-zinc-800">
             {breakdown.map((item) => {
               const isHovered = hovered === item.category;
               return (
-                <div
+                <button
                   key={item.category}
+                  type="button"
+                  aria-pressed={isHovered}
+                  aria-label={`${item.category}: ${formatPercent(item.sharePct, false, 2, locale)} (${formatCurrency(item.currentValue, false, currency, locale)})`}
                   style={{
                     width: `${Math.max(1, item.sharePct)}%`,
                     backgroundColor: item.color,
                   }}
                   onMouseEnter={() => setHovered(item.category)}
                   onMouseLeave={() => setHovered(null)}
-                  className={`h-full rounded-sm transition-all duration-200 cursor-pointer ${
+                  onFocus={() => setHovered(item.category)}
+                  onBlur={() => setHovered(null)}
+                  onClick={() => setHovered((prev) => (prev === item.category ? null : item.category))}
+                  className={`h-full rounded-sm transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                     isHovered ? 'brightness-125 scale-y-110 shadow-lg' : 'hover:brightness-110'
                   }`}
-                  title={`${item.category}: ${formatPercent(item.sharePct, false, 2, locale)} (${formatCurrency(item.currentValue, false, currency, locale)})`}
                 />
               );
             })}
@@ -73,30 +78,35 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
           <div className="h-4 flex items-center justify-between text-[11px] font-mono">
             {activeItem ? (
               <>
-                <span className="text-zinc-300 font-medium">{activeItem.category}</span>
+                <span className="text-zinc-200 font-medium">{activeItem.category}</span>
                 <span className="text-sky-400 font-bold">
                   {formatPercent(activeItem.sharePct, false, 2, locale)} &bull; {formatCurrency(activeItem.currentValue, false, currency, locale)}
                 </span>
               </>
             ) : (
               <>
-                <span className="text-zinc-500">{t('reports.hoverSegment')}</span>
-                <span className="text-zinc-500">{t('reports.totalAllocation')}</span>
+                <span className="text-zinc-400">{t('reports.hoverSegment')}</span>
+                <span className="text-zinc-400">{t('reports.totalAllocation')}</span>
               </>
             )}
           </div>
         </div>
       </div>
 
-            <div className="mt-3 pt-3 border-t border-zinc-800/80 space-y-2">
+      <div className="mt-3 pt-3 border-t border-zinc-800/80 space-y-2">
         {breakdown.map((item) => {
           const isHovered = hovered === item.category;
           return (
-            <div
+            <button
               key={item.category}
+              type="button"
+              aria-pressed={isHovered}
               onMouseEnter={() => setHovered(item.category)}
               onMouseLeave={() => setHovered(null)}
-              className={`p-2.5 rounded-lg border transition cursor-pointer ${
+              onFocus={() => setHovered(item.category)}
+              onBlur={() => setHovered(null)}
+              onClick={() => setHovered((prev) => (prev === item.category ? null : item.category))}
+              className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
                 isHovered
                   ? 'bg-zinc-800/70 border-zinc-700'
                   : 'bg-zinc-950/40 border-zinc-800/50 hover:bg-zinc-800/30'
@@ -129,7 +139,7 @@ export const MonthDonutChart: React.FC<MonthDonutChartProps> = ({
                   }}
                 />
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

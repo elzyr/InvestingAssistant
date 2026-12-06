@@ -5,14 +5,20 @@ import { Button } from './Button.tsx';
 
 interface ConfirmModalProps {
   isOpen: boolean;
+  title?: string;
   message: string;
+  confirmLabel?: string;
+  confirmVariant?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   isOpen,
+  title,
   message,
+  confirmLabel,
+  confirmVariant = 'danger',
   onConfirm,
   onCancel,
 }) => {
@@ -23,7 +29,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       isOpen={isOpen}
       onClose={onCancel}
       maxWidthClass="max-w-sm"
-      title={<span className="text-sm font-semibold text-zinc-100">{t('common.confirm')}</span>}
+      title={<span className="text-sm font-semibold text-zinc-100">{title ?? t('common.confirm')}</span>}
     >
       <div className="p-5 space-y-4">
         <p className="text-xs text-zinc-300 leading-relaxed">{message}</p>
@@ -31,8 +37,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <Button variant="secondary" data-autofocus onClick={onCancel}>
             {t('common.cancel')}
           </Button>
-          <Button variant="danger" onClick={onConfirm}>
-            {t('common.delete')}
+          <Button variant={confirmVariant} onClick={onConfirm}>
+            {confirmLabel ?? t('common.delete')}
           </Button>
         </div>
       </div>
