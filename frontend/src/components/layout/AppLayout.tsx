@@ -6,6 +6,7 @@ import { logoutThunk } from '../../store/thunks/auth.thunk.ts';
 import {
   LayoutDashboard,
   CalendarDays,
+  Users,
   LogOut,
   Menu,
   X,
@@ -48,6 +49,7 @@ export const AppLayout: React.FC = () => {
   const navItems = [
     { to: '/', label: t('nav.overview'), icon: LayoutDashboard },
     { to: '/reports', label: t('nav.reports'), icon: CalendarDays },
+    { to: '/friends', label: t('nav.friends'), icon: Users },
   ];
 
   const renderLanguageButton = () => (

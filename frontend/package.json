@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run",
+    "test": "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process');const cwd=fs.realpathSync.native(process.cwd()),bin=fs.realpathSync.native(p.join(p.dirname(require.resolve('vitest/package.json')),'vitest.mjs'));try{cp.execFileSync(process.execPath,[bin,'run',...process.argv.slice(1)],{cwd,stdio:'inherit'})}catch(e){process.exit(e.status??1)}\"",
     "lint": "eslint .",
     "preview": "vite preview"
   },
