@@ -28,6 +28,7 @@ export interface TransactionFormState {
   bondMargin: string;
   termMonths: string;
   loadingPrice: boolean;
+  priceEdited: boolean;
   error: string | null;
 }
 
@@ -60,6 +61,7 @@ function computeDefaultFxFeePct(
 
 const BASE_FORM_FLAGS = {
   loadingPrice: false,
+  priceEdited: false,
   error: null as string | null,
 };
 
@@ -85,7 +87,8 @@ export function createInitialTransactionFormState(params: {
 }): TransactionFormState {
   const { transaction, instrument, cachedInstruments = [], bondFamilies = [], defaultCurrency, todayDate } = params;
   if (transaction) {
-    const resolved = cachedInstruments.find((i) => i.id === transaction.instrumentId) || null;
+    const resolved =
+      cachedInstruments.find((i) => i.id === transaction.instrumentId) || instrument || null;
     return buildEditState(
       transaction,
       resolved,
@@ -110,7 +113,7 @@ function buildNewState(
     selectedInstrument: instrument || null,
     transactionType: 'BUY',
     quantity: '10',
-    price: '100.00',
+    price: isBond ? '100.00' : '1000.00',
     commission: '0',
     fxFeePct: computeDefaultFxFeePct(currency, defaultCurrency, isBond),
     currency,
@@ -146,11 +149,15 @@ function buildEditState(
     rateTypes.includes('CPI') ||
     (transaction.bondMargin != null && (transaction.bondMargin > 0 || !isExplicitFixed));
   const bond = isBondInstrument(resolvedInstrument) || transaction.bondRate != null;
+  const initialPrice =
+    !bond && transaction.quantity != null && transaction.price != null
+      ? String(Number((transaction.quantity * transaction.price).toFixed(6)))
+      : transaction.price?.toString() || '100';
   return {
     selectedInstrument: resolvedInstrument,
     transactionType: transaction.transactionType,
     quantity: transaction.quantity?.toString() || '1',
-    price: transaction.price?.toString() || '100',
+    price: initialPrice,
     commission: transaction.commission?.toString() || '0',
     fxFeePct: transaction.fxFeePct?.toString() ?? '0',
     currency: transaction.currency || defaultCurrency,
@@ -162,6 +169,7 @@ function buildEditState(
     bondMargin: transaction.bondMargin?.toString() ?? '',
     termMonths: transaction.termMonths ? transaction.termMonths.toString() : bond ? '36' : '',
     ...BASE_FORM_FLAGS,
+    priceEdited: true,
   };
 }
 
@@ -181,6 +189,7 @@ export function transactionFormReducer(
         currency: nextCurrency,
         fxFeePct: computeDefaultFxFeePct(nextCurrency, state.defaultCurrency, bond),
         price: bond ? '100.00' : state.price,
+        priceEdited: false,
         termMonths: bond ? state.termMonths || '36' : '',
         loadingPrice: !bond,
       };
@@ -197,11 +206,18 @@ export function transactionFormReducer(
           parsed && shouldAutoFillDate ? parsed.issueDate : state.transactionDate,
       };
     }
-    case 'PRICE_LOADED':
-      return { ...state, price: action.price.toFixed(2) };
+    case 'PRICE_LOADED': {
+      if (state.priceEdited) return state;
+      const qty = parseFloat(state.quantity);
+      const total = Number.isFinite(qty) && qty > 0 ? action.price * qty : action.price;
+      return { ...state, price: total.toFixed(2) };
+    }
     case 'PRICE_LOAD_FINISHED':
       return { ...state, loadingPrice: false };
     case 'SET_FIELD':
+      if (action.field === 'price') {
+        return { ...state, price: action.value as string, priceEdited: true };
+      }
       if (action.field === 'interestType' && action.value === 'FIXED') {
         return { ...state, interestType: 'FIXED', bondMargin: '' };
       }

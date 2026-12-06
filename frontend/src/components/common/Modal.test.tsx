@@ -35,6 +35,22 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('does not close on backdrop click when closeOnBackdropClick is false', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal isOpen onClose={onClose} closeOnBackdropClick={false} title="Edit">
+        <p>body</p>
+      </Modal>,
+    )
+
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(dialog)
+    expect(onClose).not.toHaveBeenCalled()
+
+    cancel(dialog)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('restores focus to the previously focused element on close', () => {
     const tree = (open: boolean) => (
       <>

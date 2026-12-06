@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
+import { formatNumber } from '../../utils/format.ts';
 import { NumberField } from './NumberField.tsx';
 import { SUPPORTED_CURRENCIES, type Currency } from '../../types/auth.ts';
 import type { TransactionFormField, TransactionFormState } from './transactionFormReducer.ts';
@@ -15,8 +16,14 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
   state,
   setField,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { quantity, price, commission, fxFeePct, currency, defaultCurrency, loadingPrice } = state;
+  const parsedQty = parseFloat(quantity);
+  const parsedTotal = parseFloat(price);
+  const unitPrice =
+    Number.isFinite(parsedQty) && parsedQty > 0 && Number.isFinite(parsedTotal) && parsedTotal > 0
+      ? parsedTotal / parsedQty
+      : null;
 
   return (
     <>
@@ -40,7 +47,18 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
           onChange={(v) => setField('price', v)}
           step="any"
           min="0.0001"
-          placeholder="120.50"
+          placeholder="1000.00"
+          hint={
+            unitPrice !== null
+              ? t('transactionModal.unitPriceHint', {
+                  price: formatNumber(unitPrice, i18n.language, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 6,
+                  }),
+                  currency,
+                })
+              : undefined
+          }
         />
       </div>
 

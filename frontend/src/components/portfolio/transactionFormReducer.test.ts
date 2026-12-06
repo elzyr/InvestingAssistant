@@ -39,8 +39,41 @@ describe('transactionFormReducer', () => {
     expect(selectedEquity.loadingPrice).toBe(true);
 
     const loaded = transactionFormReducer(selectedEquity, { type: 'PRICE_LOADED', price: 512.345 });
-    expect(loaded.price).toBe('512.35');
+    expect(loaded.price).toBe('5123.45');
     expect(transactionFormReducer(loaded, { type: 'PRICE_LOAD_FINISHED' }).loadingPrice).toBe(false);
+
+    const editedPrice = transactionFormReducer(selectedEquity, {
+      type: 'SET_FIELD',
+      field: 'price',
+      value: '2500',
+    });
+    expect(transactionFormReducer(editedPrice, { type: 'PRICE_LOADED', price: 512.345 }).price).toBe('2500');
+  });
+
+  it('computes total price in edit mode for equities and preserves unit price for bond sells', () => {
+    const editedEquity = createInitialTransactionFormState({
+      transaction: makeTransaction({
+        instrumentId: EQUITY_INST.id,
+        transactionType: 'BUY',
+        quantity: 4,
+        price: 125.5,
+      }),
+      cachedInstruments: [EQUITY_INST],
+      defaultCurrency: 'PLN',
+    });
+    expect(editedEquity.price).toBe('502');
+
+    const editedBondSell = createInitialTransactionFormState({
+      transaction: makeTransaction({
+        instrumentId: BOND_INST.id,
+        transactionType: 'SELL',
+        quantity: 5,
+        price: 102.4,
+      }),
+      cachedInstruments: [BOND_INST],
+      defaultCurrency: 'PLN',
+    });
+    expect(editedBondSell.price).toBe('102.4');
   });
 
   it('hydrates edit mode transaction, parses bond series metadata, and distinguishes zero bondMargin by family', () => {
