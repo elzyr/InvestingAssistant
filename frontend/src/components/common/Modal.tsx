@@ -13,6 +13,7 @@ interface ModalProps {
   panelClassName?: string;
   headerClassName?: string;
   closeTitle?: string;
+  closeOnBackdropClick?: boolean;
   children: React.ReactNode;
 }
 
@@ -31,6 +32,7 @@ export const Modal: React.FC<ModalProps> = ({
   panelClassName,
   headerClassName,
   closeTitle,
+  closeOnBackdropClick = true,
   children,
 }) => {
   const { t } = useTranslation();
@@ -64,9 +66,13 @@ export const Modal: React.FC<ModalProps> = ({
         e.stopPropagation();
         onClose();
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={
+        closeOnBackdropClick
+          ? (e) => {
+              if (e.target === e.currentTarget) onClose();
+            }
+          : undefined
+      }
       className={`m-auto p-0 w-[calc(100%-2rem)] ${maxWidthClass} max-h-none overflow-visible bg-transparent text-inherit outline-none backdrop:bg-black/75 backdrop:backdrop-blur-xs`}
     >
       <div className={panelClassName || DEFAULT_PANEL_CLASSES}>

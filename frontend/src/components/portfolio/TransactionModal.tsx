@@ -116,6 +116,7 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
     <Modal
       isOpen={true}
       onClose={onClose}
+      closeOnBackdropClick={false}
       closeTitle={t('common.cancel')}
       title={
         <h2 className="text-sm font-semibold uppercase tracking-wider text-white flex items-center gap-2">

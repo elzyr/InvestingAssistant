@@ -188,7 +188,7 @@ export function useTransactionForm({
     }
     const q = parseFloat(state.quantity);
     const isBondBuy = isBond && state.transactionType === 'BUY';
-    const p = isBondBuy ? 100.0 : parseFloat(state.price);
+    const rawPriceInput = isBondBuy ? 100.0 : parseFloat(state.price);
     const c = parseFloat(state.commission) || 0;
     const rawFee = state.fxFeePct.trim();
     const parsedFee = rawFee === '' ? undefined : parseFloat(rawFee);
@@ -197,7 +197,12 @@ export function useTransactionForm({
       setError(t('transactionModal.errorQuantityPositive'));
       return;
     }
-    if (isNaN(p) || p <= 0) {
+    if (isNaN(rawPriceInput) || rawPriceInput <= 0) {
+      setError(t('transactionModal.errorPricePositive'));
+      return;
+    }
+    const p = isBond ? rawPriceInput : Number((rawPriceInput / q).toFixed(6));
+    if (!Number.isFinite(p) || p <= 0) {
       setError(t('transactionModal.errorPricePositive'));
       return;
     }

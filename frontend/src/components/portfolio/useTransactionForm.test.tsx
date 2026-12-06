@@ -28,7 +28,7 @@ const editTx = (id: string, executedAt: string): TransactionResponse =>
   }) as TransactionResponse
 
 describe('useTransactionForm executedAt formatting', () => {
-  let writes: { method?: string; url?: string; data?: { executedAt?: string } }[]
+  let writes: { method?: string; url?: string; data?: { executedAt?: string; price?: number; quantity?: number } }[]
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -85,5 +85,31 @@ describe('useTransactionForm executedAt formatting', () => {
     await submit({ transaction: editTx('tx-edit-2', '2026-04-10') })
 
     expect(writes.at(-1)?.data?.executedAt).toBe('2026-04-10T12:00:00')
+    expect(writes.at(-1)?.data?.price).toBe(100)
+  })
+
+  it('divides total price by quantity and rounds to 6 decimals on submit', async () => {
+    const { result } = renderHook(
+      () =>
+        useTransactionForm({
+          onClose: () => {},
+          portfolioId: 'p-1',
+          defaultCurrency: 'PLN',
+          instrument: ETF,
+        }),
+      { wrapper: storeWrapper(makeStore()) },
+    )
+
+    act(() => {
+      result.current.setField('quantity', '3')
+      result.current.setField('price', '1000')
+    })
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault() {} } as never)
+    })
+
+    expect(writes.at(-1)?.data?.quantity).toBe(3)
+    expect(writes.at(-1)?.data?.price).toBe(333.333333)
   })
 })
