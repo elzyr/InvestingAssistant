@@ -42,7 +42,7 @@ class AuthServiceTest {
     when(inviteCodeRepository.existsByCodeAndUsedAtIsNull("INVITE-1")).thenReturn(true);
     when(userRepository.existsByEmail("dup@example.com")).thenReturn(false);
     when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded");
-    when(userRepository.save(any(User.class)))
+    when(userRepository.saveAndFlush(any(User.class)))
         .thenThrow(new DataIntegrityViolationException("unique email violation"));
 
     RegisterRequest request =
@@ -78,7 +78,7 @@ class AuthServiceTest {
             .isEqualTo(HttpStatus.FORBIDDEN));
 
     verify(passwordEncoder, never()).encode("StrongPass123");
-    verify(userRepository, never()).save(any());
+    verify(userRepository, never()).saveAndFlush(any());
   }
 
   @Test
@@ -101,7 +101,7 @@ class AuthServiceTest {
     when(inviteCodeRepository.existsByCodeAndUsedAtIsNull("ONCE-123")).thenReturn(true);
     when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
     when(passwordEncoder.encode("StrongPass123")).thenReturn("encoded");
-    when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+    when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
       User u = inv.getArgument(0);
       u.setId(userId);
       return u;
