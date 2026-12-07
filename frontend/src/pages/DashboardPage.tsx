@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
-import { Loader2 } from 'lucide-react';
 import { useActivePortfolio } from '../hooks/useActivePortfolio.ts';
 import { useDismissibleError } from '../hooks/useDismissibleError.ts';
 import { useLastValueFor } from '../hooks/useLastValueFor.ts';
@@ -22,6 +21,7 @@ import {
   parsePortfolioTransferJson,
 } from '../utils/portfolioTransfer.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
+import { StatusCard } from '../components/common/StatusCard.tsx';
 import { ToastBanner } from '../components/common/ToastBanner.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { CreatePortfolioModal } from '../components/portfolio/CreatePortfolioModal.tsx';
@@ -132,8 +132,8 @@ export const DashboardPage = () => {
   );
 
   const dashboardSummary = useMemo(
-    () => formatValuationSummary(valuation, t),
-    [valuation, t]
+    () => formatValuationSummary(valuation, t, i18n.language),
+    [valuation, t, i18n.language]
   );
 
   const historicalPoints = useMemo(
@@ -211,7 +211,7 @@ export const DashboardPage = () => {
       (valuationQuery.isLoading || valuationQuery.isFetching));
 
   return (
-    <div className="w-full max-w-[1920px] mx-auto px-6 lg:px-8 py-6 space-y-4">
+    <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <DashboardHeader
         positionCount={dashboardSummary.positionCount}
         portfolios={portfolios}
@@ -256,14 +256,7 @@ export const DashboardPage = () => {
       )}
 
       {isInitialLoading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center"
-        >
-          <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mb-3" aria-hidden="true" />
-          <span className="text-sm text-zinc-300">{t('dashboard.loading')}</span>
-        </div>
+        <StatusCard loading title={t('dashboard.loading')} />
       ) : (
         <>
           <KpiGrid summary={dashboardSummary} />

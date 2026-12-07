@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Coins, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal.tsx';
 import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
@@ -26,19 +26,19 @@ const TRANSACTION_TYPES: {
     type: 'BUY',
     labelKey: 'transactionModal.typeBuy',
     icon: ArrowDownRight,
-    activeClass: 'bg-emerald-950/60 border-emerald-600 text-emerald-300',
+    activeClass: 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300',
   },
   {
     type: 'SELL',
     labelKey: 'transactionModal.typeSell',
     icon: ArrowUpRight,
-    activeClass: 'bg-rose-950/60 border-rose-600 text-rose-300',
+    activeClass: 'bg-rose-500/15 border-rose-500/60 text-rose-300',
   },
   {
     type: 'DIVIDEND',
     labelKey: 'transactionModal.typeDividend',
-    icon: Sparkles,
-    activeClass: 'bg-blue-950/60 border-blue-600 text-blue-300',
+    icon: Coins,
+    activeClass: 'bg-sky-500/15 border-sky-500/60 text-sky-300',
     equityOnly: true,
   },
 ];
@@ -133,100 +133,109 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
       closeOnBackdropClick={false}
       closeTitle={t('common.cancel')}
       title={
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-white flex items-center gap-2">
-          {isBond && <ShieldCheck className={`w-4 h-4 ${isEdit ? 'text-amber-400' : 'text-emerald-400'}`} />}
-          {isEdit
-            ? `${t('transactionModal.editTitle')}: ${state.seriesName || selectedInstrument?.symbol || 'Instrument'}`
-            : isBond
-            ? t('transactionModal.buyBondTitle')
-            : t('transactionModal.addTitle')}
+        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+          {isBond && (
+            <ShieldCheck
+              className={`w-4 h-4 ${isEdit ? 'text-amber-400' : 'text-emerald-400'}`}
+              strokeWidth={1.6}
+            />
+          )}
+          <span>
+            {isEdit
+              ? `${t('transactionModal.editTitle')}: ${state.seriesName || selectedInstrument?.symbol || 'Instrument'}`
+              : isBond
+              ? t('transactionModal.buyBondTitle')
+              : t('transactionModal.addTitle')}
+          </span>
         </h2>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 overflow-y-auto">
-        <ErrorBanner error={state.error} />
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          <ErrorBanner error={state.error} />
 
-        {!isEdit && (
-          <InstrumentPicker
-            effectiveInstrumentId={effectiveInstrumentId}
-            selectedInstrument={selectedInstrument}
-            cachedInstruments={cachedInstruments}
-            ownedInstrumentIds={ownedInstrumentIds}
-            ownedSymbols={ownedSymbols}
-            onSelectInstrument={handleInstrumentSelect}
-            onError={setError}
-          />
-        )}
+          {!isEdit && (
+            <InstrumentPicker
+              effectiveInstrumentId={effectiveInstrumentId}
+              selectedInstrument={selectedInstrument}
+              cachedInstruments={cachedInstruments}
+              ownedInstrumentIds={ownedInstrumentIds}
+              ownedSymbols={ownedSymbols}
+              onSelectInstrument={handleInstrumentSelect}
+              onError={setError}
+            />
+          )}
 
-        {isBond && (
-          <BondMetadataFields
-            state={state}
-            isEdit={isEdit}
-            onSeriesNameChange={handleSeriesNameChange}
-            setField={setField}
-          />
-        )}
+          {isBond && (
+            <BondMetadataFields
+              state={state}
+              isEdit={isEdit}
+              onSeriesNameChange={handleSeriesNameChange}
+              setField={setField}
+            />
+          )}
 
-        <div>
-          <FieldLabel htmlFor={dateId} className="flex justify-between">
-            <span>{t('transactionModal.date')}</span>
-            {!isEdit && <span className="text-[10px] text-zinc-400 font-mono">{t('transactionModal.defaultToday')}</span>}
-          </FieldLabel>
-          <Input
-            id={dateId}
-            type="date"
-            max={getTodayLocalDateStr()}
-            value={state.transactionDate}
-            onChange={(e) => setField('transactionDate', e.target.value)}
-            variant="compact"
-            className="font-mono cursor-pointer"
-          />
-        </div>
-
-        <div>
-          <FieldLabel>{t('transactionModal.typeLabel')}</FieldLabel>
-          <div className={`grid ${isBond ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
-            {TRANSACTION_TYPES.filter((item) => !isBond || !item.equityOnly).map(
-              ({ type, labelKey, icon: Icon, activeClass }) => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={state.transactionType === type}
-                  onClick={() => setField('transactionType', type)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
-                    state.transactionType === type
-                      ? activeClass
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {t(labelKey)}
-                </button>
-              )
-            )}
+          <div>
+            <FieldLabel htmlFor={dateId} className="flex justify-between">
+              <span>{t('transactionModal.date')}</span>
+              {!isEdit && <span className="text-xs text-slate-400 font-mono">{t('transactionModal.defaultToday')}</span>}
+            </FieldLabel>
+            <Input
+              id={dateId}
+              type="date"
+              max={getTodayLocalDateStr()}
+              value={state.transactionDate}
+              onChange={(e) => setField('transactionDate', e.target.value)}
+              variant="compact"
+              className="font-mono cursor-pointer"
+            />
           </div>
+
+          <div>
+            <FieldLabel>{t('transactionModal.typeLabel')}</FieldLabel>
+            <div className={`grid ${isBond ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
+              {TRANSACTION_TYPES.filter((item) => !isBond || !item.equityOnly).map(
+                ({ type, labelKey, icon: Icon, activeClass }) => (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={state.transactionType === type}
+                    onClick={() => setField('transactionType', type)}
+                    className={`flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                      state.transactionType === type
+                        ? activeClass
+                        : 'bg-chrome border-slate-700/60 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                    <span>{t(labelKey)}</span>
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
+          {isBond ? (
+            <BondAmountsFields
+              state={state}
+              isEdit={isEdit}
+              bondFamilies={bondFamilies}
+              setField={setField}
+            />
+          ) : (
+            <EquityTransactionFields state={state} setField={setField} />
+          )}
         </div>
 
-        {isBond ? (
-          <BondAmountsFields
-            state={state}
-            isEdit={isEdit}
-            bondFamilies={bondFamilies}
-            setField={setField}
-          />
-        ) : (
-          <EquityTransactionFields state={state} setField={setField} />
-        )}
-
-        <div className="pt-3 border-t border-zinc-800 flex justify-between items-center gap-2 shrink-0">
+        <div className="px-5 py-3.5 border-t border-slate-800/90 bg-chrome/60 flex justify-between items-center gap-2 shrink-0">
           {isEdit ? (
             <Button
               variant="danger"
               onClick={() => setConfirmDeleteOpen(true)}
               disabled={isBusy}
-              className="flex items-center gap-1.5 px-3 font-medium"
+              className="font-medium"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
               <span>{t('common.delete')}</span>
             </Button>
           ) : (
@@ -238,13 +247,12 @@ const TransactionModalContent: React.FC<Omit<TransactionModalProps, 'isOpen'>> =
               {t('common.cancel')}
             </Button>
             <Button
-              variant="light"
+              variant="primary"
               type="submit"
               disabled={isBusy || !effectiveInstrumentId}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-white hover:bg-zinc-200 text-xs"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              {isEdit ? t('common.save') : isBond ? t('transactionModal.addBond') : t('common.save')}
+              <span>{isEdit ? t('common.save') : isBond ? t('transactionModal.addBond') : t('common.save')}</span>
             </Button>
           </div>
         </div>

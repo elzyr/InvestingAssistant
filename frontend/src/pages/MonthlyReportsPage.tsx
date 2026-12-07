@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useTranslation } from 'react-i18next';
+import { ArrowLeft, Briefcase, CalendarDays, PieChart, TableProperties } from 'lucide-react';
 import type { ReportViewMode } from '../types/reports.types.ts';
 import { formatAnnualReportSummary } from '../utils/valuationFormatters.ts';
 import { formatPercent, sanitizeNearZero, toLocale } from '../utils/format.ts';
@@ -10,24 +11,21 @@ import { getApiErrorMessage } from '../api/baseApi.ts';
 import { useGetAnnualReportQuery } from '../api/portfolioApi.ts';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { Button } from '../components/common/Button.tsx';
+import { Card } from '../components/common/Card.tsx';
 import { Select } from '../components/common/FormFields.tsx';
-import { MonthRibbon } from '../components/reports/MonthRibbon.tsx';
+import { PageHeader } from '../components/common/PageHeader.tsx';
 import { PortfolioSelector } from '../components/common/PortfolioSelector.tsx';
+import { SegmentedControl } from '../components/common/SegmentedControl.tsx';
+import { StatusCard } from '../components/common/StatusCard.tsx';
+import { MonthRibbon } from '../components/reports/MonthRibbon.tsx';
 import { AnnualSummaryTable } from '../components/reports/AnnualSummaryTable.tsx';
 import { MonthDetailView } from '../components/reports/MonthDetailView.tsx';
 import { MonthlyProfitBarChart } from '../components/reports/MonthlyProfitBarChart.tsx';
-import {
-  CalendarDays,
-  TableProperties,
-  PieChart,
-  Briefcase,
-  Loader2,
-} from 'lucide-react';
 
 const VIEW_MODES = [
-  { mode: 'ANNUAL', icon: TableProperties, labelKey: 'reports.annualSummaryTab' },
-  { mode: 'MONTH_DETAIL', icon: PieChart, labelKey: 'reports.monthCardTab' },
-] as const;
+  { mode: 'ANNUAL' as const, icon: TableProperties, labelKey: 'reports.annualSummaryTab' },
+  { mode: 'MONTH_DETAIL' as const, icon: PieChart, labelKey: 'reports.monthCardTab' },
+];
 
 export const MonthlyReportsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -87,97 +85,84 @@ export const MonthlyReportsPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-[1920px] mx-auto px-6 lg:px-8 py-6 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800/80">
-        <div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
-            <CalendarDays className="w-4 h-4 text-emerald-400" />
-            <span>{t('reports.badge')}</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-zinc-100 tracking-tight">
-            {t('reports.title')}
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-            {t('reports.subtitle')}
-          </p>
-        </div>
+    <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <PageHeader
+        title={t('reports.title')}
+        subtitle={t('reports.subtitle')}
+        actions={
+          <>
+            {portfolios.length > 1 && (
+              <PortfolioSelector
+                portfolios={portfolios}
+                activePortfolioId={activePortfolioId}
+                onSelectPortfolio={(id) => {
+                  selectPortfolio(id);
+                  setUserSelectedMonthIndex(null);
+                }}
+                ariaLabel={t('reports.selectPortfolioAria')}
+                leadingIcon={
+                  <Briefcase
+                    className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                }
+              />
+            )}
 
-                <div className="flex flex-wrap items-center gap-2.5">
-          {portfolios.length > 1 && (
-            <PortfolioSelector
-              portfolios={portfolios}
-              activePortfolioId={activePortfolioId}
-              onSelectPortfolio={(id) => {
-                selectPortfolio(id);
+            <Select
+              variant="compact"
+              value={activeYear}
+              onChange={(e) => {
+                if (activePortfolioId) {
+                  setSelection({ portfolioId: activePortfolioId, year: Number(e.target.value) });
+                }
                 setUserSelectedMonthIndex(null);
               }}
-              ariaLabel={t('reports.selectPortfolioAria')}
-              leadingIcon={
-                <Briefcase className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              }
-              selectClassName="bg-zinc-900 border-zinc-700/80 text-zinc-200 text-xs sm:text-sm font-semibold py-2"
+              aria-label={t('reports.selectYearAria')}
+              className="bg-card border-slate-700/60 text-slate-100 text-xs font-medium w-auto"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={y} className="bg-panel">
+                  {t('reports.yearLabel', { year: y })}
+                </option>
+              ))}
+            </Select>
+
+            <SegmentedControl
+              value={viewMode}
+              onChange={setViewMode}
+              tone="emerald"
+              size="md"
+              className="h-9 items-center"
+              options={VIEW_MODES.map(({ mode, icon: Icon, labelKey }) => ({
+                value: mode,
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                    <span>{t(labelKey)}</span>
+                  </span>
+                ),
+              }))}
             />
-          )}
-
-          <Select
-            variant="compact"
-            value={activeYear}
-            onChange={(e) => {
-              if (activePortfolioId) {
-                setSelection({ portfolioId: activePortfolioId, year: Number(e.target.value) });
-              }
-              setUserSelectedMonthIndex(null);
-            }}
-            aria-label={t('reports.selectYearAria')}
-            className="bg-zinc-900 border-zinc-700/80 text-zinc-200 text-xs sm:text-sm font-semibold py-2 w-auto"
-          >
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {t('reports.yearLabel', { year: y })}
-              </option>
-            ))}
-          </Select>
-
-          <div className="inline-flex rounded-lg bg-zinc-900/90 p-1 border border-zinc-800 text-xs font-medium">
-            {VIEW_MODES.map(({ mode, icon: Icon, labelKey }) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={viewMode === mode}
-                onClick={() => setViewMode(mode)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
-                  viewMode === mode
-                    ? 'bg-zinc-800 text-emerald-400 shadow-sm font-semibold'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t(labelKey)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <ErrorBanner error={error} onDismiss={dismissError} />
 
       {loading && !report ? (
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center">
-          <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mb-3" />
-          <span className="text-sm text-zinc-300">{t('reports.loading')}</span>
-        </div>
+        <StatusCard loading title={t('reports.loading')} />
       ) : !report || summary.records.length === 0 ? (
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-12 text-center flex flex-col items-center justify-center gap-3">
-          <CalendarDays className="w-8 h-8 text-zinc-500" />
-          <p className="text-sm font-medium text-zinc-300">{t('reports.noReportData')}</p>
-          <Button
-            variant="secondary"
-            onClick={refreshData}
-            className="rounded-lg bg-zinc-800 hover:bg-zinc-700 border-zinc-700 font-semibold text-zinc-200"
-          >
-            {t('reports.retry')}
-          </Button>
-        </div>
+        <StatusCard
+          icon={<CalendarDays className="w-8 h-8 text-slate-500" strokeWidth={1.5} />}
+          title={t('reports.noReportData')}
+          action={
+            <Button variant="secondary" onClick={refreshData}>
+              {t('reports.retry')}
+            </Button>
+          }
+        />
       ) : (
         <>
           <MonthRibbon
@@ -194,14 +179,14 @@ export const MonthlyReportsPage: React.FC = () => {
 
           {viewMode === 'ANNUAL' ? (
             <div className="space-y-6">
-                            <MonthlyProfitBarChart
+              <MonthlyProfitBarChart
                 records={summary.records}
                 baseCurrency={baseCurrency}
                 onSelectMonth={handleSelectMonth}
                 selectedMonthIndex={selectedMonthIndex}
               />
 
-                            <AnnualSummaryTable
+              <AnnualSummaryTable
                 summary={summary}
                 onSelectMonth={handleSelectMonth}
                 selectedMonthIndex={selectedMonthIndex}
@@ -209,17 +194,17 @@ export const MonthlyReportsPage: React.FC = () => {
             </div>
           ) : selectedRecord ? (
             <div className="space-y-6">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-zinc-900/60 border border-zinc-800/80 px-4 py-3 rounded-xl">
+              <Card className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">
+                  <div className="w-9 h-9 rounded-lg bg-elevated border border-slate-700/60 text-emerald-400 flex items-center justify-center font-semibold text-xs font-mono">
                     {selectedRecord.shortName}
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-zinc-100">
+                    <h2 className="text-base font-semibold text-white">
                       {selectedRecord.monthName} {selectedRecord.year}
                     </h2>
-                    <span className="text-xs text-zinc-400">
-                      {t('reports.sheetSubtitle')} &bull; {activePortfolio?.name || t('common.defaultPortfolioName')}
+                    <span className="text-xs text-slate-400">
+                      {t('reports.sheetSubtitle')} · {activePortfolio?.name || t('common.defaultPortfolioName')}
                     </span>
                   </div>
                 </div>
@@ -227,13 +212,14 @@ export const MonthlyReportsPage: React.FC = () => {
                 <Button
                   variant="secondary"
                   onClick={() => setViewMode('ANNUAL')}
-                  className="self-start sm:self-center text-zinc-400 hover:text-zinc-200 bg-zinc-800/60 px-3 rounded-lg border-zinc-700/60 font-normal"
+                  className="self-start sm:self-center"
                 >
-                  {t('reports.backToAnnual')}
+                  <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />
+                  <span>{t('reports.backToAnnual')}</span>
                 </Button>
-              </div>
+              </Card>
 
-                            <MonthDetailView record={selectedRecord} />
+              <MonthDetailView record={selectedRecord} />
             </div>
           ) : null}
         </>

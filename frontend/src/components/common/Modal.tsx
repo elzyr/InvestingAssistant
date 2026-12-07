@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { Button } from './Button.tsx';
@@ -6,21 +6,22 @@ import { Button } from './Button.tsx';
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
-  title: React.ReactNode;
+  title: ReactNode;
   subtitle?: string;
-  headerIcon?: React.ReactNode;
+  headerIcon?: ReactNode;
+  footer?: ReactNode;
   maxWidthClass?: string;
   panelClassName?: string;
   headerClassName?: string;
   closeTitle?: string;
   closeOnBackdropClick?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 const DEFAULT_PANEL_CLASSES =
-  'bg-panel border border-zinc-800 rounded-lg shadow-2xl overflow-hidden max-h-[92vh] flex flex-col';
+  'bg-panel border border-slate-700/60 rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col';
 const DEFAULT_HEADER_CLASSES =
-  'px-5 py-4 border-b border-zinc-800 flex items-center justify-between shrink-0';
+  'px-5 py-4 border-b border-slate-800/90 flex items-center justify-between gap-3 shrink-0';
 
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
@@ -28,6 +29,7 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   subtitle,
   headerIcon,
+  footer,
   maxWidthClass = 'max-w-md',
   panelClassName,
   headerClassName,
@@ -77,13 +79,13 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div className={panelClassName || DEFAULT_PANEL_CLASSES}>
         <div className={headerClassName || DEFAULT_HEADER_CLASSES}>
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {headerIcon}
             <div className="min-w-0">
               <div id={titleId} className="truncate">
                 {title}
               </div>
-              {subtitle && <p className="text-[11px] text-zinc-400 mt-0.5">{subtitle}</p>}
+              {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
             </div>
           </div>
           <Button
@@ -91,12 +93,17 @@ export const Modal: React.FC<ModalProps> = ({
             onClick={onClose}
             title={closeTitle}
             aria-label={closeTitle || t('common.close')}
-            className="rounded-lg hover:text-zinc-200 hover:bg-zinc-800/80 shrink-0"
+            className="shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.6} />
           </Button>
         </div>
         {children}
+        {footer && (
+          <div className="px-5 py-3.5 border-t border-slate-800/90 bg-chrome/60 shrink-0">
+            {footer}
+          </div>
+        )}
       </div>
     </dialog>
   );

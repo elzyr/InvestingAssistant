@@ -1,7 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronUp, Layers, LineChart, Maximize2, Sparkles, Target } from 'lucide-react';
+import { Layers, Maximize2 } from 'lucide-react';
 import { InfoTip } from '../common/InfoTip.tsx';
+import { SegmentedControl } from '../common/SegmentedControl.tsx';
 import type {
   ChartMetricMode,
   ChartPoint,
@@ -15,63 +16,16 @@ import {
   formatNumberWithSpaces,
   formatSignedFixedPercent,
   formatSignedNumberWithSpaces,
+  toLocale,
 } from '../../utils/format.ts';
+import { formatTimeframeLabel } from '../../utils/domain/dates.ts';
 import type { PortfolioChartState } from './usePortfolioChart.ts';
 
 const TIMEFRAMES: TimeframeOption[] = ['1M', '3M', 'YTD', '1Y', 'MAX'];
 const PROJECTIONS: ProjectionHorizonOption[] = ['3Y', '5Y', '10Y', '20Y'];
 
-const SEGMENT_CLASS = 'flex flex-wrap items-center bg-panel border border-zinc-800 rounded-lg p-0.5 text-xs font-mono';
-const SEGMENT_BUTTON_CLASS = 'px-2 py-1 rounded-md text-[11px] font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 whitespace-nowrap';
 const ICON_BUTTON_CLASS =
-  'p-2 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition cursor-pointer';
-
-const INFLATION_MODES: {
-  mode: InflationAdjustMode;
-  labelKey: string;
-  titleKey?: string;
-  activeClass: string;
-}[] = [
-  {
-    mode: 'NOMINAL',
-    labelKey: 'chart.nominalMode',
-    activeClass: 'bg-zinc-800 text-zinc-200 font-bold border border-zinc-700/80 shadow-xs',
-  },
-  {
-    mode: 'REAL',
-    labelKey: 'chart.realMode',
-    titleKey: 'chart.realModeTitle',
-    activeClass: 'bg-amber-950 text-amber-300 font-bold border border-amber-800/80 shadow-xs',
-  },
-];
-
-interface SegmentButtonProps {
-  active: boolean;
-  activeClass: string;
-  inactiveClass?: string;
-  onClick: () => void;
-  title?: string;
-  children: React.ReactNode;
-}
-
-const SegmentButton: React.FC<SegmentButtonProps> = ({
-  active,
-  activeClass,
-  inactiveClass = 'text-zinc-400 hover:text-zinc-200',
-  onClick,
-  title,
-  children,
-}) => (
-  <button
-    type="button"
-    aria-pressed={active}
-    onClick={onClick}
-    title={title}
-    className={`${SEGMENT_BUTTON_CLASS} ${active ? activeClass : inactiveClass}`}
-  >
-    {children}
-  </button>
-);
+  'h-8 w-8 inline-flex items-center justify-center rounded-lg bg-chrome border border-slate-700/60 text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition-colors duration-150 cursor-pointer';
 
 const signTone = (value: number) => (value >= 0 ? 'text-emerald-400' : 'text-rose-400');
 
@@ -82,18 +36,19 @@ interface CurrentValueProps {
 }
 
 const CurrentValue: React.FC<CurrentValueProps> = ({ point, metricMode, baseCurrency }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toLocale(i18n.language);
   const profitText = `${formatSignedNumberWithSpaces(point.profit)} ${baseCurrency}`;
-  const returnText = formatSignedFixedPercent(point.returnPct, 2);
+  const returnText = formatSignedFixedPercent(point.returnPct, 2, true, locale);
   const isPercent = metricMode === 'PERCENT';
 
   return (
-    <div className="flex items-baseline gap-1.5 shrink-0">
-      <span className="text-[10px] font-mono uppercase text-zinc-400 font-medium">
+    <div className="flex flex-wrap items-baseline gap-2">
+      <span className="text-xs text-slate-400">
         {isPercent ? t('chart.currentReturn') : t('chart.currentValuation')}
       </span>
       <span
-        className={`text-base font-bold font-mono ${
+        className={`text-base font-semibold font-mono ${
           isPercent ? signTone(point.returnPct) : 'text-white'
         }`}
       >
@@ -101,7 +56,7 @@ const CurrentValue: React.FC<CurrentValueProps> = ({ point, metricMode, baseCurr
       </span>
       <span
         className={`text-xs font-mono ${
-          isPercent ? 'font-medium text-zinc-400' : `font-semibold ${signTone(point.profit)}`
+          isPercent ? 'font-medium text-slate-400' : `font-medium ${signTone(point.profit)}`
         }`}
       >
         {isPercent ? `(${profitText})` : `${profitText} (${returnText})`}
@@ -122,8 +77,6 @@ interface PortfolioChartHeaderProps {
   showAttribution: boolean;
   onToggleAttribution: () => void;
   onFitContent: () => void;
-  isCollapsed: boolean;
-  onToggleCollapsed: () => void;
 }
 
 export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
@@ -138,8 +91,6 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
   showAttribution,
   onToggleAttribution,
   onFitContent,
-  isCollapsed,
-  onToggleCollapsed,
 }) => {
   const { t, i18n } = useTranslation();
   const {
@@ -154,62 +105,57 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
   const weightedTer = empiricalStats?.terPct;
   const diversifiedVol = empiricalStats?.volatilityPct;
 
+  const metaParts: string[] = [
+    taxMode === 'NETTO' ? t('chart.taxNettoBadge') : t('chart.taxBruttoBadge'),
+  ];
+  if (inflationAdjustMode === 'REAL' && isProjectionActive) metaParts.push(t('chart.realBadge'));
+  if (isProjectionActive) {
+    metaParts.push(t('chart.projectionHorizonBadge', { years: horizon.replace('Y', '') }));
+  }
+
   return (
-    <div className="px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-zinc-800/80">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <LineChart className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="text-xs font-bold text-zinc-200 shrink-0">
+    <div className="px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-800/90">
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-sm font-semibold text-white shrink-0">
             {isProjectionActive ? t('chart.titleProjection') : t('chart.titleHistory')}
+          </h2>
+          <span className="text-xs font-mono text-slate-400">
+            {metaParts.join(' · ')}
           </span>
-          <span className="text-[10px] font-mono text-zinc-300 bg-zinc-800/80 px-1.5 py-0.5 rounded border border-zinc-700/60 shrink-0">
-            {taxMode === 'NETTO' ? t('chart.taxNettoBadge') : t('chart.taxBruttoBadge')}
-          </span>
-          {inflationAdjustMode === 'REAL' && (
-            <span className="text-[10px] font-mono text-amber-300 bg-amber-950/70 px-1.5 py-0.5 rounded border border-amber-800/60">
-              {t('chart.realBadge')}
-            </span>
-          )}
-          {isProjectionActive && (
-            <span className="text-[10px] font-mono text-sky-400 bg-sky-950/60 px-1.5 py-0.5 rounded border border-sky-800/60 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />
-              {t('chart.projectionHorizonBadge', { years: horizon.replace('Y', '') })}
-            </span>
-          )}
           {targetGoal != null && targetGoal > 0 && isProjectionActive && goalProb !== undefined && (
             <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border flex items-center gap-1 ${
+              className={`text-xs font-mono font-medium ${
                 goalProb >= 70
-                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/60'
+                  ? 'text-emerald-400'
                   : goalProb >= 40
-                  ? 'bg-amber-950/80 text-amber-300 border-amber-700/60'
-                  : 'bg-rose-950/80 text-rose-300 border-rose-700/60'
+                  ? 'text-amber-300'
+                  : 'text-rose-400'
               }`}
             >
-              <Target className="w-3 h-3 text-purple-400" />{' '}
-              {t('chart.targetGoalBadge', { val: formatNumberWithSpaces(targetGoal / 1000) })}{' '}
-              <span className="font-bold">{t('chart.targetGoalChance', { prob: goalProb })}</span>
+              · {t('chart.targetGoalBadge', { val: formatNumberWithSpaces(targetGoal / 1000) })}{' '}
+              {t('chart.targetGoalChance', { prob: goalProb })}
             </span>
           )}
           {isProjectionActive && (
-            <InfoTip label={t('chart.equityParams')} buttonClassName="p-1 text-zinc-400 hover:text-zinc-200">
-              <div className="flex flex-col gap-1 font-mono">
-                <span className="font-semibold text-white border-b border-zinc-800 pb-1">
+            <InfoTip label={t('chart.equityParams')} buttonClassName="p-0.5 text-slate-400 hover:text-white">
+              <div className="flex flex-col gap-1.5 font-mono">
+                <span className="font-semibold text-white border-b border-slate-800 pb-1">
                   {t('chart.equityParams')}
                 </span>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">{t('chart.weightedTer')}</span>
+                  <span className="text-slate-400">{t('chart.weightedTer')}</span>
                   <span className="font-semibold text-sky-300">
                     {weightedTer != null ? `${weightedTer.toFixed(2)}%` : '—'}
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 border-t border-zinc-800">
-                  <span className="text-zinc-400">{t('chart.volatility')}</span>
+                <div className="flex justify-between pt-1 border-t border-slate-800">
+                  <span className="text-slate-400">{t('chart.volatility')}</span>
                   <span className="font-semibold text-emerald-300">
                     {diversifiedVol != null ? `${diversifiedVol.toFixed(1)}%` : '—'}
                   </span>
                 </div>
-                <span className="text-[10px] text-zinc-400 mt-0.5 leading-tight font-sans">
+                <span className="text-xs text-slate-400 mt-0.5 leading-snug font-sans">
                   {t('chart.equityParamsHelp')}
                 </span>
               </div>
@@ -217,7 +163,7 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-baseline gap-3 mt-1.5 min-h-[26px]">
+        <div className="min-h-6 flex items-center">
           {latestHistoricalPoint && (
             <CurrentValue point={latestHistoricalPoint} metricMode={metricMode} baseCurrency={baseCurrency} />
           )}
@@ -225,78 +171,85 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
-        <div className={SEGMENT_CLASS}>
-          {(['PLN', 'PERCENT'] as const).map((mode) => (
-            <SegmentButton
-              key={mode}
-              active={metricMode === mode}
-              activeClass="bg-zinc-800 text-emerald-400 font-bold border border-zinc-700/80 shadow-xs"
-              onClick={() => onMetricModeChange(mode)}
-            >
-              {mode === 'PLN' ? baseCurrency : t('chart.metricReturn')}
-            </SegmentButton>
-          ))}
-        </div>
+        <SegmentedControl
+          value={metricMode}
+          onChange={onMetricModeChange}
+          tone="neutral"
+          size="sm"
+          className="font-mono"
+          options={[
+            { value: 'PLN', label: baseCurrency },
+            { value: 'PERCENT', label: t('chart.metricReturn') },
+          ]}
+        />
 
         <button
           type="button"
           aria-pressed={showAttribution}
           onClick={onToggleAttribution}
           title={t('chart.profitAttributionTitle')}
-          className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 flex items-center gap-1.5 ${
+          className={`h-8 px-2.5 rounded-lg border text-xs font-mono font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 flex items-center gap-1.5 ${
             showAttribution
-              ? 'bg-amber-500/20 text-amber-300 font-bold border-amber-500/50 shadow-xs'
-              : 'bg-panel border-zinc-800 text-zinc-400 hover:text-zinc-200'
+              ? 'bg-elevated border-emerald-500/50 text-emerald-300'
+              : 'bg-chrome border-slate-700/60 text-slate-400 hover:text-white'
           }`}
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="w-3.5 h-3.5" strokeWidth={1.6} />
           <span>{t('chart.profitAttribution')}</span>
         </button>
 
         {isProjectionActive && (
-          <div className={SEGMENT_CLASS}>
-            {INFLATION_MODES.map(({ mode, labelKey, titleKey, activeClass }) => (
-              <SegmentButton
-                key={mode}
-                active={inflationAdjustMode === mode}
-                activeClass={activeClass}
-                onClick={() => onInflationAdjustModeChange(mode)}
-                title={titleKey && t(titleKey)}
-              >
-                {t(labelKey)}
-              </SegmentButton>
-            ))}
-          </div>
+          <SegmentedControl<InflationAdjustMode>
+            value={inflationAdjustMode}
+            onChange={onInflationAdjustModeChange}
+            size="sm"
+            className="font-mono"
+            options={[
+              { value: 'NOMINAL', label: t('chart.nominalMode') },
+              {
+                value: 'REAL',
+                label: t('chart.realMode'),
+                title: t('chart.realModeTitle'),
+                activeClassName: 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold',
+              },
+            ]}
+          />
         )}
 
-        <div className={SEGMENT_CLASS}>
-          {TIMEFRAMES.map((tf) => (
-            <SegmentButton
-              key={tf}
-              active={timeframe === tf}
-              activeClass="bg-emerald-400 text-zinc-950 font-bold shadow-xs"
-              onClick={() => onTimeframeChange(tf)}
-            >
-              {tf === '1Y' ? (i18n.language.startsWith('pl') ? '1R' : '1Y') : tf}
-            </SegmentButton>
-          ))}
-        </div>
+        <SegmentedControl
+          value={timeframe}
+          onChange={onTimeframeChange}
+          tone="emerald"
+          size="sm"
+          className="font-mono"
+          options={TIMEFRAMES.map((tf) => ({
+            value: tf,
+            label: formatTimeframeLabel(tf, i18n.language),
+          }))}
+        />
 
-        <div className={SEGMENT_CLASS}>
+        <div
+          role="group"
+          className="inline-flex flex-wrap items-center rounded-lg bg-chrome border border-slate-700/60 p-1 gap-0.5 font-mono"
+        >
           {PROJECTIONS.map((h) => {
             const active = horizon === h;
             const label = `+${h.replace('Y', i18n.language.startsWith('en') ? 'Y' : 'L')}`;
             return (
-              <SegmentButton
+              <button
                 key={h}
-                active={active}
-                activeClass="bg-sky-500 text-zinc-950 font-bold shadow-xs"
-                inactiveClass="text-sky-400/90 hover:text-sky-300 hover:bg-sky-950/40"
+                type="button"
+                aria-pressed={active}
                 onClick={() => onHorizonChange(active ? 'OFF' : h)}
                 title={active ? t('chart.turnOffProjection') : t('chart.enableProjection', { label })}
+                className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                  active
+                    ? 'bg-sky-500 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
               >
                 {label}
-              </SegmentButton>
+              </button>
             );
           })}
         </div>
@@ -308,18 +261,7 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
           aria-label={t('chart.fitContent')}
           className={ICON_BUTTON_CLASS}
         >
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-expanded={!isCollapsed}
-          title={isCollapsed ? t('chart.expandChart') : t('chart.collapseChart')}
-          aria-label={isCollapsed ? t('chart.expandChart') : t('chart.collapseChart')}
-          className={ICON_BUTTON_CLASS}
-        >
-          {isCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.6} />
         </button>
       </div>
     </div>

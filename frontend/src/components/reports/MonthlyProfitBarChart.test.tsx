@@ -44,7 +44,7 @@ describe('MonthlyProfitBarChart', () => {
     )
 
     const zeroLine = screen.getByTestId('zero-line')
-    expect(zeroLine).toHaveClass('top-[4.75rem]')
+    expect(zeroLine).toHaveClass('top-19')
 
     const janButton = screen.getByRole('button', { name: /Jan 2026/ })
     const janBar = janButton.querySelector('div.h-36 > div') as HTMLElement

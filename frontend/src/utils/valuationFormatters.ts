@@ -18,20 +18,20 @@ import type {
   PortfolioValuationResponse,
   ValuationPositionDto,
 } from '../types/valuation.types.ts';
-import { formatMoney, formatNumber, formatSignedFixedPercent, normalizeZero } from './format.ts';
+import { formatMoney, formatNumber, formatSignedFixedPercent, normalizeZero, toLocale } from './format.ts';
 import { BOND_FAMILY_CODES } from './domain/assets.ts';
 import type { BondFamilyResponse } from '../types/instrument.ts';
 import { formatUtcDate, getShortMonthName, parseUtcNoonMs } from './domain/dates.ts';
 
 const CATEGORY_COLORS: Record<string, string> = {
-  TREASURY_BONDS: '#3b82f6',
+  TREASURY_BONDS: '#f59e0b',
   SP500: '#10b981',
-  ETF_ALL_WORLD: '#8b5cf6',
+  ETF_ALL_WORLD: '#38bdf8',
   ETF_WORLD: '#06b6d4',
-  EMERGING_MARKETS: '#f59e0b',
-  PL_STOCKS: '#ec4899',
-  US_STOCKS: '#6366f1',
-  OTHER: '#14b8a6',
+  EMERGING_MARKETS: '#fb923c',
+  PL_STOCKS: '#e11d48',
+  US_STOCKS: '#2dd4bf',
+  OTHER: '#94a3b8',
 };
 
 const CATEGORY_LABELS: Record<string, { key?: string; literal?: string }> = {
@@ -96,8 +96,10 @@ function formatUnitPrice(price: number, currency: string, locale: string): strin
 
 export function formatValuationSummary(
   resp: PortfolioValuationResponse | null | undefined,
-  t: TFunction
+  t: TFunction,
+  language = 'en-US'
 ): PortfolioSummary {
+  const locale = toLocale(language);
   const currency = resp?.baseCurrency || 'PLN';
   const taxMode = resp?.taxMode || 'NETTO';
   const shouldApplyTax = taxMode === 'NETTO';
@@ -105,11 +107,12 @@ export function formatValuationSummary(
   if (!resp) {
     return {
       portfolioValueFormatted: formatMoney(0, currency),
+      dailyChange: 0,
       dailyChangeAmountFormatted: formatMoney(0, currency, true),
-      dailyChangePercentFormatted: `+0.00% ${t('dashboard.today')}`,
+      dailyChangePercentFormatted: `${formatSignedFixedPercent(0, 2, true, locale)} ${t('dashboard.today')}`,
       totalCostFormatted: formatMoney(0, currency),
       totalProfitAmountFormatted: formatMoney(0, currency, true),
-      totalProfitPercentFormatted: `+0.0% ${t('dashboard.afterTax')}`,
+      totalProfitPercentFormatted: `${formatSignedFixedPercent(0, 1, true, locale)} ${t('dashboard.afterTax')}`,
       realProfitAmountFormatted: '—',
       realProfitPercentFormatted: '—',
       positionCount: 0,
@@ -124,20 +127,20 @@ export function formatValuationSummary(
   const aboveCpiUnit = t('dashboard.aboveCpi');
   const taxNoteSuffix = shouldApplyTax ? t('dashboard.afterTax') : t('dashboard.return');
 
-  const totalProfitPctStr = formatSignedFixedPercent(s.netProfitPct, 1);
+  const totalProfitPctStr = formatSignedFixedPercent(s.netProfitPct, 1, true, locale);
   const totalProfitPercentFormatted =
     s.xirrPct != null
-      ? `${totalProfitPctStr} · ${formatSignedFixedPercent(s.xirrPct, 1, false)} ${annualizedUnit}`
+      ? `${totalProfitPctStr} · ${formatSignedFixedPercent(s.xirrPct, 1, false, locale)} ${annualizedUnit}`
       : `${totalProfitPctStr} ${taxNoteSuffix}`;
 
   let realProfitAmountFormatted = '—';
   let realProfitPercentFormatted = '—';
   if (s.realProfitAmount != null && s.realReturnPct != null) {
-    const realPctStr = formatSignedFixedPercent(s.realReturnPct, 1);
+    const realPctStr = formatSignedFixedPercent(s.realReturnPct, 1, true, locale);
     realProfitAmountFormatted = formatMoney(s.realProfitAmount, currency, true);
     realProfitPercentFormatted =
       s.realXirrPct != null
-        ? `${realPctStr} ${aboveCpiUnit} · ${formatSignedFixedPercent(s.realXirrPct, 1, false)} ${annualizedUnit}`
+        ? `${realPctStr} ${aboveCpiUnit} · ${formatSignedFixedPercent(s.realXirrPct, 1, false, locale)} ${annualizedUnit}`
         : `${realPctStr} ${aboveCpiUnit}`;
   }
 
@@ -148,8 +151,9 @@ export function formatValuationSummary(
 
   return {
     portfolioValueFormatted: formatMoney(s.totalValue, currency),
+    dailyChange: normalizeZero(s.dailyChange),
     dailyChangeAmountFormatted: formatMoney(s.dailyChange, currency, true),
-    dailyChangePercentFormatted: `${formatSignedFixedPercent(s.dailyChangePct, 2)} ${t('dashboard.today')}`,
+    dailyChangePercentFormatted: `${formatSignedFixedPercent(s.dailyChangePct, 2, true, locale)} ${t('dashboard.today')}`,
     totalCostFormatted: formatMoney(s.totalInvested, currency),
     totalProfitAmountFormatted: formatMoney(s.netProfit, currency, true),
     totalProfitPercentFormatted,
@@ -168,10 +172,11 @@ export function formatValuationSummary(
 export function formatValuationPositions(
   resp: PortfolioValuationResponse | null | undefined,
   t: TFunction,
-  locale: string,
+  language: string,
   bondFamilies: readonly BondFamilyResponse[] = []
 ): Position[] {
   if (!resp) return [];
+  const locale = toLocale(language);
   const baseCurrency = resp.baseCurrency || 'PLN';
   const units = t('common.units');
   const atPrice = t('common.atPrice');
@@ -183,7 +188,7 @@ export function formatValuationPositions(
         id: sub.id,
         valueFormatted: formatMoney(sub.valueBase, baseCurrency),
         profitFormatted: formatMoney(sub.profitBase, baseCurrency, true),
-        profitPercentFormatted: formatSignedFixedPercent(sub.profitPct, 1),
+        profitPercentFormatted: formatSignedFixedPercent(sub.profitPct, 1, true, locale),
         isProfit: sub.profitBase >= 0,
         transactionId: sub.transactionId || undefined,
         xirr: toDecimalFraction(sub.xirrPct),
@@ -204,14 +209,14 @@ export function formatValuationPositions(
       return {
         ...commonSub,
         name: sub.date ? formatUtcDate(sub.date, locale) : sub.label,
-        subName: `${sub.quantity} ${units} ${atPrice} ${sub.txPrice.toFixed(2)} ${sub.txCurrency}`,
+        subName: `${formatNumber(sub.quantity, locale, { maximumFractionDigits: 8 })} ${units} ${atPrice} ${formatUnitPrice(sub.txPrice, sub.txCurrency, locale)}`,
         sharePercent: 0,
         priceFormatted: formatUnitPrice(sub.currentPriceNative ?? sub.txPrice, unitQuoteCurrency, locale),
         fxDecomposition: mapFxDecomposition(sub.fxDecomposition),
       };
     });
 
-    const profitPercentStr = formatSignedFixedPercent(pos.profitPct, 1);
+    const profitPercentStr = formatSignedFixedPercent(pos.profitPct, 1, true, locale);
     const commonPos = {
       id: pos.id,
       quantityFormatted: `${formatNumber(pos.quantity, locale)} ${units}`,

@@ -26,7 +26,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     return (
       <div
         role="alert"
-        className={twMerge('p-2.5 rounded bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300', className)}
+        className={twMerge('p-3 rounded-lg bg-rose-950/40 border border-rose-800/60 text-xs text-rose-200', className)}
       >
         {displayError}
       </div>
@@ -36,10 +36,10 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   return (
     <div
       role="alert"
-      className={twMerge('flex items-start justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200', className)}
+      className={twMerge('flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-200', className)}
     >
       <div className="flex items-start gap-2 min-w-0">
-        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" strokeWidth={1.6} />
         <span className="break-words leading-relaxed">{displayError}</span>
       </div>
       <Button
@@ -48,7 +48,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         aria-label={t('common.close')}
         className="hover:bg-rose-900/50 text-rose-300 shrink-0"
       >
-        <X className="w-3.5 h-3.5" />
+        <X className="w-3.5 h-3.5" strokeWidth={1.6} />
       </Button>
     </div>
   );

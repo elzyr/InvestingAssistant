@@ -40,7 +40,7 @@ export const EquityTransactionFields: React.FC<EquityTransactionFieldsProps> = (
           label={
             <span className="flex justify-between items-center">
               <span>{t('transactionModal.price')} ({currency})</span>
-              {loadingPrice && <Loader2 className="w-3 h-3 text-zinc-500 animate-spin" />}
+              {loadingPrice && <Loader2 className="w-3 h-3 text-slate-400 animate-spin" />}
             </span>
           }
           value={price}

@@ -104,7 +104,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
     if (items.length === 0) return null;
     return (
       <div>
-        <div className="px-3 py-1.5 text-[10px] uppercase font-semibold text-zinc-400 bg-zinc-800/40 tracking-wider">
+        <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 bg-chrome/70">
           {title}
         </div>
         {items.map((inst, idx) => {
@@ -120,19 +120,19 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
               type="button"
               onClick={() => selectAndClose(inst)}
               onMouseEnter={() => setHighlightedIndex(itemIndex)}
-              className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/80 ${
-                isSelected ? 'text-emerald-400 font-medium' : 'text-zinc-200'
-              } ${isHighlighted ? 'bg-zinc-800' : 'hover:bg-zinc-800/60'}`}
+              className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/80 cursor-pointer ${
+                isSelected ? 'text-emerald-400 font-medium' : 'text-slate-100'
+              } ${isHighlighted ? 'bg-elevated' : 'hover:bg-elevated/60'}`}
             >
               <div className="truncate mr-2">
                 <span className="font-mono font-semibold">{inst.symbol}</span>
-                <span className="text-zinc-400 ml-2">{getInstrumentDisplayName(inst, t)}</span>
+                <span className="text-slate-400 ml-2">{getInstrumentDisplayName(inst, t)}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase">
+                <span className="text-[11px] text-slate-400 font-mono">
                   {inst.type} · {inst.currency}
                 </span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.8} />}
               </div>
             </button>
           );
@@ -157,7 +157,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
             return !prev;
           });
         }}
-        className="w-full flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/75 focus-visible:border-emerald-400 transition cursor-pointer"
+        className="w-full h-9 flex items-center justify-between bg-chrome border border-slate-700/60 rounded-lg px-3 text-xs text-slate-100 font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/75 focus-visible:border-emerald-400 transition-colors duration-150 cursor-pointer"
       >
         <span className="truncate">
           {selectedInstrument
@@ -165,18 +165,19 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
             : t('transactionModal.selectInstrument')}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-zinc-400 transition-transform shrink-0 ml-2 ${isPickerOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 shrink-0 ml-2 ${isPickerOpen ? 'rotate-180' : ''}`}
+          strokeWidth={1.6}
           aria-hidden="true"
         />
       </button>
 
       {isPickerOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-card border border-zinc-700/80 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-60">
-          <div className="p-2 border-b border-zinc-800 flex items-center gap-2 bg-panel shrink-0">
+        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-panel border border-slate-700/80 rounded-xl shadow-xl overflow-hidden flex flex-col max-h-60">
+          <div className="p-2 border-b border-slate-800 flex items-center gap-2 bg-chrome shrink-0">
             {loadingCatalog ? (
-              <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin shrink-0" />
+              <Loader2 className="w-3.5 h-3.5 text-slate-400 animate-spin shrink-0" />
             ) : (
-              <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.6} />
             )}
             <input
               type="text"
@@ -191,7 +192,7 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
               onChange={(e) => handleSearchQueryChange(e.target.value)}
               onKeyDown={handlePickerKeyDown}
               placeholder={t('transactionModal.searchInstrumentPlaceholder')}
-              className="w-full bg-transparent text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none font-sans"
+              className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none font-sans"
               autoFocus
             />
             {searchQuery && (
@@ -199,9 +200,9 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
                 type="button"
                 aria-label={t('common.close')}
                 onClick={() => handleSearchQueryChange('')}
-                className="text-zinc-400 hover:text-zinc-200 p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
+                className="text-slate-400 hover:text-white p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3 h-3" strokeWidth={1.6} />
               </button>
             )}
           </div>
@@ -209,10 +210,10 @@ export const InstrumentPicker: React.FC<InstrumentPickerProps> = ({
           <div
             id={listboxId}
             role="listbox"
-            className="overflow-y-auto flex-1 divide-y divide-zinc-800/40"
+            className="overflow-y-auto flex-1 divide-y divide-slate-800/60"
           >
             {combinedList.length === 0 ? (
-              <div className="p-4 text-center text-xs text-zinc-400">
+              <div className="p-4 text-center text-xs text-slate-400">
                 {loadingCatalog
                   ? t('transactionModal.loadingCatalog')
                   : t('transactionModal.noInstrumentsFound')}

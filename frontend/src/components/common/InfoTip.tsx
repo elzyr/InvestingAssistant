@@ -48,11 +48,11 @@ export const InfoTip: React.FC<InfoTipProps> = ({
           setOpen((prev) => !prev);
         }}
         className={twMerge(
-          'inline-flex items-center justify-center p-1 rounded text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition cursor-pointer',
+          'inline-flex items-center justify-center p-1 rounded-md text-slate-400 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition-colors duration-150 cursor-pointer',
           buttonClassName
         )}
       >
-        {icon ?? <Info className="w-3.5 h-3.5" aria-hidden="true" />}
+        {icon ?? <Info className="w-3.5 h-3.5" strokeWidth={1.6} aria-hidden="true" />}
       </button>
 
       {open && (
@@ -60,7 +60,7 @@ export const InfoTip: React.FC<InfoTipProps> = ({
           id={panelId}
           role="tooltip"
           className={twMerge(
-            'absolute top-full mt-1.5 z-50 w-64 rounded-lg border border-zinc-700/80 bg-zinc-900 p-2.5 shadow-2xl text-[11px] leading-relaxed text-zinc-200',
+            'absolute top-full mt-1.5 z-50 w-64 rounded-lg border border-slate-700/80 bg-chrome p-3 shadow-xl text-xs leading-relaxed text-slate-200',
             align === 'right' ? 'right-0' : 'left-0',
             panelClassName
           )}

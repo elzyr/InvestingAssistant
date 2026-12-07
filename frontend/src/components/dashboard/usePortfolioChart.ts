@@ -26,7 +26,7 @@ import {
   buildAreaSeriesData,
   buildCostSeriesData,
   buildProjectionSeriesData,
-  formatChartPrice,
+  formatChartAxisPrice,
   splitHistoryAndProjection,
   syncContributorSeries,
   syncTargetPriceLine,
@@ -49,7 +49,6 @@ interface UsePortfolioChartParams {
   projectionHorizon: ProjectionHorizonOption;
   targetGoal: number | null;
   showAttribution: boolean;
-  isCollapsed: boolean;
   t: TFunction;
   locale: string;
 }
@@ -94,7 +93,6 @@ export function usePortfolioChart({
   projectionHorizon,
   targetGoal,
   showAttribution,
-  isCollapsed,
   t,
   locale,
 }: UsePortfolioChartParams) {
@@ -156,7 +154,7 @@ export function usePortfolioChart({
     () =>
       createDarkChartOptions({
         height: 290,
-        backgroundColor: '#10121a',
+        backgroundColor: '#121826',
         crosshair: {
           vertLine: {
             color: '#38bdf8',
@@ -172,9 +170,10 @@ export function usePortfolioChart({
           },
         },
         timeScale: {
-          rightOffset: isProjectionActive ? 20 : 1,
+          rightOffset: 0,
           minBarSpacing: 0.02,
           fixLeftEdge: true,
+          fixRightEdge: true,
           tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) => {
             const tSec = normalizeChartTime(time);
             if (clearTodayRadiusSec > 0 && todayUtcTime && Math.abs(tSec - todayUtcTime) < clearTodayRadiusSec) {
@@ -192,10 +191,10 @@ export function usePortfolioChart({
           scaleMargins: { top: 0.12, bottom: 0.12 },
         },
         priceFormatter: (val: number) =>
-          formatChartPrice(val, metricMode, showAttribution, baseCurrency),
+          formatChartAxisPrice(val, metricMode, showAttribution, toLocale(locale)),
         locale: toLocale(locale),
       }),
-    [clearTodayRadiusSec, todayUtcTime, locale, metricMode, showAttribution, baseCurrency, isProjectionActive]
+    [clearTodayRadiusSec, todayUtcTime, locale, metricMode, showAttribution]
   );
 
   const syncTodayCoord = useCallback((chart: IChartApi | null) => {
@@ -257,18 +256,26 @@ export function usePortfolioChart({
     [syncTodayCoord]
   );
 
+  const handleChartResize = useCallback(
+    (chart: IChartApi) => {
+      chart.timeScale().fitContent();
+      syncTodayCoord(chart);
+    },
+    [syncTodayCoord]
+  );
+
   const chartRef = useLightweightChart({
     containerRef: chartContainerRef,
     options: chartOptions,
-    enabled: processedData.length > 0 && !isCollapsed,
+    enabled: processedData.length > 0,
     onChartCreated,
-    onResize: syncTodayCoord,
+    onResize: handleChartResize,
   });
 
   useEffect(() => {
     const chart = chartRef.current;
     const series = seriesRef.current;
-    if (!chart || !series || processedData.length === 0 || isCollapsed) return;
+    if (!chart || !series || processedData.length === 0) return;
     const { area: areaSeries, cost: costSeries, median: medianSeries, p90: p90Series, p10: p10Series } = series;
 
     const { pastData, futureData } = splitHistoryAndProjection(processedData, latestHistoricalPoint);
@@ -290,7 +297,7 @@ export function usePortfolioChart({
       contributorSeriesRef.current,
       latestHistoricalPoint,
       pastData,
-      { showAttribution, metricMode, baseCurrency }
+      { showAttribution, metricMode, baseCurrency, locale: toLocale(locale) }
     );
 
     const showProjectionSeries = isProjectionActive && futureData.length > 0;
@@ -310,13 +317,17 @@ export function usePortfolioChart({
     p90Series.setData(projection.p90);
     p10Series.setData(projection.p10);
 
+    const hostSeries = showProjectionSeries ? medianSeries : areaSeries;
+    const otherSeries = showProjectionSeries ? areaSeries : medianSeries;
     targetPriceLineRef.current = syncTargetPriceLine(
       targetPriceLineRef.current,
-      showProjectionSeries ? medianSeries : areaSeries,
+      hostSeries,
+      otherSeries,
       targetGoal,
       metricMode === 'PLN' && !showAttribution,
       t
     );
+    chart.priceScale('right').applyOptions({ autoScale: true });
 
     if (lastFittedChartRef.current !== chart || lastFittedDataRef.current !== processedData) {
       chart.timeScale().fitContent();
@@ -331,9 +342,9 @@ export function usePortfolioChart({
     baseCurrency,
     isProjectionActive,
     targetGoal,
-    isCollapsed,
     latestHistoricalPoint,
     showAttribution,
+    locale,
     t,
     syncTodayCoord,
   ]);
