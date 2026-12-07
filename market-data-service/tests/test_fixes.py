@@ -294,7 +294,8 @@ class TestYahooServiceFixes(CacheTestCase):
     def test_gbp_pence_currency_divides_prices_by_100_in_spot_and_history(self):
         from app.services.yahoo_service import YahooService
 
-        idx = pd.to_datetime(["2025-02-03", "2025-02-04"])
+        today = pd.Timestamp.now(tz="Europe/Warsaw").normalize().tz_localize(None)
+        idx = pd.DatetimeIndex([today - pd.Timedelta(days=1), today])
         df = pd.DataFrame(
             {
                 "Open": [8500.0, 8600.0],
@@ -314,6 +315,17 @@ class TestYahooServiceFixes(CacheTestCase):
             self.assertEqual(spot["currency"], "GBP")
             self.assertAlmostEqual(spot["price"], 86.2)
             self.assertAlmostEqual(spot["previousClose"], 85.2)
+            self.assertEqual(spot["previousCloseDate"], idx[0].strftime("%Y-%m-%d"))
+
+            mock_ticker.fast_info.previous_close = 8400.0
+            self.assertAlmostEqual(YahooService.get_current_price("VWRL.L")["previousClose"], 85.2)
+
+            mock_ticker.history.return_value = df.set_axis(idx - pd.Timedelta(days=3))
+            closed = YahooService.get_current_price("VWRL.L")
+            self.assertAlmostEqual(closed["previousClose"], 86.2)
+            self.assertAlmostEqual(closed["changePercent"], 0.0)
+            self.assertEqual(closed["previousCloseDate"], (today - pd.Timedelta(days=3)).strftime("%Y-%m-%d"))
+            mock_ticker.history.return_value = df
 
             hist = YahooService.get_historical_data("VWRL.L", period="5d", interval="1d")
             self.assertEqual(hist["currency"], "GBP")
@@ -697,7 +709,8 @@ class TestInflationServiceFixes(CacheTestCase):
     def test_zero_fast_info_price_falls_back_to_history_and_missing_ohlc_stays_none(self):
         from app.services.yahoo_service import YahooService
 
-        idx_daily = pd.to_datetime(["2025-02-03", "2025-02-04"])
+        today = pd.Timestamp.now(tz="Europe/Warsaw").normalize().tz_localize(None)
+        idx_daily = pd.DatetimeIndex([today - pd.Timedelta(days=1), today])
         stock_zero = MagicMock()
         stock_zero.fast_info = MagicMock(currency="USD", last_price=0.0, previous_close=0.0)
         stock_zero.history.return_value = pd.DataFrame(

@@ -42,6 +42,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
 
   boolean degraded();
 
+  DayMove dayMove();
+
   Holding withDividends(Ledger.Dividends additional);
 
   Holding merge(Holding other);
@@ -82,7 +84,6 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
       BigDecimal averageBuyPriceNative,
       BigDecimal unitPriceNative,
       BigDecimal fxRate,
-      BigDecimal dailyChange,
       BigDecimal dailyChangePercent,
       List<Position.Lot> activeLots) {}
 
@@ -110,7 +111,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
       Ledger.Dividends dividends,
       List<CashFlow> positionFlows,
       LocalDateTime lastSaleDate,
-      OpenPosition open) implements Holding {
+      OpenPosition open,
+      DayMove dayMove) implements Holding {
 
     @Override
     public String key() {
@@ -156,7 +158,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
           dividends.plus(additional),
           positionFlows,
           lastSaleDate,
-          open);
+          open,
+          dayMove);
     }
 
     @Override
@@ -172,7 +175,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
           dividends.plus(second.dividends),
           Ledger.concat(positionFlows, second.positionFlows),
           latest(lastSaleDate, second.lastSaleDate),
-          open != null ? open : second.open);
+          open != null ? open : second.open,
+          dayMove.plus(second.dayMove));
     }
   }
 
@@ -189,7 +193,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
       List<CashFlow> positionFlows,
       LocalDateTime lastSaleDate,
       boolean rateUnavailable,
-      List<OpenLot> openLots) implements Holding {
+      List<OpenLot> openLots,
+      DayMove dayMove) implements Holding {
 
     static Bond empty(String family, String categoryCode) {
       return new Bond(
@@ -205,7 +210,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
           List.of(),
           null,
           false,
-          List.of());
+          List.of(),
+          DayMove.NONE);
     }
 
     @Override
@@ -261,7 +267,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
           positionFlows,
           lastSaleDate,
           rateUnavailable,
-          openLots);
+          openLots,
+          dayMove);
     }
 
     @Override
@@ -282,7 +289,8 @@ sealed interface Holding permits Holding.Equity, Holding.Bond {
           Ledger.concat(positionFlows, second.positionFlows),
           latest(lastSaleDate, second.lastSaleDate),
           rateUnavailable || second.rateUnavailable,
-          Ledger.concat(openLots, second.openLots));
+          Ledger.concat(openLots, second.openLots),
+          dayMove.plus(second.dayMove));
     }
   }
 

@@ -106,10 +106,8 @@ final class PortfolioSnapshot {
     return sum(Holding::costBase);
   }
 
-  BigDecimal totalDailyChange() {
-    return sum(holding -> holding instanceof Holding.Equity equity && equity.open() != null
-        ? equity.open().dailyChange()
-        : BigDecimal.ZERO);
+  DayMove totalDayMove() {
+    return holdings.stream().map(Holding::dayMove).reduce(DayMove.NONE, DayMove::plus);
   }
 
   BigDecimal couponsTotal() {

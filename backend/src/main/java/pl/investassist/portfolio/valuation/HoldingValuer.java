@@ -29,8 +29,6 @@ final class HoldingValuer {
     }
   }
 
-  private record DailyChange(BigDecimal amount, BigDecimal percent) {}
-
   private record BondIdentity(String family, String categoryCode, UUID instrumentId, String symbol) {}
 
   private HoldingValuer() {}
@@ -66,7 +64,8 @@ final class HoldingValuer {
         Ledger.Dividends.NONE,
         List.copyOf(position.cashFlows()),
         lastSale,
-        open);
+        open,
+        equityDayMove(instrumentId, instrument, position, open, context));
   }
 
   static Holding dividendOnly(
@@ -87,7 +86,8 @@ final class HoldingValuer {
             Ledger.Dividends.NONE,
             List.of(),
             null,
-            null)
+            null,
+            DayMove.NONE)
         .withDividends(dividends);
   }
 
@@ -173,7 +173,6 @@ final class HoldingValuer {
     BigDecimal unitPrice = equityUnitPrice(
         quote, history, context.date(), today, position.currentAvgBuyPriceNative());
     BigDecimal quantity = position.currentQuantity();
-    DailyChange change = priceMissing ? null : dailyChange(quote, quantity, fxRate);
     InstrumentType type = instrument != null && instrument.getType() != null
         ? instrument.getType()
         : InstrumentType.STOCK;
@@ -187,19 +186,98 @@ final class HoldingValuer {
         position.currentAvgBuyPriceNative(),
         unitPrice,
         fxRate,
-        change != null ? change.amount() : BigDecimal.ZERO,
-        change != null ? change.percent() : BigDecimal.ZERO,
+        hasDailyReference(quote) ? priceChangePercent(quote) : BigDecimal.ZERO,
         position.activeLots());
   }
 
-  private static DailyChange dailyChange(MarketQuote quote, BigDecimal quantity, BigDecimal fxRate) {
-    if (quote == null || quote.previousClose() == null || quote.previousClose().signum() <= 0) {
-      return null;
+  private static boolean hasDailyReference(MarketQuote quote) {
+    return quote != null
+        && !quote.unavailable()
+        && quote.price() != null
+        && quote.previousClose() != null
+        && quote.previousClose().signum() > 0;
+  }
+
+  private static BigDecimal priceChangePercent(MarketQuote quote) {
+    return quote.price()
+        .subtract(quote.previousClose())
+        .multiply(Rounding.HUNDRED)
+        .divide(quote.previousClose(), 2, RoundingMode.HALF_UP);
+  }
+
+  private static DayMove equityDayMove(
+      UUID instrumentId,
+      Instrument instrument,
+      Position position,
+      Holding.OpenPosition open,
+      Context context) {
+    if (!context.isToday()) {
+      return DayMove.NONE;
     }
-    BigDecimal changePerUnit = quote.price().subtract(quote.previousClose());
-    return new DailyChange(
-        quantity.multiply(changePerUnit).multiply(fxRate),
-        changePerUnit.multiply(Rounding.HUNDRED).divide(quote.previousClose(), 2, RoundingMode.HALF_UP));
+    MarketQuote quote =
+        context.market().quotes().get(MarketSnapshot.quoteKey(instrument, instrumentId));
+    if (!hasDailyReference(quote)) {
+      return open == null
+          ? DayMove.NONE
+          : DayMove.unchanged(open.quantity().multiply(open.unitPriceNative()).multiply(open.fxRate()));
+    }
+    String quoteCurrency = quoteCurrency(instrument, quote, null);
+    BigDecimal fxRate = open != null
+        ? open.fxRate()
+        : context.market().fxRate(quoteCurrency, context.baseCurrency(), context.date(), true);
+    if (fxRate == null) {
+      return DayMove.NONE;
+    }
+    LocalDate referenceDate = quote.previousCloseDate() != null
+        ? quote.previousCloseDate()
+        : context.date().minusDays(1);
+    BigDecimal referenceFx =
+        context.market().fxRate(quoteCurrency, context.baseCurrency(), referenceDate, false);
+    BigDecimal unitValue = quote.price().multiply(fxRate);
+    BigDecimal referenceUnitValue =
+        quote.previousClose().multiply(referenceFx != null ? referenceFx : fxRate);
+
+    DayMove move = DayMove.NONE;
+    for (Position.Lot lot : position.allLots()) {
+      move = move.plus(DayMove.of(lot, referenceDate, unitValue, referenceUnitValue));
+    }
+    return move;
+  }
+
+  /** Bonds accrue every calendar day, so they are always compared with yesterday. */
+  private static DayMove bondDayMove(
+      Position.Lot lot,
+      String series,
+      BondFamily.LotPricing pricing,
+      String quoteCurrency,
+      Context context) {
+    LocalDate referenceDate = context.date().minusDays(1);
+    if (lot.remainingQuantity().add(lot.soldQuantityAfter(referenceDate)).signum() <= 0) {
+      return DayMove.NONE;
+    }
+    BigDecimal fxRate = context.market()
+        .requireFxRate(quoteCurrency, context.baseCurrency(), context.date(), true);
+    BigDecimal unitValue = BigDecimal.valueOf(pricing.unitPriceNative()).multiply(fxRate);
+    BondFamily.LotPricing reference =
+        BondFamily.priceLot(lot, series, referenceDate, context.market());
+    if (pricing.rateUnavailable()
+        || (reference.rateUnavailable() && !lot.boughtAfter(referenceDate))) {
+      return DayMove.unchanged(lot.remainingQuantity().multiply(unitValue));
+    }
+    BigDecimal referenceFx =
+        context.market().fxRate(quoteCurrency, context.baseCurrency(), referenceDate, false);
+    BigDecimal referenceUnitValue = BigDecimal.valueOf(reference.unitPriceNative())
+        .multiply(referenceFx != null ? referenceFx : fxRate);
+
+    DayMove move = DayMove.of(lot, referenceDate, unitValue, referenceUnitValue);
+    for (BondFamily.Coupon coupon : pricing.coupons()) {
+      if (coupon.date().isAfter(referenceDate)) {
+        BigDecimal couponFx = context.market()
+            .requireFxRate(quoteCurrency, context.baseCurrency(), coupon.date(), false);
+        move = move.plusIncome(couponBase(coupon, lot.quantityAt(coupon.date()), couponFx));
+      }
+    }
+    return move;
   }
 
   private static Holding valueBond(
@@ -216,6 +294,7 @@ final class HoldingValuer {
     boolean rateUnavailable = false;
     List<TaxPolicy.InterestPayout> payouts = new ArrayList<>();
     List<Holding.OpenLot> openLots = new ArrayList<>();
+    DayMove dayMove = DayMove.NONE;
 
     for (Position.Lot lot : position.allLots()) {
       if (lot.initialQuantity().signum() <= 0) {
@@ -225,6 +304,9 @@ final class HoldingValuer {
       BondFamily.LotPricing pricing = BondFamily.priceLot(lot, series, context.date(), context.market());
       List<Holding.CouponValue> lotCoupons =
           collectCoupons(lot, pricing, quoteCurrency, context, payouts);
+      if (context.isToday()) {
+        dayMove = dayMove.plus(bondDayMove(lot, series, pricing, quoteCurrency, context));
+      }
       if (lot.remainingQuantity().signum() > 0) {
         BigDecimal valueBase = lot.remainingQuantity()
             .multiply(BigDecimal.valueOf(pricing.unitPriceNative()))
@@ -250,7 +332,8 @@ final class HoldingValuer {
         List.copyOf(position.cashFlows()),
         lastSale,
         rateUnavailable,
-        openLots);
+        openLots,
+        dayMove);
   }
 
   /** Adds taxable payouts for every coupon and returns the coupons still owed to the open quantity. */

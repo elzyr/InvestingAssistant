@@ -120,6 +120,181 @@ class PortfolioValuationTest {
     }
 
     @Test
+    void dailyChangeIncludesFxMoveSinceReferenceClose() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy));
+
+        // 10 * (110 * 4.00 - 100 * 4.20)
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("200.00");
+        assertThat(resp.summary().dailyChangePct()).isEqualByComparingTo("4.76");
+        assertThat(resp.positions().getFirst().dailyChangePct()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void dailyChangeMeasuresLotsBoughtTodayFromTheirCost() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction older = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+        Transaction today = tx(p, voo.getId(), TransactionType.BUY, 5.0, 436.0, Currency.PLN, 4.0, 2180.0,
+                NOW.minusHours(1));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(older, today));
+
+        // 200 from the older lot + (5 * 110 * 4.00 - 2180) from today's lot
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("220.00");
+    }
+
+    @Test
+    void dailyChangeIncludesUnitsSoldToday() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+        Transaction partialSale = tx(p, voo.getId(), TransactionType.SELL, 4.0, 436.0, Currency.PLN, 4.0, 1744.0,
+                NOW.minusHours(1));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy, partialSale));
+
+        // 6 * (440 - 420) still held + (1744 - 4 * 420) sold
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("184.00");
+        assertThat(resp.summary().dailyChangePct()).isEqualByComparingTo("4.38");
+    }
+
+    @Test
+    void dailyChangeSurvivesClosingThePositionToday() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+        Transaction sale = tx(p, voo.getId(), TransactionType.SELL, 10.0, 436.0, Currency.PLN, 4.0, 4360.0,
+                NOW.minusHours(1));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy, sale));
+
+        assertThat(resp.positions()).isEmpty();
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("160.00");
+        assertThat(resp.summary().dailyChangePct()).isEqualByComparingTo("3.81");
+        assertThat(MarketRequirements.forOpenPositions(
+                        List.of(buy, sale), Map.of(voo.getId(), voo), "PLN", NOW.toLocalDate())
+                .equityQuoteKeys())
+                .containsExactly("VOO");
+        assertThat(MarketRequirements.forOpenPositions(
+                        List.of(buy, sale), Map.of(voo.getId(), voo), "PLN", NOW.toLocalDate().plusDays(30))
+                .equityQuoteKeys())
+                .isEmpty();
+    }
+
+    @Test
+    void dailyChangeOfUnitsBoughtAndSoldTodayIsProceedsMinusCost() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 5.0, 436.0, Currency.PLN, 4.0, 2180.0,
+                NOW.minusHours(2));
+        Transaction sale = tx(p, voo.getId(), TransactionType.SELL, 5.0, 440.0, Currency.PLN, 4.0, 2200.0,
+                NOW.minusHours(1));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy, sale));
+
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("20.00");
+    }
+
+    @Test
+    void dailyChangeCountsOnlyWhatHappenedAfterThePreviousSession() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+        Transaction saleOnSessionDay = tx(p, voo.getId(), TransactionType.SELL, 4.0, 436.0, Currency.PLN, 4.0, 1744.0,
+                LocalDateTime.of(2026, 6, 12, 10, 0));
+        Transaction weekendBuy = tx(p, voo.getId(), TransactionType.BUY, 5.0, 436.0, Currency.PLN, 4.0, 2180.0,
+                LocalDateTime.of(2026, 6, 13, 10, 0));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy, saleOnSessionDay, weekendBuy),
+                new FakeMarketDataPort().withQuote("VOO", 110.0, 100.0, "USD", LocalDate.of(2026, 6, 12)));
+
+        // 6 * (440 - 420) held since Friday + (5 * 440 - 2180) bought on Saturday
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("140.00");
+    }
+
+    @Test
+    void dailyChangeWithoutSessionTodayIsOnlyTheFxMove() {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument voo = instrument("VOO", "Vanguard S&P 500", InstrumentType.ETF, Currency.USD);
+        Transaction buy = tx(p, voo.getId(), TransactionType.BUY, 10.0, 400.0, Currency.PLN, 4.0, 4000.0,
+                LocalDateTime.of(2025, 1, 15, 10, 0));
+
+        PortfolioValuationResponse resp = dailyChangeValuation(p, voo, List.of(buy),
+                new FakeMarketDataPort().withQuote("VOO", 110.0, 110.0, "USD", LocalDate.of(2026, 6, 12)));
+
+        // 10 * 110 * (4.00 - 4.20)
+        assertThat(resp.summary().dailyChange()).isEqualByComparingTo("-220.00");
+        assertThat(resp.positions().getFirst().dailyChangePct()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void dailyChangeIncludesOneDayOfBondInterest() {
+        // 100 units * 100 PLN * 3.65% / 365
+        assertThat(bondDailyChange("TOS0129", 36, LocalDateTime.of(2026, 1, 1, 10, 0)))
+                .isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void dailyChangeOnCouponDayCountsTheCouponThatLeftThePrice() {
+        assertThat(bondDailyChange("COI0629", 48, LocalDateTime.of(2025, 6, 15, 10, 0)))
+                .isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void dailyChangeIsZeroOnTheDayBondsAreBought() {
+        assertThat(bondDailyChange("TOS0629", 36, NOW.minusHours(1))).isEqualByComparingTo("0.00");
+    }
+
+    private static BigDecimal bondDailyChange(String series, int termMonths, LocalDateTime boughtAt) {
+        Portfolio p = portfolio(Currency.PLN);
+        Instrument bond = instrument(series, series, InstrumentType.BOND, Currency.PLN);
+        Transaction buy = tx(p, bond.getId(), TransactionType.BUY, 100.0, 100.0, Currency.PLN, 1.0, 10000.0,
+                boughtAt);
+        buy.setSeriesName(series);
+        buy.setTermMonths(termMonths);
+        buy.setBondRate(new BigDecimal("3.65"));
+
+        return ValuationEngine.evaluate(
+                        ValuationFixtures.input(p, List.of(buy))
+                                .instruments(Map.of(bond.getId(), bond))
+                                .now(NOW)
+                                .build())
+                .summary()
+                .dailyChange();
+    }
+
+    private static PortfolioValuationResponse dailyChangeValuation(
+            Portfolio p, Instrument instrument, List<Transaction> transactions) {
+        return dailyChangeValuation(p, instrument, transactions,
+                new FakeMarketDataPort().withQuote("VOO", 110.0, 100.0, "USD"));
+    }
+
+    private static PortfolioValuationResponse dailyChangeValuation(
+            Portfolio p, Instrument instrument, List<Transaction> transactions, FakeMarketDataPort market) {
+        market.withFx("USD", "PLN", 4.00, Map.of(
+                LocalDate.of(2026, 6, 12), new BigDecimal("4.20"),
+                LocalDate.of(2026, 6, 15), new BigDecimal("4.00")));
+
+        return ValuationEngine.evaluate(
+                ValuationFixtures.input(p, transactions)
+                        .instruments(Map.of(instrument.getId(), instrument))
+                        .quotes(market.getBatchQuotes(List.of("VOO")))
+                        .fx(market.getBatchFxHistory(List.of(new CurrencyPair("USD", "PLN")),
+                                LocalDate.of(2025, 1, 1), LocalDate.of(2026, 6, 15)))
+                        .now(NOW)
+                        .build());
+    }
+
+    @Test
     void lseGbpQuoteUsesQuoteCurrencyRatherThanInstrumentEnumCurrency() {
         Portfolio p = portfolio(Currency.PLN);
         Instrument cndx = instrument("CNDX.L", "iShares Nasdaq 100", InstrumentType.ETF, Currency.USD);
