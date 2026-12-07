@@ -59,72 +59,64 @@ const CreatePortfolioForm: React.FC<CreatePortfolioFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="p-5 space-y-4">
-      <ErrorBanner
-        error={error}
-        className="rounded-lg bg-rose-500/10 border-rose-500/20 text-rose-400 font-mono"
-      />
+    <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="p-5 space-y-4 overflow-y-auto flex-1">
+        <ErrorBanner error={error} />
 
-      <div>
-        <FieldLabel htmlFor={`${formId}-1`} tone="strong">
-          {t('portfolioModal.nameLabel')} <span className="text-rose-400">*</span>
-        </FieldLabel>
-        <Input
-          id={`${formId}-1`}
-          type="text"
-          variant="compact"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t('portfolioModal.namePlaceholder')}
-          className="rounded-lg text-zinc-200 placeholder-zinc-500"
-          autoFocus
-        />
+        <div>
+          <FieldLabel htmlFor={`${formId}-1`} tone="strong">
+            {t('portfolioModal.nameLabel')} <span className="text-rose-400">*</span>
+          </FieldLabel>
+          <Input
+            id={`${formId}-1`}
+            type="text"
+            variant="compact"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('portfolioModal.namePlaceholder')}
+            autoFocus
+          />
+        </div>
+
+        <div>
+          <FieldLabel htmlFor={`${formId}-2`} tone="strong">
+            {t('portfolioModal.descLabel')}
+          </FieldLabel>
+          <Input
+            id={`${formId}-2`}
+            type="text"
+            variant="compact"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t('portfolioModal.descPlaceholder')}
+          />
+        </div>
+
+        <div>
+          <FieldLabel htmlFor={`${formId}-3`} tone="strong">
+            {t('portfolioModal.currencyLabel')}
+          </FieldLabel>
+          <Select
+            id={`${formId}-3`}
+            variant="compact"
+            value={baseCurrency}
+            onChange={(e) => setBaseCurrency(e.target.value as Currency)}
+            className="font-mono"
+          >
+            {SUPPORTED_CURRENCIES.map((cur) => (
+              <option key={cur} value={cur} className="bg-panel">
+                {t(`common.currencies.${cur.toLowerCase()}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
 
-      <div>
-        <FieldLabel htmlFor={`${formId}-2`} tone="strong">
-          {t('portfolioModal.descLabel')}
-        </FieldLabel>
-        <Input
-          id={`${formId}-2`}
-          type="text"
-          variant="compact"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder={t('portfolioModal.descPlaceholder')}
-          className="rounded-lg text-zinc-200 placeholder-zinc-500"
-        />
-      </div>
-
-      <div>
-        <FieldLabel htmlFor={`${formId}-3`} tone="strong">
-          {t('portfolioModal.currencyLabel')}
-        </FieldLabel>
-        <Select
-          id={`${formId}-3`}
-          variant="compact"
-          value={baseCurrency}
-          onChange={(e) => setBaseCurrency(e.target.value as Currency)}
-          className="font-mono rounded-lg text-zinc-200"
-        >
-          {SUPPORTED_CURRENCIES.map((cur) => (
-            <option key={cur} value={cur}>
-              {t(`common.currencies.${cur.toLowerCase()}`)}
-            </option>
-          ))}
-        </Select>
-      </div>
-
-      <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800/60">
+      <div className="px-5 py-3.5 flex items-center justify-end gap-2 border-t border-slate-800/90 bg-chrome/60 shrink-0">
         <Button variant="secondary" onClick={onClose} disabled={submitting}>
           {t('common.cancel')}
         </Button>
-        <Button
-          variant="success"
-          type="submit"
-          disabled={submitting || !name.trim()}
-          className="flex items-center gap-1.5 px-4 disabled:opacity-50"
-        >
+        <Button variant="primary" type="submit" disabled={submitting || !name.trim()}>
           {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{t('portfolioModal.submit')}</span>
         </Button>
@@ -146,14 +138,12 @@ export const CreatePortfolioModal: React.FC<CreatePortfolioModalProps> = ({
     <Modal
       isOpen={true}
       onClose={onClose}
-      panelClassName="relative bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden"
-      headerClassName="flex items-center justify-between px-5 py-4 border-b border-zinc-800/80 bg-zinc-900/40"
       headerIcon={
-        <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-          <FolderPlus className="w-4 h-4" />
+        <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+          <FolderPlus className="w-4 h-4" strokeWidth={1.6} />
         </div>
       }
-      title={<h2 className="text-sm font-semibold text-zinc-100">{t('portfolioModal.createTitle')}</h2>}
+      title={<h2 className="text-sm font-semibold text-white">{t('portfolioModal.createTitle')}</h2>}
       subtitle={t('portfolioModal.createSubtitle')}
       closeTitle={t('common.cancel')}
     >

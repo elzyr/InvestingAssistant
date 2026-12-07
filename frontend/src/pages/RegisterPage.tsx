@@ -1,11 +1,10 @@
 import React, { useState, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, EyeOff } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../store/store.ts';
 import { registerThunk } from '../store/thunks/auth.thunk.ts';
 import { SUPPORTED_CURRENCIES, type Currency } from '../types/auth.ts';
 import { AuthCardLayout } from '../components/auth/AuthCardLayout.tsx';
-import { FieldLabel, Input, Select } from '../components/common/FormFields.tsx';
+import { FieldLabel, Input, PasswordInput, Select } from '../components/common/FormFields.tsx';
 import { Button } from '../components/common/Button.tsx';
 
 export const RegisterPage = () => {
@@ -14,7 +13,6 @@ export const RegisterPage = () => {
   const dispatch = useAppDispatch();
 
   const { loading, error } = useAppSelector((state) => state.auth);
-  const [showPassword, setShowPassword] = useState(false);
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -46,7 +44,7 @@ export const RegisterPage = () => {
       footerLinkText={t('auth.loginLink')}
       footerLinkTo="/login"
     >
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <FieldLabel htmlFor={`${formId}-1`} tone="strong">
@@ -98,28 +96,15 @@ export const RegisterPage = () => {
           <FieldLabel htmlFor={`${formId}-4`} tone="strong">
             {t('auth.passwordLabel')}
           </FieldLabel>
-          <div className="relative">
-            <Input
-              id={`${formId}-4`}
-              type={showPassword ? 'text' : 'password'}
-              required
-              autoComplete="new-password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder={t('auth.passwordPlaceholder')}
-              className="pr-10"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
-              aria-pressed={showPassword}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 transition cursor-pointer"
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id={`${formId}-4`}
+            required
+            autoComplete="new-password"
+            name="password"
+            value={formData.password}
+            onChange={handleChange}
+            placeholder={t('auth.passwordPlaceholder')}
+          />
         </div>
 
         <div>
@@ -131,7 +116,6 @@ export const RegisterPage = () => {
             name="baseCurrency"
             value={formData.baseCurrency}
             onChange={handleChange}
-            className="cursor-pointer"
           >
             {SUPPORTED_CURRENCIES.map((cur) => (
               <option key={cur} value={cur}>
@@ -158,9 +142,9 @@ export const RegisterPage = () => {
         </div>
 
         <Button
-          variant="light"
+          variant="primary"
           type="submit"
-          className="w-full mt-2"
+          className="w-full mt-2 text-sm"
           disabled={loading}
         >
           {loading ? t('common.loading') : t('auth.submitRegister')}

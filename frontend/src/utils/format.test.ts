@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatCompactNumber,
   formatNumberWithSpaces,
   formatCurrency,
   formatPercent,
@@ -29,5 +30,18 @@ describe('format', () => {
   it('formats signed percentage points cleanly for near-zero values', () => {
     expect(formatSignedPercentPoints(1.234, 2)).toBe('+1.23 pp');
     expect(formatSignedPercentPoints(-0.001, 2)).toBe('+0.00 pp');
+  });
+
+  it('formats compact chart axis numbers with k and M suffixes', () => {
+    expect(formatCompactNumber(0, 'pl-PL')).toBe('0');
+    expect(formatCompactNumber(-0.4, 'pl-PL')).toBe('0');
+    expect(formatCompactNumber(450, 'pl-PL')).toBe('450');
+    expect(formatCompactNumber(38000, 'pl-PL')).toBe('38k');
+    expect(formatCompactNumber(38500, 'pl-PL')).toBe('38,5k');
+    expect(formatCompactNumber(38500, 'en-US')).toBe('38.5k');
+    expect(formatCompactNumber(12500, 'pl-PL', true)).toBe('+12,5k');
+    expect(formatCompactNumber(-5200, 'pl-PL', true)).toBe('-5,2k');
+    expect(formatCompactNumber(1250000, 'pl-PL')).toBe('1,25M');
+    expect(formatCompactNumber(2500000, 'en-US')).toBe('2.5M');
   });
 });

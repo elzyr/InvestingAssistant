@@ -80,6 +80,7 @@ export interface Position {
 
 export interface PortfolioSummary {
   portfolioValueFormatted: string;
+  dailyChange?: number;
   dailyChangeAmountFormatted: string;
   dailyChangePercentFormatted: string;
   totalCostFormatted: string;

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, RefreshCw, Trophy, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, RefreshCw, Trophy, UserPlus } from 'lucide-react';
 import { getApiErrorMessage } from '../api/baseApi.ts';
 import { useGetPortfoliosQuery } from '../api/portfolioApi.ts';
 import {
@@ -15,13 +15,16 @@ import {
   useUpdateLeaderboardPortfolioMutation,
 } from '../api/friendsApi.ts';
 import type { LeaderboardEntry, LeaderboardTimeframe } from '../types/friends.ts';
-import { formatSignedFixedPercent, getValueColorClass, toLocale } from '../utils/format.ts';
-import { formatDisplayDate, formatShortDisplayDate } from '../utils/domain/dates.ts';
+import { formatPercent, getValueColorClass, toLocale } from '../utils/format.ts';
+import { formatDisplayDate, formatShortDisplayDate, formatTimeframeLabel } from '../utils/domain/dates.ts';
 import { Button } from '../components/common/Button.tsx';
+import { Card, CardHeader } from '../components/common/Card.tsx';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { ErrorBanner } from '../components/common/ErrorBanner.tsx';
 import { FieldLabel, Input, Select } from '../components/common/FormFields.tsx';
 import { InfoTip } from '../components/common/InfoTip.tsx';
+import { PageHeader } from '../components/common/PageHeader.tsx';
+import { SegmentedControl } from '../components/common/SegmentedControl.tsx';
 import { Thead, Th } from '../components/common/Table.tsx';
 import { ToastBanner } from '../components/common/ToastBanner.tsx';
 
@@ -141,62 +144,43 @@ export const FriendsPage: React.FC = () => {
     if (entry.status === 'RANKED' && entry.twrPct !== null) {
       return (
         <span className={`font-mono font-semibold ${getValueColorClass(entry.twrPct)}`}>
-          {formatSignedFixedPercent(entry.twrPct, 2)}
+          {formatPercent(entry.twrPct, true, 2, locale)}
         </span>
       );
     }
     if (entry.status === 'EMPTY') {
-      return <span className="text-zinc-400">{t('friends.statusEmpty')}</span>;
+      return <span className="text-slate-400">{t('friends.statusEmpty')}</span>;
     }
-    return <span className="text-amber-400/90">{t('friends.statusDegraded')}</span>;
+    return <span className="text-amber-400">{t('friends.statusDegraded')}</span>;
   };
 
   return (
-    <div className="w-full max-w-[1920px] mx-auto px-6 lg:px-8 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800/80">
-        <div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
-            <Users className="w-4 h-4 text-emerald-400" />
-            <span>{t('friends.badge')}</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-zinc-100 tracking-tight">
-            {t('friends.title')}
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">{t('friends.subtitle')}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {leaderboard?.snapshotDate && (
-            <span className="px-2.5 py-1 rounded-lg border border-zinc-800 bg-chrome text-xs font-mono text-zinc-300">
-              {t('friends.snapshotAsOf', { date: formatDisplayDate(leaderboard.snapshotDate, locale) })}
-            </span>
-          )}
-          <div
-            role="group"
-            aria-label={t('friends.leaderboardTitle')}
-            className="inline-flex rounded-lg border border-zinc-800 bg-chrome p-0.5"
-          >
-            {TIMEFRAMES.map((tf) => {
-              const active = tf === timeframe;
-              return (
-                <button
-                  key={tf}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setTimeframe(tf)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
-                    active
-                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {tf}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+    <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <PageHeader
+        title={t('friends.title')}
+        subtitle={t('friends.subtitle')}
+        actions={
+          <>
+            {leaderboard?.snapshotDate && (
+              <span className="text-xs font-mono text-slate-400 mr-1">
+                {t('friends.snapshotAsOf', { date: formatDisplayDate(leaderboard.snapshotDate, locale) })}
+              </span>
+            )}
+            <SegmentedControl
+              ariaLabel={t('friends.leaderboardTitle')}
+              value={timeframe}
+              onChange={setTimeframe}
+              tone="emerald"
+              size="sm"
+              className="font-mono h-9 items-center"
+              options={TIMEFRAMES.map((tf) => ({
+                value: tf,
+                label: formatTimeframeLabel(tf, i18n.language),
+              }))}
+            />
+          </>
+        }
+      />
 
       <ErrorBanner
         error={visibleError}
@@ -216,33 +200,37 @@ export const FriendsPage: React.FC = () => {
           role="status"
           className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-amber-950/30 border border-amber-700/40 text-xs text-amber-200"
         >
-          <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+          <Trophy className="w-4 h-4 text-amber-400 shrink-0" strokeWidth={1.6} />
           <span>{t('friends.optInBanner')}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <section className="lg:col-span-2 rounded-xl border border-zinc-800/80 bg-chrome overflow-hidden">
-          <div className="px-4 py-3 border-b border-zinc-800/80 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold text-zinc-100">{t('friends.leaderboardTitle')}</h2>
-              <InfoTip label={t('friends.leaderboardTitle')}>
-                {t('friends.twrHelp')}
-              </InfoTip>
-            </div>
-            {leaderboard?.targetCurrency && (
-              <span className="text-[11px] font-mono text-zinc-400">
-                {t('friends.targetCurrencyLabel', { currency: leaderboard.targetCurrency })}
-              </span>
-            )}
-          </div>
+        <Card as="section" className="lg:col-span-2">
+          <CardHeader
+            title={
+              <>
+                <span>{t('friends.leaderboardTitle')}</span>
+                <InfoTip label={t('friends.leaderboardTitle')}>
+                  {t('friends.twrHelp')}
+                </InfoTip>
+              </>
+            }
+            right={
+              leaderboard?.targetCurrency && (
+                <span className="text-xs font-mono text-slate-400">
+                  {t('friends.targetCurrencyLabel', { currency: leaderboard.targetCurrency })}
+                </span>
+              )
+            }
+          />
 
           {leaderboard ? (
             <div
               tabIndex={0}
               role="region"
               aria-label={t('friends.leaderboardTitle')}
-              className="overflow-x-auto"
+              className="overflow-x-auto rounded-b-xl"
             >
               <table className="w-full text-left border-collapse">
                 <Thead>
@@ -256,10 +244,10 @@ export const FriendsPage: React.FC = () => {
                     </Th>
                   </tr>
                 </Thead>
-                <tbody className="divide-y divide-zinc-800/60 text-xs">
+                <tbody className="divide-y divide-slate-800/70 text-xs">
                   {leaderboard.entries.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="py-8 px-4 text-center text-zinc-400">
+                      <td colSpan={3} className="py-8 px-4 text-center text-slate-400">
                         {t('friends.noLeaderboardEntries')}
                       </td>
                     </tr>
@@ -267,24 +255,24 @@ export const FriendsPage: React.FC = () => {
                     leaderboard.entries.map((entry) => (
                       <tr
                         key={entry.userId}
-                        className={entry.self ? 'bg-emerald-950/20' : 'hover:bg-zinc-900/40'}
+                        className={entry.self ? 'bg-elevated/60' : 'hover:bg-elevated/35 transition-colors duration-150'}
                       >
-                        <td className="py-3 px-3 font-mono text-zinc-300 font-semibold">
+                        <td className="py-3 px-3 font-mono text-slate-300 font-semibold">
                           {entry.rank ?? '—'}
                         </td>
                         <td className="py-3 px-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-zinc-100">{entry.displayName}</span>
+                            <span className="font-medium text-white">{entry.displayName}</span>
                             {entry.self && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300">
-                                {t('friends.youBadge')}
+                              <span className="text-xs font-medium text-emerald-400">
+                                · {t('friends.youBadge')}
                               </span>
                             )}
                             {entry.partialPeriod && entry.portfolioStartDate && (
-                              <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-300">
-                                {t('friends.sinceBadge', {
+                              <span className="text-xs font-mono text-slate-400">
+                                ({t('friends.sinceBadge', {
                                   date: formatShortDisplayDate(entry.portfolioStartDate, locale),
-                                })}
+                                })})
                               </span>
                             )}
                           </div>
@@ -299,13 +287,13 @@ export const FriendsPage: React.FC = () => {
               </table>
             </div>
           ) : (
-            <div className="p-8 text-center text-xs text-zinc-400">{t('common.loading')}</div>
+            <div className="p-8 text-center text-xs text-slate-400">{t('common.loading')}</div>
           )}
-        </section>
+        </Card>
 
         <aside className="space-y-4">
-          <section className="rounded-xl border border-zinc-800/80 bg-chrome p-4 space-y-4">
-            <h2 className="text-sm font-semibold text-zinc-100">{t('friends.settingsTitle')}</h2>
+          <Card as="section" className="p-4 space-y-4">
+            <h2 className="text-sm font-semibold text-white">{t('friends.settingsTitle')}</h2>
 
             <div>
               <FieldLabel htmlFor={portfolioSelectId} tone="strong">
@@ -318,21 +306,21 @@ export const FriendsPage: React.FC = () => {
                 disabled={updatingPortfolio}
                 onChange={(e) => handlePortfolioChange(e.target.value)}
               >
-                <option value="">{t('friends.hiddenPortfolio')}</option>
+                <option value="" className="bg-panel">{t('friends.hiddenPortfolio')}</option>
                 {portfolios.map((portfolio) => (
-                  <option key={portfolio.id} value={portfolio.id}>
+                  <option key={portfolio.id} value={portfolio.id} className="bg-panel">
                     {portfolio.name} ({portfolio.baseCurrency})
                   </option>
                 ))}
               </Select>
             </div>
 
-            <div className="pt-2 border-t border-zinc-800/80 space-y-2">
-              <span className="block text-xs font-medium text-zinc-300">
+            <div className="pt-3 border-t border-slate-800/90 space-y-2">
+              <span className="block text-xs font-medium text-slate-300">
                 {t('friends.yourFriendCode')}
               </span>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="px-2.5 py-1.5 rounded-lg bg-canvas border border-zinc-800 font-mono text-sm text-emerald-300 tracking-wider shrink-0">
+                <code className="px-2.5 py-1.5 rounded-lg bg-chrome border border-slate-700/60 font-mono text-sm text-emerald-400 tracking-wider shrink-0">
                   {overview?.myFriendCode ?? '—'}
                 </code>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -341,27 +329,34 @@ export const FriendsPage: React.FC = () => {
                     onClick={() => void handleCopyCode()}
                     disabled={!overview?.myFriendCode}
                     aria-label={t('friends.copyCode')}
-                    className="whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 whitespace-nowrap shrink-0"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+                    {copied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" strokeWidth={1.6} />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+                    )}
                     <span>{copied ? t('friends.copied') : t('friends.copyCode')}</span>
                   </Button>
                   <Button
                     variant="secondary"
                     onClick={() => setConfirmRegenerateOpen(true)}
                     disabled={regenerating}
-                    className="whitespace-nowrap shrink-0"
+                    className="h-8 px-2.5 whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${regenerating ? 'animate-spin' : ''}`} />
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 shrink-0 ${regenerating ? 'animate-spin' : ''}`}
+                      strokeWidth={1.6}
+                    />
                     <span>{t('friends.regenerateCode')}</span>
                   </Button>
                 </div>
               </div>
             </div>
-          </section>
+          </Card>
 
-          <section className="rounded-xl border border-zinc-800/80 bg-chrome p-4 space-y-3">
-            <h2 id={addFriendHeadingId} className="text-sm font-semibold text-zinc-100">
+          <Card as="section" className="p-4 space-y-3">
+            <h2 id={addFriendHeadingId} className="text-sm font-semibold text-white">
               {t('friends.addFriendTitle')}
             </h2>
             <form
@@ -373,13 +368,14 @@ export const FriendsPage: React.FC = () => {
                 <FieldLabel htmlFor={friendCodeInputId} tone="strong">
                   {t('friends.friendCodeLabel')}
                 </FieldLabel>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Input
                     ref={codeInputRef}
                     id={friendCodeInputId}
                     name="friendCode"
                     type="text"
                     variant="compact"
+                    className="flex-1 min-w-[140px]"
                     value={friendCodeInput}
                     onChange={(e) => {
                       setFriendCodeInput(e.target.value);
@@ -399,31 +395,32 @@ export const FriendsPage: React.FC = () => {
                     disabled={sendingRequest}
                     className="shrink-0"
                   >
-                    <UserPlus className="w-3.5 h-3.5" />
+                    <UserPlus className="w-3.5 h-3.5" strokeWidth={1.6} />
                     <span>{t('friends.addFriend')}</span>
                   </Button>
                 </div>
               </div>
             </form>
-          </section>
+          </Card>
 
           {overview && overview.incomingRequests.length > 0 && (
-            <section className="rounded-xl border border-zinc-800/80 bg-chrome p-4 space-y-2.5">
-              <h2 className="text-sm font-semibold text-zinc-100">
+            <Card as="section" className="p-4 space-y-2.5">
+              <h2 className="text-sm font-semibold text-white">
                 {t('friends.incomingRequests')}
               </h2>
-              <ul className="divide-y divide-zinc-800/60">
+              <ul className="divide-y divide-slate-800/70">
                 {overview.incomingRequests.map((req) => (
                   <li
                     key={req.friendshipId}
                     className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                   >
-                    <span className="text-xs font-medium text-zinc-200 truncate">
+                    <span className="text-xs font-medium text-slate-100 truncate">
                       {req.displayName}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Button
-                        variant="success"
+                        variant="primary"
+                        className="h-8 px-2.5"
                         disabled={accepting || rejecting}
                         onClick={() =>
                           void runAction(
@@ -436,6 +433,7 @@ export const FriendsPage: React.FC = () => {
                       </Button>
                       <Button
                         variant="secondary"
+                        className="h-8 px-2.5"
                         disabled={accepting || rejecting}
                         onClick={() =>
                           void runAction(() => rejectFriendRequest(req.friendshipId).unwrap())
@@ -447,25 +445,26 @@ export const FriendsPage: React.FC = () => {
                   </li>
                 ))}
               </ul>
-            </section>
+            </Card>
           )}
 
           {overview && overview.outgoingRequests.length > 0 && (
-            <section className="rounded-xl border border-zinc-800/80 bg-chrome p-4 space-y-2.5">
-              <h2 className="text-sm font-semibold text-zinc-100">
+            <Card as="section" className="p-4 space-y-2.5">
+              <h2 className="text-sm font-semibold text-white">
                 {t('friends.outgoingRequests')}
               </h2>
-              <ul className="divide-y divide-zinc-800/60">
+              <ul className="divide-y divide-slate-800/70">
                 {overview.outgoingRequests.map((req) => (
                   <li
                     key={req.friendshipId}
                     className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                   >
-                    <span className="text-xs font-medium text-zinc-200 truncate">
+                    <span className="text-xs font-medium text-slate-100 truncate">
                       {req.displayName}
                     </span>
                     <Button
                       variant="secondary"
+                      className="h-8 px-2.5"
                       disabled={cancelling}
                       onClick={() =>
                         void runAction(() => cancelFriendRequest(req.friendshipId).unwrap())
@@ -476,29 +475,27 @@ export const FriendsPage: React.FC = () => {
                   </li>
                 ))}
               </ul>
-            </section>
+            </Card>
           )}
 
-          <section className="rounded-xl border border-zinc-800/80 bg-chrome p-4 space-y-2.5">
-            <h2 className="text-sm font-semibold text-zinc-100">{t('friends.friendsListTitle')}</h2>
+          <Card as="section" className="p-4 space-y-2.5">
+            <h2 className="text-sm font-semibold text-white">{t('friends.friendsListTitle')}</h2>
             {!overview || overview.friends.length === 0 ? (
-              <p className="text-xs text-zinc-400">{t('friends.noFriends')}</p>
+              <p className="text-xs text-slate-400">{t('friends.noFriends')}</p>
             ) : (
-              <ul className="divide-y divide-zinc-800/60">
+              <ul className="divide-y divide-slate-800/70">
                 {overview.friends.map((friend) => (
                   <li
                     key={friend.friendshipId}
                     className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex items-center gap-2">
-                      <span className="text-xs font-medium text-zinc-200 truncate">
+                      <span className="text-xs font-medium text-slate-100 truncate">
                         {friend.displayName}
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                          friend.sharingPortfolio
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-zinc-800 text-zinc-400'
+                        className={`text-xs shrink-0 ${
+                          friend.sharingPortfolio ? 'text-emerald-400' : 'text-slate-500'
                         }`}
                       >
                         {friend.sharingPortfolio
@@ -508,6 +505,7 @@ export const FriendsPage: React.FC = () => {
                     </div>
                     <Button
                       variant="danger"
+                      className="h-8 px-2.5"
                       disabled={removing}
                       onClick={() =>
                         setPendingRemoveFriend({
@@ -522,7 +520,7 @@ export const FriendsPage: React.FC = () => {
                 ))}
               </ul>
             )}
-          </section>
+          </Card>
         </aside>
       </div>
 

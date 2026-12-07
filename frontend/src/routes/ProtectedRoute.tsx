@@ -9,8 +9,8 @@ export const ProtectedRoute = () => {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-zinc-700 border-t-zinc-200 animate-spin" />
-          <span className="text-xs text-zinc-500 font-mono">InvestingAssistant...</span>
+          <div className="w-8 h-8 rounded-full border-2 border-slate-700 border-t-emerald-400 animate-spin" />
+          <span className="text-xs text-slate-400 font-mono">InvestingAssistant</span>
         </div>
       </div>
     );

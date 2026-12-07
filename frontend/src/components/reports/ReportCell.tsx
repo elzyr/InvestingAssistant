@@ -10,6 +10,10 @@ interface ReportCellProps {
 
 export const ReportCell: React.FC<ReportCellProps> = ({ tone, foot, className = '', children }) => {
   const color =
-    tone === null ? 'text-zinc-500' : tone !== undefined ? getValueColorClass(tone) : '';
-  return <td className={`px-3 text-right tabular-nums whitespace-nowrap ${foot ? 'py-3' : 'py-2.5'} ${className} ${color}`}>{children}</td>;
+    tone === null ? 'text-slate-500' : tone !== undefined ? getValueColorClass(tone) : '';
+  return (
+    <td className={`px-3 text-right tabular-nums whitespace-nowrap ${foot ? 'py-3' : 'py-2.5'} ${className} ${color}`}>
+      {children}
+    </td>
+  );
 };

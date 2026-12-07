@@ -1,14 +1,23 @@
-import { LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
+import {
+  LineSeries,
+  LineStyle,
+  type AutoscaleInfo,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from 'lightweight-charts';
 import type { TFunction } from 'i18next';
 import type { ChartMetricMode, ChartPoint, ProfitContributor } from '../../types/dashboard.ts';
 import {
+  formatCompactNumber,
   formatNumberWithSpaces,
   formatSignedFixedPercent,
   formatSignedNumberWithSpaces,
   formatSignedPercentPoints,
 } from '../../utils/format.ts';
 
-export const CONTRIBUTOR_COLORS = ['#f59e0b', '#38bdf8', '#a855f7', '#f43f5e', '#14b8a6', '#94a3b8'];
+export const CONTRIBUTOR_COLORS = ['#f59e0b', '#38bdf8', '#2dd4bf', '#fb7185', '#fb923c', '#94a3b8'];
 
 export interface ProcessedChartPoint extends ChartPoint {
   utcTime: UTCTimestamp;
@@ -28,35 +37,51 @@ export function formatChartPrice(
   val: number,
   metricMode: ChartMetricMode,
   showAttribution: boolean,
-  baseCurrency: string
+  baseCurrency: string,
+  locale?: string
 ): string {
   if (metricMode === 'PLN') {
     return showAttribution
       ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
       : `${formatNumberWithSpaces(val)} ${baseCurrency}`;
   }
-  return formatSignedFixedPercent(val, 2);
+  return formatSignedFixedPercent(val, 2, true, locale);
+}
+
+export function formatChartAxisPrice(
+  val: number,
+  metricMode: ChartMetricMode,
+  showAttribution: boolean,
+  locale?: string
+): string {
+  if (metricMode === 'PLN') {
+    return formatCompactNumber(val, locale, showAttribution);
+  }
+  return formatSignedFixedPercent(val, 2, true, locale);
 }
 
 export function formatContributorAxisValue(
   val: number,
   metricMode: ChartMetricMode,
-  baseCurrency: string
+  baseCurrency: string,
+  locale?: string
 ): string {
   return metricMode === 'PLN'
     ? `${formatSignedNumberWithSpaces(val)} ${baseCurrency}`
-    : formatSignedPercentPoints(val, 2);
+    : formatSignedPercentPoints(val, 2, locale);
 }
 
 export function formatContributorValue(
   contributor: Pick<ProfitContributor, 'profit' | 'returnContributionPct'>,
   metricMode: ChartMetricMode,
-  baseCurrency: string
+  baseCurrency: string,
+  locale?: string
 ): string {
   return formatContributorAxisValue(
     metricMode === 'PLN' ? contributor.profit : contributor.returnContributionPct,
     metricMode,
-    baseCurrency
+    baseCurrency,
+    locale
   );
 }
 
@@ -118,7 +143,7 @@ export function syncContributorSeries(
   existing: ISeriesApi<'Line'>[],
   latestHistoricalPoint: ProcessedChartPoint | null,
   pastData: ProcessedChartPoint[],
-  options: { showAttribution: boolean; metricMode: ChartMetricMode; baseCurrency: string }
+  options: { showAttribution: boolean; metricMode: ChartMetricMode; baseCurrency: string; locale?: string }
 ): ISeriesApi<'Line'>[] {
   for (const series of existing) {
     chart.removeSeries(series);
@@ -135,7 +160,9 @@ export function syncContributorSeries(
       priceFormat: {
         type: 'custom',
         formatter: (val: number) =>
-          formatContributorAxisValue(val, options.metricMode, options.baseCurrency),
+          options.metricMode === 'PLN'
+            ? formatCompactNumber(val, options.locale, true)
+            : formatSignedPercentPoints(val, 2, options.locale),
       },
     });
     series.setData(
@@ -158,6 +185,7 @@ export function syncContributorSeries(
 export function syncTargetPriceLine(
   existing: TargetPriceLine | null,
   hostSeries: ISeriesApi<'Area' | 'Line'>,
+  otherSeries: ISeriesApi<'Area' | 'Line'>,
   targetGoal: number | null,
   visible: boolean,
   t: TFunction
@@ -165,11 +193,28 @@ export function syncTargetPriceLine(
   if (existing) {
     existing.series.removePriceLine(existing.line);
   }
-  if (!visible || !targetGoal || targetGoal <= 0) return null;
+  const activeGoal = visible && targetGoal && targetGoal > 0 ? targetGoal : null;
+  otherSeries.applyOptions({ autoscaleInfoProvider: undefined });
+  hostSeries.applyOptions({
+    autoscaleInfoProvider: activeGoal
+      ? (original: () => AutoscaleInfo | null) => {
+          const res = original();
+          if (!res) return null;
+          const priceRange = res.priceRange
+            ? {
+                minValue: Math.min(res.priceRange.minValue, activeGoal),
+                maxValue: Math.max(res.priceRange.maxValue, activeGoal),
+              }
+            : { minValue: activeGoal, maxValue: activeGoal };
+          return { ...res, priceRange };
+        }
+      : undefined,
+  });
+  if (!activeGoal) return null;
   const line = hostSeries.createPriceLine({
-    price: targetGoal,
-    color: '#c084fc',
-    lineWidth: 1,
+    price: activeGoal,
+    color: '#f59e0b',
+    lineWidth: 2,
     lineStyle: LineStyle.Dashed,
     axisLabelVisible: true,
     title: t('chart.goal'),

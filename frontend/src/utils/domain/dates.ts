@@ -89,6 +89,10 @@ export function formatShortDisplayDate(dateInput: string | Date | number, locale
   );
 }
 
+export function formatTimeframeLabel(tf: string, language: string): string {
+  return tf === '1Y' && language.startsWith('pl') ? '1R' : tf;
+}
+
 export function normalizeChartDateStr(time: unknown): string {
   if (!time) return '';
   if (typeof time === 'string') return time;

@@ -41,7 +41,7 @@ describe('ProtectedRoute', () => {
   it('shows a spinner and no content before auth is initialized', () => {
     renderRoute(authState({}))
 
-    expect(screen.getByText('InvestingAssistant...')).toBeInTheDocument()
+    expect(screen.getByText('InvestingAssistant')).toBeInTheDocument()
     expect(screen.queryByText('secret')).not.toBeInTheDocument()
     expect(screen.queryByText('login page')).not.toBeInTheDocument()
   })
@@ -66,6 +66,6 @@ describe('ProtectedRoute', () => {
     })
 
     expect(screen.getByText('secret')).toBeInTheDocument()
-    expect(screen.queryByText('InvestingAssistant...')).not.toBeInTheDocument()
+    expect(screen.queryByText('InvestingAssistant')).not.toBeInTheDocument()
   })
 })

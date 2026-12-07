@@ -5,6 +5,7 @@ import {
   formatNumberWithSpaces,
   formatSignedFixedPercent,
   formatSignedNumberWithSpaces,
+  toLocale,
 } from '../../utils/format.ts';
 import {
   CONTRIBUTOR_COLORS,
@@ -25,57 +26,59 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
   metricMode,
   showAttribution,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toLocale(i18n.language);
 
   return (
-    <div className="absolute top-4 left-4 z-30 pointer-events-none bg-zinc-950/95 border border-zinc-700/90 rounded-lg p-2.5 shadow-2xl text-xs font-mono backdrop-blur-md min-w-[230px]">
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-1 mb-1.5 text-zinc-300">
+    <div className="absolute top-2 left-2 z-30 pointer-events-none bg-chrome/95 border border-slate-700/80 rounded-lg p-3 shadow-xl text-xs font-mono min-w-[236px]">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-1.5 mb-2 text-slate-200">
         <span className="font-semibold text-sky-400">
           {point.isFuture ? `${t('chart.projection')} ` : ''}{point.dateLabel}
         </span>
         {point.isFuture && (
-          <span className="text-[10px] text-zinc-500 uppercase">Monte Carlo</span>
+          <span className="text-[11px] text-slate-400">Monte Carlo</span>
         )}
       </div>
 
-      <div className="space-y-1 text-[11px]">
-        <div className="flex justify-between items-center text-white">
-          <span className="text-zinc-400">
+      <div className="space-y-1 text-xs">
+        <div className="flex justify-between items-center gap-3 text-white">
+          <span className="text-slate-400">
             {point.isFuture ? t('chart.medianLabel') : t('chart.portfolioValuation')}
           </span>
-          <span className="font-bold text-sm text-sky-300">
+          <span className="font-semibold text-sky-300">
             {formatChartPrice(
               metricMode === 'PLN' ? point.valuation : point.returnPct,
               metricMode,
               false,
-              baseCurrency
+              baseCurrency,
+              locale
             )}
           </span>
         </div>
 
-        <div className="flex justify-between items-center text-zinc-400">
+        <div className="flex justify-between items-center gap-3 text-slate-400">
           <span>{t('chart.ownContributionDca')}</span>
-          <span className="font-mono text-zinc-300">
+          <span className="font-mono text-slate-200">
             {formatNumberWithSpaces(point.cost)} {baseCurrency}
           </span>
         </div>
 
-        <div className="flex justify-between items-center pt-1 border-t border-zinc-800/60">
-          <span className="text-zinc-400">{t('chart.netProfitLabel')}</span>
+        <div className="flex justify-between items-center gap-3 pt-1.5 border-t border-slate-800/80">
+          <span className="text-slate-400">{t('chart.netProfitLabel')}</span>
           <span
             className={`font-semibold ${
               point.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}
           >
             {formatSignedNumberWithSpaces(point.profit)} {baseCurrency} (
-            {formatSignedFixedPercent(point.returnPct, 2)})
+            {formatSignedFixedPercent(point.returnPct, 2, true, locale)})
           </span>
         </div>
 
         {showAttribution && !point.isFuture && point.contributors && point.contributors.length > 0 && (
-          <div className="pt-1.5 mt-1 border-t border-zinc-800/80 space-y-1 text-[10px]">
-            <div className="text-[10px] text-zinc-400 font-medium pb-0.5 border-b border-zinc-800/40">
-              {t('chart.profitAttributionBreakdown')}:
+          <div className="pt-1.5 mt-1 border-t border-slate-800/80 space-y-1 text-[11px]">
+            <div className="text-[11px] text-slate-400 font-medium pb-0.5 border-b border-slate-800/60">
+              {t('chart.profitAttributionBreakdown')}
             </div>
             {point.contributors
               .map((c, originalIdx) => ({ c, originalIdx }))
@@ -86,14 +89,14 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
                   <div key={c.key} className="flex justify-between items-center gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                      <span className="truncate text-zinc-300">{c.label}</span>
+                      <span className="truncate text-slate-200">{c.label}</span>
                     </div>
                     <div className="flex items-center gap-1 font-mono shrink-0">
                       <span className={c.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        {formatContributorValue(c, metricMode, baseCurrency)}
+                        {formatContributorValue(c, metricMode, baseCurrency, locale)}
                       </span>
-                      <span className="text-zinc-500">
-                        ({formatSignedFixedPercent(c.sharePct, 1)})
+                      <span className="text-slate-400">
+                        ({formatSignedFixedPercent(c.sharePct, 1, true, locale)})
                       </span>
                     </div>
                   </div>
@@ -103,26 +106,28 @@ export const PortfolioChartTooltip: React.FC<PortfolioChartTooltipProps> = ({
         )}
 
         {point.isFuture && (
-          <div className="pt-1.5 mt-1 border-t border-zinc-800/80 space-y-0.5 text-[10px]">
-            <div className="flex justify-between text-sky-300/80">
+          <div className="pt-1.5 mt-1 border-t border-slate-800/80 space-y-1 text-[11px]">
+            <div className="flex justify-between text-sky-300/90">
               <span>{t('chart.bullMarket')}</span>
               <span className="font-mono font-medium">
                 {formatChartPrice(
                   metricMode === 'PLN' ? (point.netP90 ?? 0) : (point.returnP90 ?? point.returnPct),
                   metricMode,
                   false,
-                  baseCurrency
+                  baseCurrency,
+                  locale
                 )}
               </span>
             </div>
-            <div className="flex justify-between text-sky-400/70">
+            <div className="flex justify-between text-sky-400/80">
               <span>{t('chart.bearMarket')}</span>
               <span className="font-mono font-medium">
                 {formatChartPrice(
                   metricMode === 'PLN' ? (point.netP10 ?? 0) : (point.returnP10 ?? point.returnPct),
                   metricMode,
                   false,
-                  baseCurrency
+                  baseCurrency,
+                  locale
                 )}
               </span>
             </div>

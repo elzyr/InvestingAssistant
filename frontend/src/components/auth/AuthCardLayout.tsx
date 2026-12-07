@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Globe } from 'lucide-react';
 import { ErrorBanner } from '../common/ErrorBanner.tsx';
+import { BrandMark } from '../common/BrandMark.tsx';
 import { useAppDispatch, useAppSelector } from '../../store/store.ts';
 import { clearAuthError } from '../../store/slices/auth.slice.ts';
 import pkg from '../../../package.json' with { type: 'json' };
@@ -45,32 +46,32 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   return (
     <main className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4 antialiased">
       <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-zinc-100 text-zinc-950 font-bold text-xs mb-3">
-            IA
+        <div className="mb-6 text-center space-y-2">
+          <div className="flex justify-center">
+            <BrandMark showWordmark={false} />
           </div>
-          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight">{title}</h1>
-          <p className="text-xs text-zinc-400 mt-1">{subtitle}</p>
+          <h1 className="text-xl font-semibold text-white">{title}</h1>
+          <p className="text-xs text-slate-400">{subtitle}</p>
         </div>
 
-        <div className="bg-panel border border-zinc-800 rounded-lg p-6 shadow-xl">
+        <div className="bg-panel border border-slate-700/55 rounded-2xl p-6 shadow-xl">
           <ErrorBanner
             error={error ? t(error, { defaultValue: error }) : null}
-            className="mb-4 bg-rose-500/10 border-rose-500/20 text-rose-400"
+            className="mb-4"
           />
 
           {children}
 
-          <div className="mt-5 pt-4 border-t border-zinc-800/80 text-center text-xs text-zinc-400">
+          <div className="mt-5 pt-4 border-t border-slate-800/90 text-center text-xs text-slate-400">
             {footerPrompt}{' '}
-            <Link to={footerLinkTo} className="text-zinc-200 hover:underline font-medium ml-1">
+            <Link to={footerLinkTo} className="text-slate-100 hover:text-emerald-400 hover:underline font-medium ml-1 transition-colors duration-150">
               {footerLinkText}
             </Link>
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-3 text-xs text-zinc-400">
-          <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+        <div className="mt-6 flex items-center justify-center gap-3 text-xs text-slate-400">
+          <Globe className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.6} aria-hidden="true" />
           {[
             { code: 'pl', label: 'Polski' },
             { code: 'en', label: 'English' },
@@ -83,8 +84,8 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => i18n.changeLanguage(lang.code)}
-                  className={`px-1.5 py-0.5 rounded transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
-                    active ? 'text-zinc-100 font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                  className={`px-1.5 py-0.5 rounded-md transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                    active ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {lang.label}
@@ -94,7 +95,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
           })}
         </div>
 
-        <p className="mt-2 text-center text-[11px] font-mono text-zinc-400">
+        <p className="mt-2 text-center text-xs font-mono text-slate-500">
           v{pkg.version}
         </p>
       </div>

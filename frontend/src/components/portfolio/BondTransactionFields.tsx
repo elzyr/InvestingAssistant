@@ -1,6 +1,5 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles } from 'lucide-react';
 import { formatNumber } from '../../utils/format.ts';
 import type { BondFamilyResponse } from '../../types/instrument.ts';
 import type { TransactionFormField, TransactionFormState } from './transactionFormReducer.ts';
@@ -22,11 +21,11 @@ const ReadOnlyBox: React.FC<{
 }> = ({ label, value, valueClassName = 'text-emerald-400 font-mono', hint }) => (
   <div>
     <FieldLabel>{label}</FieldLabel>
-    <div className={`w-full bg-zinc-900/60 border border-zinc-800 rounded px-3 py-2 text-xs flex items-center h-[34px] ${valueClassName}`}>
+    <div className={`w-full bg-chrome/60 border border-slate-800 rounded-lg px-3 text-xs flex items-center h-9 ${valueClassName}`}>
       {value}
     </div>
     {hint && (
-      <span className="text-[10px] text-zinc-400 font-mono block mt-1">
+      <span className="text-[11px] text-slate-400 font-mono block mt-1">
         {hint}
       </span>
     )}
@@ -55,8 +54,8 @@ export const BondMetadataFields: React.FC<BondMetadataFieldsProps> = ({
           <FieldLabel className="mb-0">
             {t('transactionModal.seriesName')} <span className="text-rose-400">*</span>
           </FieldLabel>
-          <span className="text-[10px] text-amber-400/90 font-mono flex items-center gap-1">
-            <Sparkles className="w-3 h-3" aria-hidden="true" /> {t('transactionModal.autoFill')}
+          <span className="text-xs text-amber-300">
+            {t('transactionModal.autoFill')}
           </span>
         </div>
         <Input
@@ -65,11 +64,11 @@ export const BondMetadataFields: React.FC<BondMetadataFieldsProps> = ({
           required
           value={state.seriesName}
           onChange={(e) => onSeriesNameChange(e.target.value)}
-          className="font-mono uppercase"
+          className="font-mono uppercase placeholder:normal-case"
           placeholder={t('transactionModal.seriesPlaceholder')}
         />
         {!isEdit && (
-          <span className="text-[10px] text-zinc-400 block mt-1">
+          <span className="text-xs text-slate-400 block mt-1">
             {t('transactionModal.seriesHint')}
           </span>
         )}
@@ -84,10 +83,10 @@ export const BondMetadataFields: React.FC<BondMetadataFieldsProps> = ({
                 key={value}
                 type="button"
                 onClick={() => setField('interestType', value)}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                className={`h-9 px-3 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
                   state.interestType === value
-                    ? 'bg-amber-950/60 border-amber-600 text-amber-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                    ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
+                    : 'bg-chrome border-slate-700/60 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                 }`}
               >
                 {t(labelKey)}
@@ -199,7 +198,7 @@ export const BondAmountsFields: React.FC<BondAmountsFieldsProps> = ({
         ) : (
           <ReadOnlyBox
             label={t('transactionModal.couponType')}
-            valueClassName="text-zinc-400 font-sans"
+            valueClassName="text-slate-300 font-sans"
             value={
               selectedFamily?.rateType === 'NBP_REF'
                 ? t('dashboard.variableRate')
@@ -218,7 +217,7 @@ export const BondAmountsFields: React.FC<BondAmountsFieldsProps> = ({
           className="font-sans"
         >
           {bondFamilies.map((family) => (
-            <option key={family.termMonths} value={String(family.termMonths)}>
+            <option key={family.termMonths} value={String(family.termMonths)} className="bg-panel">
               {t(`transactionModal.termMonthsOption${family.family}`)}
             </option>
           ))}

@@ -1,10 +1,14 @@
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
 function numberFormat(locale: string | undefined, options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const key = `${locale ?? ''}|${JSON.stringify(options)}`;
+  const normalizedOptions: Intl.NumberFormatOptions =
+    locale?.startsWith('pl') && options.useGrouping === undefined
+      ? { ...options, useGrouping: 'always' }
+      : options;
+  const key = `${locale ?? ''}|${JSON.stringify(normalizedOptions)}`;
   let fmt = numberFormats.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(locale, options);
+    fmt = new Intl.NumberFormat(locale, normalizedOptions);
     numberFormats.set(key, fmt);
   }
   return fmt;
@@ -18,7 +22,6 @@ export function formatNumber(
   return numberFormat(locale, options).format(value);
 }
 
-// Integer grouped with plain spaces, independent of UI locale
 function groupWithSpaces(absInt: number): string {
   return formatNumber(absInt, 'en-US', { maximumFractionDigits: 0 }).replace(/,/g, ' ');
 }
@@ -41,15 +44,39 @@ export function formatSignedNumberWithSpaces(val: number): string {
   return formatted.startsWith('-') || formatted === '0' ? formatted : `+${formatted}`;
 }
 
+export function formatCompactNumber(val: number, locale = 'pl-PL', signed = false): string {
+  const clean = normalizeZero(val);
+  const abs = Math.abs(clean);
+  if (Math.round(abs) === 0) return '0';
+
+  const sign = clean > 0 && signed ? '+' : clean < 0 ? '-' : '';
+  const unit = (divisor: number, suffix: 'k' | 'M') => {
+    const scaled = abs / divisor;
+    const maxDigits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+    return `${sign}${formatNumber(scaled, locale, { minimumFractionDigits: 0, maximumFractionDigits: maxDigits })}${suffix}`;
+  };
+
+  if (abs >= 1_000_000) return unit(1_000_000, 'M');
+  if (Math.round(abs) >= 1_000) return unit(1_000, 'k');
+  return `${sign}${formatNumber(Math.round(abs), locale, { maximumFractionDigits: 0 })}`;
+}
+
 export function formatSignedFixedPercent(
   pct: number,
   decimals = 1,
-  plusForZero = true
+  plusForZero = true,
+  locale?: string
 ): string {
   const factor = Math.pow(10, decimals);
   const rounded = normalizeZero(Math.round(pct * factor) / factor);
   const sign = rounded > 0 || (rounded === 0 && plusForZero) ? '+' : rounded < 0 ? '-' : '';
-  return `${sign}${Math.abs(rounded).toFixed(decimals)}%`;
+  const digits = locale
+    ? formatNumber(Math.abs(rounded), locale, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      })
+    : Math.abs(rounded).toFixed(decimals);
+  return `${sign}${digits}%`;
 }
 
 export function formatMoney(amount: number, currency: string, showSign = false): string {
@@ -90,15 +117,19 @@ export function formatPercent(
   return formatted;
 }
 
-export function formatSignedPercentPoints(val: number, decimals = 2): string {
-  return formatSignedFixedPercent(val, decimals).replace('%', ' pp');
+export function formatSignedPercentPoints(
+  val: number,
+  decimals = 2,
+  locale?: string
+): string {
+  return formatSignedFixedPercent(val, decimals, true, locale).replace('%', ' pp');
 }
 
 export function getValueColorClass(val: number, threshold = 0.005): string {
   const clean = sanitizeNearZero(val, threshold);
   if (clean > 0) return 'text-emerald-400';
   if (clean < 0) return 'text-rose-400';
-  return 'text-zinc-400';
+  return 'text-slate-400';
 }
 
 export function toLocale(language: string): string {

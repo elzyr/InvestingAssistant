@@ -29,10 +29,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       isOpen={isOpen}
       onClose={onCancel}
       maxWidthClass="max-w-sm"
-      title={<span className="text-sm font-semibold text-zinc-100">{title ?? t('common.confirm')}</span>}
-    >
-      <div className="p-5 space-y-4">
-        <p className="text-xs text-zinc-300 leading-relaxed">{message}</p>
+      title={<span className="text-sm font-semibold text-white">{title ?? t('common.confirm')}</span>}
+      footer={
         <div className="flex items-center justify-end gap-2">
           <Button variant="secondary" data-autofocus onClick={onCancel}>
             {t('common.cancel')}
@@ -41,6 +39,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             {confirmLabel ?? t('common.delete')}
           </Button>
         </div>
+      }
+    >
+      <div className="p-5">
+        <p className="text-xs text-slate-300 leading-relaxed">{message}</p>
       </div>
     </Modal>
   );

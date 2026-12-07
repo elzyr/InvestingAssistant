@@ -21,8 +21,8 @@ interface DarkChartOptionsConfig {
 
 export function createDarkChartOptions({
   height,
-  backgroundColor = '#090a0f',
-  gridColor = '#161923',
+  backgroundColor = '#121826',
+  gridColor = 'rgba(148, 163, 184, 0.08)',
   crosshair,
   timeScale,
   rightPriceScale,
@@ -30,11 +30,12 @@ export function createDarkChartOptions({
   locale,
 }: DarkChartOptionsConfig): DeepPartial<ChartOptions> {
   return {
+    autoSize: true,
     height,
     layout: {
       background: { type: ColorType.Solid, color: backgroundColor },
-      textColor: '#a1a1aa',
-      fontFamily: 'monospace',
+      textColor: '#94a3b8',
+      fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace',
       fontSize: 11,
     },
     grid: {
@@ -52,13 +53,13 @@ export function createDarkChartOptions({
       ...crosshair,
     },
     timeScale: {
-      borderColor: '#27272a',
+      borderColor: '#1e293b',
       timeVisible: false,
       secondsVisible: false,
       ...timeScale,
     },
     rightPriceScale: {
-      borderColor: '#27272a',
+      borderColor: '#1e293b',
       autoScale: true,
       ...rightPriceScale,
     },
@@ -105,20 +106,18 @@ export function useLightweightChart({
     if (!enabled || !container) return;
 
     const initialOptions = optionsRef.current;
-    const chart = createChart(container, {
-      ...initialOptions,
-      ...(container.clientWidth > 0 ? { width: container.clientWidth } : {}),
-    });
+    const chart = createChart(container, initialOptions);
     chartRef.current = chart;
     appliedOptionsRef.current = initialOptions;
 
     const extraCleanup = onCreatedRef.current?.(chart);
+    let lastWidth = container.clientWidth;
 
     const handleResize = () => {
       if (!containerRef.current || !chartRef.current) return;
       const width = containerRef.current.clientWidth;
-      if (width > 0) {
-        chartRef.current.applyOptions({ width });
+      if (width > 0 && Math.abs(width - lastWidth) > 1) {
+        lastWidth = width;
         onResizeRef.current?.(chartRef.current, width);
       }
     };

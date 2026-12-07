@@ -38,6 +38,6 @@ export const NumberField: React.FC<NumberFieldProps> = ({
       className="font-mono"
       placeholder={placeholder}
     />
-    {hint && <span className="text-[10px] text-zinc-500 font-mono block mt-1">{hint}</span>}
+    {hint && <span className="text-[11px] text-slate-400 font-mono block mt-1">{hint}</span>}
   </div>
 );

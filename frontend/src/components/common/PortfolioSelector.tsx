@@ -20,7 +20,7 @@ export const PortfolioSelector: React.FC<PortfolioSelectorProps> = ({
   ariaLabel,
   showCurrency = false,
   leadingIcon,
-  selectClassName = 'bg-zinc-900 border-zinc-700/80 py-1.5 text-xs font-mono font-medium text-zinc-200 hover:border-zinc-600 max-w-[230px]',
+  selectClassName = 'bg-card border-slate-700/60 h-9 text-xs font-mono font-medium text-slate-100 hover:border-slate-600 max-w-[230px]',
 }) => {
   const { t } = useTranslation();
 
@@ -34,7 +34,7 @@ export const PortfolioSelector: React.FC<PortfolioSelectorProps> = ({
       className={selectClassName}
     >
       {portfolios.map((p) => (
-        <option key={p.id} value={p.id} className="bg-zinc-900 text-zinc-200">
+        <option key={p.id} value={p.id} className="bg-panel text-slate-100">
           {showCurrency ? `${p.name} (${p.baseCurrency})` : p.name}
         </option>
       ))}
