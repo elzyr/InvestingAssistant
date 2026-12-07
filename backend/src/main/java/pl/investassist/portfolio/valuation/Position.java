@@ -151,7 +151,10 @@ public final class Position {
         continue;
       }
       BigDecimal lotQuantity = lot.remainingQuantity().min(toSell);
-      matchedCostBase = matchedCostBase.add(lot.sell(transaction.getExecutedAt(), lotQuantity));
+      BigDecimal lotProceeds =
+          proceedsBase.multiply(lotQuantity).divide(soldQuantity, 10, RoundingMode.HALF_UP);
+      matchedCostBase =
+          matchedCostBase.add(lot.sell(transaction.getExecutedAt(), lotQuantity, lotProceeds));
       toSell = toSell.subtract(lotQuantity);
       if (toSell.signum() <= 0) {
         break;
@@ -167,7 +170,12 @@ public final class Position {
 
   static final class Lot {
 
-    private record Deduction(LocalDateTime executedAt, BigDecimal quantity) {}
+    private record Deduction(LocalDateTime executedAt, BigDecimal quantity, BigDecimal proceedsBase) {
+
+      boolean isAfter(LocalDate date) {
+        return executedAt != null && executedAt.toLocalDate().isAfter(date);
+      }
+    }
 
     private final UUID transactionId;
     private final BigDecimal initialQuantity;
@@ -282,13 +290,31 @@ public final class Position {
       return quantity.max(BigDecimal.ZERO);
     }
 
-    BigDecimal sell(LocalDateTime soldAt, BigDecimal quantity) {
+    boolean boughtAfter(LocalDate date) {
+      return executedAt != null && executedAt.toLocalDate().isAfter(date);
+    }
+
+    BigDecimal soldQuantityAfter(LocalDate date) {
+      return deductions.stream()
+          .filter(deduction -> deduction.isAfter(date))
+          .map(Deduction::quantity)
+          .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    BigDecimal proceedsAfter(LocalDate date) {
+      return deductions.stream()
+          .filter(deduction -> deduction.isAfter(date))
+          .map(Deduction::proceedsBase)
+          .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    BigDecimal sell(LocalDateTime soldAt, BigDecimal quantity, BigDecimal proceedsBase) {
       BigDecimal deducted = remainingQuantity.min(quantity);
       BigDecimal costPortion = initialQuantity.signum() > 0
           ? initialCostBase.multiply(deducted).divide(initialQuantity, 10, RoundingMode.HALF_UP)
           : BigDecimal.ZERO;
       if (deducted.signum() > 0) {
-        deductions.add(new Deduction(soldAt, deducted));
+        deductions.add(new Deduction(soldAt, deducted, proceedsBase));
       }
       remainingQuantity = remainingQuantity.subtract(deducted);
       return costPortion;

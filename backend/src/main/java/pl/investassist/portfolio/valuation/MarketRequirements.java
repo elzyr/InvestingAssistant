@@ -13,14 +13,16 @@ import pl.investassist.portfolio.entity.Transaction;
 
 public record MarketRequirements(
     Set<UUID> fxInstrumentIds,
+    Set<UUID> soldInstrumentIds,
     Set<String> equityQuoteKeys,
     boolean hasBonds,
     LocalDate earliestLotDate,
     LocalDate earliestForeignBondDate) {
 
   private static final int FX_MARGIN_DAYS = 10;
+  private static final int RECENT_SALE_DAYS = 10;
 
-  /** Current valuation: only instruments still held (or bonds needing history). */
+  /** Current valuation: instruments still held or just sold, and bonds needing history. */
   public static MarketRequirements forOpenPositions(
       List<Transaction> transactions,
       Map<UUID, Instrument> instruments,
@@ -29,6 +31,7 @@ public record MarketRequirements(
     Set<UUID> bondInstrumentIds = bondInstrumentIds(transactions, instruments);
     Set<UUID> equityCandidateIds = new LinkedHashSet<>();
     Set<UUID> fxInstrumentIds = new LinkedHashSet<>();
+    Set<UUID> soldInstrumentIds = new LinkedHashSet<>();
     LocalDate earliestLotDate = today;
 
     Ledger ledger = Ledger.replayAll(instruments, transactions);
@@ -45,6 +48,9 @@ public record MarketRequirements(
         if (isBond) {
           fxInstrumentIds.add(instrumentId);
           earliestLotDate = earliest(earliestLotDate, position.allLots());
+        } else if (soldSince(position, today.minusDays(RECENT_SALE_DAYS))) {
+          equityCandidateIds.add(instrumentId);
+          soldInstrumentIds.add(instrumentId);
         }
         continue;
       }
@@ -52,9 +58,10 @@ public record MarketRequirements(
       fxInstrumentIds.add(instrumentId);
       earliestLotDate = earliest(earliestLotDate, position.activeLots());
     }
+    soldInstrumentIds.removeAll(fxInstrumentIds);
     return build(
         transactions, instruments, baseCurrency, bondInstrumentIds,
-        equityCandidateIds, fxInstrumentIds, earliestLotDate);
+        equityCandidateIds, fxInstrumentIds, soldInstrumentIds, earliestLotDate);
   }
 
   /** Timeline and annual report: every known instrument, since past dates may hold closed positions. */
@@ -65,7 +72,7 @@ public record MarketRequirements(
       LocalDate today) {
     return build(
         transactions, instruments, baseCurrency, bondInstrumentIds(transactions, instruments),
-        new LinkedHashSet<>(instruments.keySet()), new LinkedHashSet<>(instruments.keySet()), today);
+        new LinkedHashSet<>(instruments.keySet()), new LinkedHashSet<>(instruments.keySet()), Set.of(), today);
   }
 
   private static MarketRequirements build(
@@ -75,9 +82,11 @@ public record MarketRequirements(
       Set<UUID> bondInstrumentIds,
       Set<UUID> equityCandidateIds,
       Set<UUID> fxInstrumentIds,
+      Set<UUID> soldInstrumentIds,
       LocalDate earliestLotDate) {
     return new MarketRequirements(
         fxInstrumentIds,
+        soldInstrumentIds,
         equityQuoteKeys(equityCandidateIds, bondInstrumentIds, instruments),
         !bondInstrumentIds.isEmpty(),
         earliestLotDate,
@@ -154,6 +163,12 @@ public record MarketRequirements(
       }
     }
     return earliest;
+  }
+
+  private static boolean soldSince(Position position, LocalDate date) {
+    return position.disposals().stream()
+        .anyMatch(disposal ->
+            disposal.executedAt() != null && disposal.executedAt().toLocalDate().isAfter(date));
   }
 
   private static LocalDate earliest(LocalDate current, List<Position.Lot> lots) {

@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -197,15 +198,19 @@ class MarketSnapshotLoader {
       LocalDate requestedHistoryStart,
       Set<Currency> extraTargetCurrencies) {
     Set<CurrencyPair> corePairs = new LinkedHashSet<>();
-    for (UUID instrumentId : requirements.fxInstrumentIds()) {
-      Instrument instrument = instruments.get(instrumentId);
-      if (instrument != null && instrument.getCurrency() != null) {
-        addPairIfDifferent(corePairs, instrument.getCurrency().name(), baseCurrency);
-      }
-    }
-    for (MarketQuote quote : marketData.quotes().values()) {
+    Set<CurrencyPair> optionalPairs = new LinkedHashSet<>();
+    addInstrumentPairs(corePairs, requirements.fxInstrumentIds(), instruments, baseCurrency);
+    addInstrumentPairs(optionalPairs, requirements.soldInstrumentIds(), instruments, baseCurrency);
+    Set<String> soldQuoteKeys = requirements.soldInstrumentIds().stream()
+        .map(id -> MarketSnapshot.quoteKey(instruments.get(id), id))
+        .collect(Collectors.toSet());
+    for (Map.Entry<String, MarketQuote> entry : marketData.quotes().entrySet()) {
+      MarketQuote quote = entry.getValue();
       if (quote != null && !quote.unavailable()) {
-        addPairIfDifferent(corePairs, quote.currency(), baseCurrency);
+        addPairIfDifferent(
+            soldQuoteKeys.contains(entry.getKey()) ? optionalPairs : corePairs,
+            quote.currency(),
+            baseCurrency);
       }
     }
     for (PriceHistory history : marketData.histories().values()) {
@@ -214,16 +219,16 @@ class MarketSnapshotLoader {
       }
     }
 
-    Set<CurrencyPair> extraPairs = new LinkedHashSet<>();
     if (extraTargetCurrencies != null && !extraTargetCurrencies.isEmpty()) {
       for (Currency targetCurrency : extraTargetCurrencies) {
         if (targetCurrency != null) {
-          addPairIfDifferent(extraPairs, baseCurrency, targetCurrency.name());
+          addPairIfDifferent(optionalPairs, baseCurrency, targetCurrency.name());
         }
       }
     }
+    optionalPairs.removeAll(corePairs);
 
-    if (corePairs.isEmpty() && extraPairs.isEmpty()) {
+    if (corePairs.isEmpty() && optionalPairs.isEmpty()) {
       return Map.of();
     }
 
@@ -242,19 +247,19 @@ class MarketSnapshotLoader {
       }
     }
 
-    if (!extraPairs.isEmpty()) {
+    if (!optionalPairs.isEmpty()) {
       try {
-        Map<String, FxSeries> extraSeries =
-            currencyDataPort.getBatchFxHistory(extraPairs, fxStart, historyEnd);
-        if (extraSeries != null) {
-          combined.putAll(extraSeries);
+        Map<String, FxSeries> optionalSeries =
+            currencyDataPort.getBatchFxHistory(optionalPairs, fxStart, historyEnd);
+        if (optionalSeries != null) {
+          combined.putAll(optionalSeries);
         }
       } catch (MarketDataUnavailableException exception) {
         log.warn(
-            "FX history batch unavailable for leaderboard targets, falling back per pair: {}",
+            "Optional FX history batch unavailable, falling back per pair: {}",
             exception.getMessage());
-        if (extraPairs.size() > 1) {
-          for (CurrencyPair pair : extraPairs) {
+        if (optionalPairs.size() > 1) {
+          for (CurrencyPair pair : optionalPairs) {
             try {
               Map<String, FxSeries> single =
                   currencyDataPort.getBatchFxHistory(Set.of(pair), fxStart, historyEnd);
@@ -263,7 +268,7 @@ class MarketSnapshotLoader {
               }
             } catch (MarketDataUnavailableException perPairEx) {
               log.warn(
-                  "FX history unavailable for leaderboard pair {}:{}: {}",
+                  "FX history unavailable for optional pair {}:{}: {}",
                   pair.from(),
                   pair.to(),
                   perPairEx.getMessage());
@@ -312,6 +317,19 @@ class MarketSnapshotLoader {
     } catch (MarketDataUnavailableException exception) {
       log.warn("NBP reference rates unavailable, degrading ROR/DOR valuation: {}", exception.getMessage());
       return new TreeMap<>();
+    }
+  }
+
+  private static void addInstrumentPairs(
+      Set<CurrencyPair> pairs,
+      Set<UUID> instrumentIds,
+      Map<UUID, Instrument> instruments,
+      String baseCurrency) {
+    for (UUID instrumentId : instrumentIds) {
+      Instrument instrument = instruments.get(instrumentId);
+      if (instrument != null && instrument.getCurrency() != null) {
+        addPairIfDifferent(pairs, instrument.getCurrency().name(), baseCurrency);
+      }
     }
   }
 

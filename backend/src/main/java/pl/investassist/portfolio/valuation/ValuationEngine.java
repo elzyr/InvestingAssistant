@@ -90,7 +90,7 @@ public final class ValuationEngine {
         input.market().now());
     InflationHurdle.RealReturn realReturn = InflationHurdle.realReturn(hurdle, value, cpiPercent, portfolioXirr);
 
-    BigDecimal previousGrossValue = snapshot.grossTotalValue().subtract(snapshot.totalDailyChange());
+    DayMove dayMove = snapshot.totalDayMove();
     return new ValuationSummaryDto(
         Rounding.scale(snapshot.displayValue(), 2),
         Rounding.scale(snapshot.totalInvested(), 2),
@@ -98,8 +98,8 @@ public final class ValuationEngine {
         Rounding.percent(snapshot.netProfit(), snapshot.totalInvested()),
         Rounding.scale(snapshot.grossProfit(), 2),
         Rounding.scale(snapshot.totalTax(), 2),
-        Rounding.scale(snapshot.totalDailyChange(), 2),
-        Rounding.percent(snapshot.totalDailyChange(), previousGrossValue),
+        Rounding.scale(dayMove.change(), 2),
+        Rounding.percent(dayMove.change(), dayMove.base()),
         Rounding.ratioToPercent(portfolioXirr),
         realReturn != null ? Rounding.fromDouble(realReturn.realProfitAmount(), 2) : null,
         realReturn != null && realReturn.realProfitPercent() != null

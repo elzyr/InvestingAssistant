@@ -152,7 +152,14 @@ public class PriceDataClient implements PriceDataPort {
       return new MarketQuote(symbol, null, null, null, true);
     }
     boolean stale = "db_fallback".equals(dto.source());
-    return new MarketQuote(symbol, dto.price(), stale ? null : dto.previousClose(), currency, false, stale);
+    return new MarketQuote(
+        symbol,
+        dto.price(),
+        stale ? null : dto.previousClose(),
+        currency,
+        false,
+        stale,
+        MarketDataHttpClient.parseLocalDateOrNull(dto.previousCloseDate()));
   }
 
   private static PriceHistory toPriceHistory(String symbol, RawHistoryDto dto) {
@@ -199,7 +206,8 @@ public class PriceDataClient implements PriceDataPort {
       BigDecimal previousClose,
       String currency,
       Boolean isUnavailable,
-      String source) {}
+      String source,
+      String previousCloseDate) {}
 
   private record RawHistoryPointDto(String date, BigDecimal close) {}
 

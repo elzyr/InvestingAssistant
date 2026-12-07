@@ -43,6 +43,19 @@ final class FakeMarketDataPort implements PriceDataPort, CurrencyDataPort, Marke
         return this;
     }
 
+    FakeMarketDataPort withQuote(
+            String symbol, double price, double previousClose, String currency, LocalDate previousCloseDate) {
+        quotes.put(symbol, new MarketQuote(
+                symbol,
+                BigDecimal.valueOf(price),
+                BigDecimal.valueOf(previousClose),
+                currency,
+                false,
+                false,
+                previousCloseDate));
+        return this;
+    }
+
     FakeMarketDataPort withHistory(String symbol, String currency, Map<LocalDate, BigDecimal> closes) {
         histories.put(symbol, new PriceHistory(symbol, currency, new TreeMap<>(closes)));
         return this;

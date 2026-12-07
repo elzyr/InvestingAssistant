@@ -1,12 +1,13 @@
 import logging
 import math
+from datetime import datetime
 from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 import yfinance as yf
 from fastapi import HTTPException
 from app.services.cache_service import cache_service
-from app.services.market_utils import finite_float
+from app.services.market_utils import WARSAW_TZ, finite_float
 
 SUFFIX_MAP = {
     ".WA": "PLN",
@@ -131,6 +132,21 @@ def download_clean_history(
     return clean
 
 
+def previous_session_close(stock) -> tuple[Optional[float], Optional[str]]:
+    # fast_info.previous_close comes from hourly bars, which miss the closing auction
+    try:
+        hist = download_clean_history(stock, period="5d")
+        if not hist.empty:
+            today = datetime.now(WARSAW_TZ).date()
+            hist = hist[(hist["Close"] > 0) & (hist.index.date < today)]
+        if hist.empty:
+            return None, None
+        return float(hist["Close"].iloc[-1]), hist.index[-1].strftime("%Y-%m-%d")
+    except Exception as e:
+        logging.warning(f"Daily previous close unavailable: {e}")
+        return None, None
+
+
 class YahooService:
     @staticmethod
     def get_current_price(symbol: str) -> dict:
@@ -139,7 +155,9 @@ class YahooService:
             info = safe_fast_info(stock)
 
             price = finite_float(read_fast_info_field(info, "last_price"), positive_only=True)
-            prev_close = finite_float(read_fast_info_field(info, "previous_close"), positive_only=True)
+            prev_close, prev_close_date = previous_session_close(stock)
+            if prev_close is None:
+                prev_close = finite_float(read_fast_info_field(info, "previous_close"), positive_only=True)
 
             if price is None or prev_close is None:
                 hist = download_clean_history(stock, period="5d")
@@ -161,6 +179,7 @@ class YahooService:
             return {
                 "price": round(price, 4),
                 "previousClose": round(prev_close, 4),
+                "previousCloseDate": prev_close_date,
                 "change": round(change, 4),
                 "changePercent": round(change_percent, 2),
                 "currency": base_currency,
