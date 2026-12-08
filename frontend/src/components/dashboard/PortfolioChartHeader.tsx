@@ -114,9 +114,9 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
   }
 
   return (
-    <div className="px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-800/90">
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2.5">
+    <div className="px-4 py-3.5 flex flex-col gap-3 border-b border-slate-800/90">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="min-w-0 flex flex-wrap items-center gap-2.5">
           <h2 className="text-sm font-semibold text-white shrink-0">
             {isProjectionActive ? t('chart.titleProjection') : t('chart.titleHistory')}
           </h2>
@@ -163,106 +163,110 @@ export const PortfolioChartHeader: React.FC<PortfolioChartHeaderProps> = ({
           )}
         </div>
 
-        <div className="min-h-6 flex items-center">
-          {latestHistoricalPoint && (
+        {latestHistoricalPoint && (
+          <div className="shrink-0">
             <CurrentValue point={latestHistoricalPoint} metricMode={metricMode} baseCurrency={baseCurrency} />
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
-        <SegmentedControl
-          value={metricMode}
-          onChange={onMetricModeChange}
-          tone="neutral"
-          size="sm"
-          className="font-mono"
-          options={[
-            { value: 'PLN', label: baseCurrency },
-            { value: 'PERCENT', label: t('chart.metricReturn') },
-          ]}
-        />
-
-        <button
-          type="button"
-          aria-pressed={showAttribution}
-          onClick={onToggleAttribution}
-          title={t('chart.profitAttributionTitle')}
-          className={`h-8 px-2.5 rounded-lg border text-xs font-mono font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 flex items-center gap-1.5 ${
-            showAttribution
-              ? 'bg-elevated border-emerald-500/50 text-emerald-300'
-              : 'bg-chrome border-slate-700/60 text-slate-400 hover:text-white'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" strokeWidth={1.6} />
-          <span>{t('chart.profitAttribution')}</span>
-        </button>
-
-        {isProjectionActive && (
-          <SegmentedControl<InflationAdjustMode>
-            value={inflationAdjustMode}
-            onChange={onInflationAdjustModeChange}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            value={metricMode}
+            onChange={onMetricModeChange}
+            tone="neutral"
             size="sm"
             className="font-mono"
             options={[
-              { value: 'NOMINAL', label: t('chart.nominalMode') },
-              {
-                value: 'REAL',
-                label: t('chart.realMode'),
-                title: t('chart.realModeTitle'),
-                activeClassName: 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold',
-              },
+              { value: 'PLN', label: baseCurrency },
+              { value: 'PERCENT', label: t('chart.metricReturn') },
             ]}
           />
-        )}
 
-        <SegmentedControl
-          value={timeframe}
-          onChange={onTimeframeChange}
-          tone="emerald"
-          size="sm"
-          className="font-mono"
-          options={TIMEFRAMES.map((tf) => ({
-            value: tf,
-            label: formatTimeframeLabel(tf, i18n.language),
-          }))}
-        />
+          <button
+            type="button"
+            aria-pressed={showAttribution}
+            onClick={onToggleAttribution}
+            title={t('chart.profitAttributionTitle')}
+            className={`h-8 px-2.5 rounded-lg border text-xs font-mono font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 flex items-center gap-1.5 ${
+              showAttribution
+                ? 'bg-elevated border-emerald-500/50 text-emerald-300'
+                : 'bg-chrome border-slate-700/60 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" strokeWidth={1.6} />
+            <span>{t('chart.profitAttribution')}</span>
+          </button>
 
-        <div
-          role="group"
-          className="inline-flex flex-wrap items-center rounded-lg bg-chrome border border-slate-700/60 p-1 gap-0.5 font-mono"
-        >
-          {PROJECTIONS.map((h) => {
-            const active = horizon === h;
-            const label = `+${h.replace('Y', i18n.language.startsWith('en') ? 'Y' : 'L')}`;
-            return (
-              <button
-                key={h}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onHorizonChange(active ? 'OFF' : h)}
-                title={active ? t('chart.turnOffProjection') : t('chart.enableProjection', { label })}
-                className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
-                  active
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+          {isProjectionActive && (
+            <SegmentedControl<InflationAdjustMode>
+              value={inflationAdjustMode}
+              onChange={onInflationAdjustModeChange}
+              size="sm"
+              className="font-mono"
+              options={[
+                { value: 'NOMINAL', label: t('chart.nominalMode') },
+                {
+                  value: 'REAL',
+                  label: t('chart.realMode'),
+                  title: t('chart.realModeTitle'),
+                  activeClassName: 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold',
+                },
+              ]}
+            />
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onFitContent}
-          title={t('chart.fitContent')}
-          aria-label={t('chart.fitContent')}
-          className={ICON_BUTTON_CLASS}
-        >
-          <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.6} />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            value={timeframe}
+            onChange={onTimeframeChange}
+            tone="emerald"
+            size="sm"
+            className="font-mono"
+            options={TIMEFRAMES.map((tf) => ({
+              value: tf,
+              label: formatTimeframeLabel(tf, i18n.language),
+            }))}
+          />
+
+          <div
+            role="group"
+            className="inline-flex flex-wrap items-center rounded-lg bg-chrome border border-slate-700/60 p-1 gap-0.5 font-mono"
+          >
+            {PROJECTIONS.map((h) => {
+              const active = horizon === h;
+              const label = `+${h.replace('Y', i18n.language.startsWith('en') ? 'Y' : 'L')}`;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onHorizonChange(active ? 'OFF' : h)}
+                  title={active ? t('chart.turnOffProjection') : t('chart.enableProjection', { label })}
+                  className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                    active
+                      ? 'bg-sky-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onFitContent}
+            title={t('chart.fitContent')}
+            aria-label={t('chart.fitContent')}
+            className={ICON_BUTTON_CLASS}
+          >
+            <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+          </button>
+        </div>
       </div>
     </div>
   );
